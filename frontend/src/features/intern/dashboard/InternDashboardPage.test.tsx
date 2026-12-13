@@ -1,0 +1,254 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AuthProvider } from '@/app/providers/AuthProvider'
+import { QueryProvider } from '@/app/providers/QueryProvider'
+import { appRoutes } from '@/app/router'
+import { clearAuthToken, setAuthToken } from '@/lib/api/client'
+import type { InternDashboardData } from '@/types/attendance'
+import type { User } from '@/types/auth'
+
+const activeIntern: User = {
+  id: 22,
+  name: 'Juan Dela Cruz',
+  email: 'juan@example.com',
+  role: 'intern',
+  account_status: 'active',
+  created_at: '2026-12-02T08:00:00+08:00',
+  intern_profile: {
+    id: 202,
+    intern_code: 'OJT-2026-0022',
+    last_name: 'Dela Cruz',
+    first_name: 'Juan',
+    middle_name: 'Santos',
+    school: 'Cebu Technological University',
+    course: 'BS Computer Science',
+    contact_number: '09181234567',
+    required_minutes: 28800,
+    required_hours: 480,
+    start_date: '2026-12-05',
+    expected_end_date: '2027-03-20',
+    ojt_status: 'ongoing',
+    completed_at: null,
+    approved_at: '2026-12-03T10:15:00+08:00',
+    rejection_reason: null,
+  },
+}
+
+const dashboardPayload: InternDashboardData = {
+  intern: {
+    id: 202,
+    intern_code: 'OJT-2026-0022',
+    full_name: 'Juan Dela Cruz',
+    school: 'Cebu Technological University',
+    course: 'BS Computer Science',
+    start_date: '2026-12-05',
+    expected_end_date: '2027-03-20',
+    ojt_status: 'ongoing',
+    completed_at: null,
+  },
+  progress: {
+    required_minutes: 28800,
+    completed_minutes: 5760,
+    remaining_minutes: 23040,
+    required_hours: 480,
+    completed_hours: 96,
+    remaining_hours: 384,
+    progress_percent: 20,
+    ojt_status: 'ongoing',
+    completed_at: null,
+  },
+  today: {
+    work_date: '2026-12-16',
+    arrangement: 'full_day',
+    status: 'incomplete',
+    display_status: 'in_progress',
+    rendered_minutes: 240,
+    rendered_hours: 4,
+    credited_minutes: 240,
+    credited_hours: 4,
+    is_holiday: false,
+    holiday_name: null,
+    holiday_type: null,
+    counts_toward_hours: true,
+    morning_in: {
+      id: 501,
+      recorded_at: '2026-12-16T08:12:00+08:00',
+      recorded_time: '8:12 AM',
+      is_late: true,
+      method: 'qr',
+    },
+    morning_out: {
+      id: 502,
+      recorded_at: '2026-12-16T12:05:00+08:00',
+      recorded_time: '12:05 PM',
+      is_late: false,
+      method: 'qr',
+    },
+    afternoon_in: null,
+    afternoon_out: null,
+  },
+  recent_records: [
+    {
+      work_date: '2026-12-15',
+      arrangement: 'full_day',
+      status: 'present',
+      rendered_minutes: 480,
+      rendered_hours: 8,
+      credited_minutes: 480,
+      credited_hours: 8,
+      is_holiday: false,
+      holiday_name: null,
+      holiday_type: null,
+      counts_toward_hours: true,
+      morning_in: {
+        id: 401,
+        recorded_at: '2026-12-15T07:55:00+08:00',
+        recorded_time: '7:55 AM',
+        is_late: false,
+        method: 'qr',
+      },
+      morning_out: {
+        id: 402,
+        recorded_at: '2026-12-15T12:00:00+08:00',
+        recorded_time: '12:00 PM',
+        is_late: false,
+        method: 'qr',
+      },
+      afternoon_in: {
+        id: 403,
+        recorded_at: '2026-12-15T13:00:00+08:00',
+        recorded_time: '1:00 PM',
+        is_late: false,
+        method: 'qr',
+      },
+      afternoon_out: {
+        id: 404,
+        recorded_at: '2026-12-15T17:00:00+08:00',
+        recorded_time: '5:00 PM',
+        is_late: false,
+        method: 'qr',
+      },
+    },
+  ],
+  recent_activity: [
+    {
+      id: 502,
+      work_date: '2026-12-16',
+      session: 'morning_out',
+      session_label: 'Morning Out',
+      action: 'Time Out',
+      recorded_at: '2026-12-16T12:05:00+08:00',
+      recorded_time: '12:05:00 PM',
+      is_late: false,
+      method: 'qr',
+    },
+    {
+      id: 501,
+      work_date: '2026-12-16',
+      session: 'morning_in',
+      session_label: 'Morning In',
+      action: 'Time In',
+      recorded_at: '2026-12-16T08:12:00+08:00',
+      recorded_time: '8:12:00 AM',
+      is_late: true,
+      method: 'qr',
+    },
+  ],
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function renderDashboard() {
+  setAuthToken('intern-token')
+  const memoryRouter = createMemoryRouter(appRoutes, {
+    initialEntries: ['/intern'],
+  })
+  return render(
+    <QueryProvider>
+      <AuthProvider>
+        <RouterProvider router={memoryRouter} />
+      </AuthProvider>
+    </QueryProvider>,
+  )
+}
+
+describe('InternDashboardPage', () => {
+  beforeEach(() => {
+    clearAuthToken()
+    vi.restoreAllMocks()
+  })
+
+  afterEach(() => {
+    clearAuthToken()
+  })
+
+  it('displays OJT progress, today status and sessions with Late indicator, recent activity, and latest records', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.endsWith('/auth/me')) return jsonResponse({ data: activeIntern })
+      if (url.endsWith('/intern/me/dashboard')) {
+        return jsonResponse({ data: dashboardPayload })
+      }
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderDashboard()
+
+    expect(await screen.findByText('My OJT Dashboard')).toBeInTheDocument()
+    expect(screen.getByText('96.00 hrs')).toBeInTheDocument()
+    expect(screen.getByText('384.00 hrs')).toBeInTheDocument()
+    expect(screen.getByText('480.00 hrs')).toBeInTheDocument()
+    expect(screen.getByText('20.0%')).toBeInTheDocument()
+    expect(screen.getByText('Ongoing')).toBeInTheDocument()
+
+    expect(screen.getByText('In Progress')).toBeInTheDocument()
+    expect(screen.getByText('8:12 AM')).toBeInTheDocument()
+    expect(screen.getByText('12:05 PM')).toBeInTheDocument()
+    expect(screen.getAllByText('Late').length).toBeGreaterThan(0)
+
+    expect(screen.getByText('Morning Out')).toBeInTheDocument()
+    expect(screen.getByText('Morning In')).toBeInTheDocument()
+    expect(screen.getByText('8:12:00 AM')).toBeInTheDocument()
+    expect(screen.getByText('12:05:00 PM')).toBeInTheDocument()
+
+    expect(screen.getAllByText('8.00 hrs').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('7:55 AM').length).toBeGreaterThan(0)
+
+    fireEvent.click(screen.getByRole('button', { name: '50%' }))
+    expect(screen.getByText('50% target')).toBeInTheDocument()
+    expect(screen.getByText('144.0h left')).toBeInTheDocument()
+  })
+
+  it('renders error state and retries loading when dashboard request fails', async () => {
+    let attempts = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.endsWith('/auth/me')) return jsonResponse({ data: activeIntern })
+      if (url.endsWith('/intern/me/dashboard')) {
+        attempts += 1
+        if (attempts === 1) {
+          return jsonResponse({ message: 'Service unavailable' }, 500)
+        }
+        return jsonResponse({ data: dashboardPayload })
+      }
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderDashboard()
+
+    expect(
+      await screen.findByText('Unable to load your dashboard'),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Try again/i }))
+
+    expect(await screen.findByText('My OJT Dashboard')).toBeInTheDocument()
+    expect(attempts).toBe(2)
+  })
+})

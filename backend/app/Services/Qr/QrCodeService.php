@@ -219,7 +219,10 @@ class QrCodeService
             ]);
         }
 
-        $profile = $intern->internProfile;
+        // Query relation explicitly when not eager-loaded so Model::preventLazyLoading never trips.
+        $profile = $intern->relationLoaded('internProfile')
+            ? $intern->internProfile
+            : $intern->internProfile()->first();
 
         if ($profile === null) {
             throw ValidationException::withMessages([

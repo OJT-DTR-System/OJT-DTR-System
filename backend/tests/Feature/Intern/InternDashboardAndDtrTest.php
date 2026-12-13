@@ -13,6 +13,7 @@ use App\Models\AttendanceDay;
 use App\Models\AttendanceScan;
 use App\Models\Holiday;
 use App\Models\InternProfile;
+use App\Models\QrCode;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use Carbon\CarbonImmutable;
@@ -274,4 +275,58 @@ it('enforces auth, account status, role, and strict intern scoping guards', func
         ->assertJsonPath('data.intern.intern_code', 'OJT-2026-1002')
         ->assertJsonPath('data.progress.completed_minutes', 0)
         ->assertJsonCount(0, 'data.recent_records');
+});
+
+it('prevents intern A from reading intern B DTR or QR across query params, intern routes, and admin routes', function (): void {
+    [$admin, $schedule, $internAUser, $internA, $internBUser, $internB] = setupDtrEnvironment();
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-14 09:00:00', 'Asia/Manila'));
+
+    recordDayWithScans($internB, $schedule, $admin, '2026-12-14', AttendanceStatus::Present, 480);
+    recordDayWithScans($internB, $schedule, $admin, '2026-12-15', AttendanceStatus::Present, 480);
+
+    $tokenA = str_repeat('a', 64);
+    $tokenB = str_repeat('b', 64);
+
+    QrCode::create([
+        'intern_profile_id' => $internA->id,
+        'token' => $tokenA,
+        'issued_by' => $admin->id,
+        'issued_at' => now(),
+    ]);
+
+    QrCode::create([
+        'intern_profile_id' => $internB->id,
+        'token' => $tokenB,
+        'issued_by' => $admin->id,
+        'issued_at' => now(),
+    ]);
+
+    // Authenticate with a freshly queried User without preloaded relations to prove lazy-loading safety.
+    $freshInternA = User::findOrFail($internAUser->id);
+    Sanctum::actingAs($freshInternA);
+
+    $this->getJson('/api/v1/intern/me/dashboard')
+        ->assertOk()
+        ->assertJsonPath('data.intern.intern_code', 'OJT-2026-1001')
+        ->assertJsonPath('data.progress.completed_minutes', 0)
+        ->assertJsonCount(0, 'data.recent_records');
+
+    $this->getJson("/api/v1/intern/me/dtr?from=2026-12-14&to=2026-12-15&intern_id={$internB->id}&intern_profile_id={$internB->id}&user_id={$internBUser->id}")
+        ->assertOk()
+        ->assertJsonPath('data.summary.total_rendered_minutes', 0)
+        ->assertJsonPath('data.summary.total_credited_minutes', 0)
+        ->assertJsonCount(0, 'data.records');
+
+    $this->getJson("/api/v1/intern/{$internBUser->id}/dtr")->assertNotFound();
+    $this->getJson("/api/v1/intern/interns/{$internB->id}/dtr")->assertNotFound();
+
+    $this->getJson("/api/v1/admin/interns/{$internBUser->id}")->assertForbidden();
+    $this->getJson("/api/v1/admin/interns/{$internBUser->id}/id-card")->assertForbidden();
+    $this->getJson("/api/v1/admin/arrangements?intern_profile_id={$internB->id}")->assertForbidden();
+
+    $this->getJson('/api/v1/intern/me/qr')
+        ->assertOk()
+        ->assertJsonPath('data.intern_code', 'OJT-2026-1001')
+        ->assertJsonPath('data.qr_code.token', $tokenA);
 });

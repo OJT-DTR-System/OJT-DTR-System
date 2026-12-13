@@ -101,6 +101,8 @@ describe("InternProfilePage", () => {
       await screen.findByText("My Profile & Attendance QR"),
     ).toBeInTheDocument();
     expect(screen.getAllByText("OJT-2026-0022").length).toBeGreaterThan(0);
+    expect(screen.getByText("juan@example.com")).toBeInTheDocument();
+    expect(screen.getByText("09181234567")).toBeInTheDocument();
     expect(screen.getByText("480 hrs")).toBeInTheDocument();
     expect(
       screen.getByRole("img", {

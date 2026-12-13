@@ -1,8 +1,6 @@
-import { QrCode } from "lucide-react";
 import { Suspense } from "react";
 import {
   createBrowserRouter,
-  Link,
   Navigate,
   Outlet,
   useNavigation,
@@ -28,6 +26,8 @@ import { SettingsPage } from "@/features/admin/settings/SettingsPage";
 import { LoginPage } from "@/features/auth/pages/LoginPage";
 import { PendingApproval } from "@/features/auth/pages/PendingApproval";
 import { RegisterPage } from "@/features/auth/pages/RegisterPage";
+import { InternDashboardPage } from "@/features/intern/dashboard/InternDashboardPage";
+import { InternDtrPage } from "@/features/intern/dtr/InternDtrPage";
 import { InternProfilePage } from "@/features/intern/profile/InternProfilePage";
 import type { UserRole } from "@/types/auth";
 
@@ -79,51 +79,6 @@ function ProtectedRoute({ allowedRole }: { allowedRole: UserRole }) {
   return <Outlet />;
 }
 
-function InternDashboardPlaceholder() {
-  const { user } = useAuth();
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-border bg-card p-6 shadow-surface">
-        <h1 className="text-lg font-semibold text-foreground">
-          Intern Dashboard
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Welcome,{" "}
-          <span className="font-medium text-foreground">{user?.name}</span>.
-          Your OJT attendance summary and rendered hours will appear here once
-          daily attendance tracking is enabled.
-        </p>
-        <div className="mt-4">
-          <Link
-            to="/intern/profile"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            <QrCode className="size-4" />
-            View My ID & QR Code
-          </Link>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function InternDtrPlaceholder() {
-  return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-border bg-card p-6 shadow-surface">
-        <h1 className="text-lg font-semibold text-foreground">
-          Daily Time Record
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Your daily time-in/time-out logs, rendered hours, and attendance
-          status will appear here once attendance tracking is enabled.
-        </p>
-      </div>
-    </div>
-  );
-}
-
 export const appRoutes: RouteObject[] = [
   {
     element: <RootLayout />,
@@ -165,8 +120,8 @@ export const appRoutes: RouteObject[] = [
           {
             element: <AppShell navItems={INTERN_NAV_ITEMS} />,
             children: [
-              { index: true, element: <InternDashboardPlaceholder /> },
-              { path: "dtr", element: <InternDtrPlaceholder /> },
+              { index: true, element: <InternDashboardPage /> },
+              { path: "dtr", element: <InternDtrPage /> },
               { path: "profile", element: <InternProfilePage /> },
             ],
           },

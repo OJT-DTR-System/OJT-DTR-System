@@ -1,35 +1,36 @@
-import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, RefreshCw } from 'lucide-react'
-import { useAuth } from '@/app/providers/AuthProvider'
-import { EmptyState } from '@/components/common/EmptyState'
-import { InternIdCardPreview } from '@/components/common/InternIdCardPreview'
-import { StatusBadge } from '@/components/common/StatusBadge'
-import { PageHeader } from '@/components/layout/PageHeader'
-import { Button } from '@/components/ui/button'
-import { qrApi } from '@/lib/api/endpoints/qr'
-import { ApiError } from '@/lib/api/errors'
-import { formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
+import { useQuery } from "@tanstack/react-query";
+import { AlertCircle, RefreshCw } from "lucide-react";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { EmptyState } from "@/components/common/EmptyState";
+import { InternIdCardPreview } from "@/components/common/InternIdCardPreview";
+import { StatusBadge } from "@/components/common/StatusBadge";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { qrApi } from "@/lib/api/endpoints/qr";
+import { ApiError } from "@/lib/api/errors";
+import { formatManilaDate, formatManilaDateTime } from "@/lib/date/manila";
 
 /* Intern profile page showing own Intern ID number, OJT metadata, and scannable QR code */
 export function InternProfilePage() {
-  const { user } = useAuth()
-  const profile = user?.intern_profile
+  const { user } = useAuth();
+  const profile = user?.intern_profile;
 
   const qrQuery = useQuery({
-    queryKey: ['intern', 'me', 'qr'],
+    queryKey: ["intern", "me", "qr"],
     queryFn: () => qrApi.getInternOwnQr(),
-  })
+  });
 
   if (qrQuery.isPending) {
     return (
       <div className="space-y-4">
-        <div className="h-8 w-56 animate-pulse rounded bg-slate-200/80" />
+        <Skeleton className="h-8 w-56" />
         <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-          <div className="h-96 animate-pulse rounded-2xl border border-border bg-card" />
-          <div className="h-72 animate-pulse rounded-xl border border-border bg-card" />
+          <Skeleton className="h-96 rounded-2xl border border-border" />
+          <Skeleton className="h-72 rounded-xl border border-border" />
         </div>
       </div>
-    )
+    );
   }
 
   if (qrQuery.isError || !qrQuery.data) {
@@ -42,12 +43,13 @@ export function InternProfilePage() {
           description={
             qrQuery.error instanceof ApiError
               ? qrQuery.error.message
-              : 'Your QR attendance pass could not be loaded right now.'
+              : "Your QR attendance pass could not be loaded right now."
           }
           action={
             <Button
               variant="outline"
               size="sm"
+              className="cursor-pointer disabled:cursor-not-allowed"
               onClick={() => void qrQuery.refetch()}
             >
               <RefreshCw className="size-3.5" />
@@ -56,19 +58,14 @@ export function InternProfilePage() {
           }
         />
       </div>
-    )
+    );
   }
 
-  const card = qrQuery.data
-  const activeQr = card.qr_code?.is_active ? card.qr_code : null
+  const card = qrQuery.data;
+  const activeQr = card.qr_code?.is_active ? card.qr_code : null;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="My Profile & Attendance QR"
-        description="Present your QR code at the DSWD scanner kiosk to record your daily attendance."
-      />
-
       <div className="grid items-start gap-6 lg:grid-cols-[360px_1fr]">
         <div className="flex justify-center lg:justify-start">
           <InternIdCardPreview card={card} />
@@ -89,12 +86,24 @@ export function InternProfilePage() {
             <div className="flex items-center justify-between gap-2 py-3">
               <dt className="text-muted-foreground">Intern ID number</dt>
               <dd className="font-mono font-semibold tabular-nums text-foreground">
-                {card.intern_code ?? '—'}
+                {card.intern_code ?? "—"}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2 py-3">
               <dt className="text-muted-foreground">Full name</dt>
               <dd className="font-medium text-foreground">{card.full_name}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 py-3">
+              <dt className="text-muted-foreground">Email address</dt>
+              <dd className="text-right text-foreground">
+                {user?.email ?? "—"}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 py-3">
+              <dt className="text-muted-foreground">Contact number</dt>
+              <dd className="tabular-nums text-foreground">
+                {profile?.contact_number || "—"}
+              </dd>
             </div>
             <div className="flex items-center justify-between gap-2 py-3">
               <dt className="text-muted-foreground">School</dt>
@@ -107,7 +116,7 @@ export function InternProfilePage() {
             <div className="flex items-center justify-between gap-2 py-3">
               <dt className="text-muted-foreground">Required OJT hours</dt>
               <dd className="font-medium tabular-nums text-foreground">
-                {profile ? `${profile.required_hours} hrs` : '—'}
+                {profile ? `${profile.required_hours} hrs` : "—"}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2 py-3">
@@ -116,16 +125,26 @@ export function InternProfilePage() {
                 {formatManilaDate(profile?.start_date)}
               </dd>
             </div>
+            {profile?.expected_end_date && (
+              <div className="flex items-center justify-between gap-2 py-3">
+                <dt className="text-muted-foreground">Expected end date</dt>
+                <dd className="tabular-nums text-foreground">
+                  {formatManilaDate(profile.expected_end_date)}
+                </dd>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-2 py-3">
               <dt className="text-muted-foreground">OJT status</dt>
               <dd>
-                {profile ? <StatusBadge status={profile.ojt_status} /> : '—'}
+                {profile ? <StatusBadge status={profile.ojt_status} /> : "—"}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2 py-3">
               <dt className="text-muted-foreground">QR pass issued</dt>
               <dd className="tabular-nums text-foreground">
-                {activeQr ? formatManilaDateTime(activeQr.issued_at) : 'Not active'}
+                {activeQr
+                  ? formatManilaDateTime(activeQr.issued_at)
+                  : "Not active"}
               </dd>
             </div>
           </dl>
@@ -139,5 +158,5 @@ export function InternProfilePage() {
         </section>
       </div>
     </div>
-  )
+  );
 }
