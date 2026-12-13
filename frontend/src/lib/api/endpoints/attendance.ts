@@ -1,0 +1,81 @@
+import { apiClient } from '@/lib/api/client'
+import type { PaginatedResponse, ResourceEnvelope } from '@/types/api'
+import type {
+  AdminAttendanceDay,
+  AdminAttendanceListParams,
+  CorrectAttendancePayload,
+  InternDtrData,
+  InternDtrParams,
+  MissingAttendanceResponse,
+  StoreManualAttendancePayload,
+} from '@/types/attendance'
+
+/* Build query string for admin attendance listing endpoint */
+function buildAdminAttendanceQuery(params: AdminAttendanceListParams): string {
+  const search = new URLSearchParams()
+  if (params.search?.trim()) search.set('search', params.search.trim())
+  if (params.date) search.set('date', params.date)
+  if (params.from) search.set('from', params.from)
+  if (params.to) search.set('to', params.to)
+  if (params.status) search.set('status', params.status)
+  if (params.incomplete_only) search.set('incomplete_only', 'true')
+  if (params.intern_id) search.set('intern_id', String(params.intern_id))
+  if (params.page && params.page > 1) search.set('page', String(params.page))
+  if (params.per_page) search.set('per_page', String(params.per_page))
+  const qs = search.toString()
+  return qs ? `?${qs}` : ''
+}
+
+export const attendanceApi = {
+  async getInternDtr(params: InternDtrParams = {}): Promise<InternDtrData> {
+    const search = new URLSearchParams()
+    if (params.from) search.set('from', params.from)
+    if (params.to) search.set('to', params.to)
+
+    const query = search.toString()
+    const path = query ? `/intern/me/dtr?${query}` : '/intern/me/dtr'
+    const response = await apiClient.get<ResourceEnvelope<InternDtrData>>(path)
+    return response.data
+  },
+
+  listAdminAttendance(
+    params: AdminAttendanceListParams = {},
+  ): Promise<PaginatedResponse<AdminAttendanceDay>> {
+    return apiClient.get<PaginatedResponse<AdminAttendanceDay>>(
+      `/admin/attendance${buildAdminAttendanceQuery(params)}`,
+    )
+  },
+
+  async getMissingAttendance(
+    params: { date?: string; search?: string } = {},
+  ): Promise<MissingAttendanceResponse> {
+    const search = new URLSearchParams()
+    if (params.date) search.set('date', params.date)
+    if (params.search?.trim()) search.set('search', params.search.trim())
+    const qs = search.toString()
+    const path = qs ? `/admin/attendance/missing?${qs}` : '/admin/attendance/missing'
+    const response = await apiClient.get<ResourceEnvelope<MissingAttendanceResponse>>(path)
+    return response.data
+  },
+
+  async createManualAttendance(
+    payload: StoreManualAttendancePayload,
+  ): Promise<AdminAttendanceDay> {
+    const response = await apiClient.post<ResourceEnvelope<AdminAttendanceDay>>(
+      '/admin/attendance/manual',
+      payload,
+    )
+    return response.data
+  },
+
+  async correctAttendanceScan(
+    scanId: number,
+    payload: CorrectAttendancePayload,
+  ): Promise<AdminAttendanceDay> {
+    const response = await apiClient.post<ResourceEnvelope<AdminAttendanceDay>>(
+      `/admin/attendance/${scanId}/correct`,
+      payload,
+    )
+    return response.data
+  },
+}

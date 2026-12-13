@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\Admin\ArrangementController;
+use App\Http\Controllers\Api\V1\Admin\AttendanceController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\InternController;
 use App\Http\Controllers\Api\V1\Admin\QrCodeController;
@@ -27,6 +28,11 @@ Route::prefix('admin')
         Route::post('/interns/{intern}/qr/revoke', [QrCodeController::class, 'revoke']);
 
         Route::post('/scanner/scan', [ScannerController::class, 'scan']);
+
+        Route::get('/attendance', [AttendanceController::class, 'index']);
+        Route::get('/attendance/missing', [AttendanceController::class, 'missing']);
+        Route::post('/attendance/manual', [AttendanceController::class, 'storeManual']);
+        Route::post('/attendance/{scan}/correct', [AttendanceController::class, 'correct']);
 
         Route::get('/schedules', [ScheduleController::class, 'index']);
         Route::post('/schedules', [ScheduleController::class, 'store']);

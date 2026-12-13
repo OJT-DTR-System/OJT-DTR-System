@@ -269,52 +269,56 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ---
 
-## 8. Phase 7 — Intern Dashboard and DTR View
+<!--
+## 8. Phase 7 — Intern Dashboard and DTR View (finished)
 
 **Objective:** Interns see their own progress and records. Read-only.
 
 ### Frontend tasks
 
-1. Intern dashboard: required, completed, remaining hours; overall progress bar; today's status; recent activity; latest records.
-2. DTR page: date range filter; table with Date, AM In, AM Out, PM In, PM Out, Hours, Status.
-3. Mobile-responsive layout (tables collapse to cards on small screens).
-4. Profile page: own info, ID number, QR.
+1. Intern dashboard: required, completed, remaining hours; overall progress bar; today's status; recent activity; latest records. (finished)
+2. DTR page: date range filter; table with Date, AM In, AM Out, PM In, PM Out, Hours, Status. (finished)
+3. Mobile-responsive layout (tables collapse to cards on small screens). (finished)
+4. Profile page: own info, ID number, QR. (finished)
 
 ### Backend tasks
 
-1. Confirm all intern endpoints scope to `auth()->user()->intern` only.
-2. Feature tests: intern A cannot read intern B's DTR (403 or 404).
+1. Confirm all intern endpoints scope to `auth()->user()->intern` only. (finished)
+2. Feature tests: intern A cannot read intern B's DTR (403 or 404). (finished)
 
 **Approval gate 7.**
+-->
 
 ---
 
-## 9. Phase 8 — Admin Attendance Management
+<!--
+## 9. Phase 8 — Admin Attendance Management (finished)
 
 **Objective:** Admin views, searches, adds, and corrects attendance with reasons and audit.
 
 ### Backend tasks
 
-1. `GET /api/v1/admin/attendance` with filters: search (name or ID), date, status, incomplete only.
-2. `GET /api/v1/admin/attendance/missing` for incomplete or absent records on a date.
-3. `POST /api/v1/admin/attendance/manual`: creates a scan with `method = manual`, requires `reason`, audit-logged.
-4. `POST /api/v1/admin/attendance/{scan}/correct`: creates a new correcting scan (`method = correction`, `corrects_scan_id` set, optional `is_voided`), requires `reason`, audit-logged. Original scan is never edited.
-5. Each write triggers `DaySummaryService` and `OjtProgressService`.
+1. `GET /api/v1/admin/attendance` with filters: search (name or ID), date, status, incomplete only. (finished)
+2. `GET /api/v1/admin/attendance/missing` for incomplete or absent records on a date. (finished)
+3. `POST /api/v1/admin/attendance/manual`: creates a scan with `method = manual`, requires `reason`, audit-logged. (finished)
+4. `POST /api/v1/admin/attendance/{scan}/correct`: creates a new correcting scan (`method = correction`, `corrects_scan_id` set, optional `is_voided`), requires `reason`, audit-logged. Original scan is never edited. (finished)
+5. Each write triggers `DaySummaryService` and `OjtProgressService`. (finished)
 
 ### Frontend tasks
 
-1. Attendance table with search, filters, and status badges.
-2. Per-intern daily view.
-3. Manual entry dialog (reason required).
-4. Correction dialog showing old and new values.
+1. Attendance table with search, filters, and status badges. (finished)
+2. Per-intern daily view. (finished)
+3. Manual entry dialog (reason required). (finished)
+4. Correction dialog showing old and new values. (finished)
 
 ### Tests
 
-- Manual entry without reason is rejected.
-- Correction creates a new log and keeps the original.
-- Audit log entry created with previous and new values.
+- Manual entry without reason is rejected. (finished)
+- Correction creates a new log and keeps the original. (finished)
+- Audit log entry created with previous and new values. (finished)
 
 **Approval gate 8.**
+-->
 
 ---
 
@@ -364,7 +368,7 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ---
 
-## 12. Phase 11 — DTR Reports (Excel and PDF)
+## 12. Phase 11 — DTR Reports (Excel and PDF) n
 
 **Objective:** Official, printable DTR files for one or many interns.
 

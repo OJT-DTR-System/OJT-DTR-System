@@ -1,0 +1,217 @@
+import type { OjtStatus } from '@/types/auth'
+import type { AttendanceArrangementType } from '@/types/schedule'
+
+export type ScanMethod = 'qr' | 'manual' | 'correction'
+
+export type AttendanceSessionType =
+  | 'morning_in'
+  | 'morning_out'
+  | 'afternoon_in'
+  | 'afternoon_out'
+
+export type DtrDayStatus =
+  | 'present'
+  | 'late'
+  | 'incomplete'
+  | 'absent'
+  | 'holiday'
+
+export type TodayDisplayStatus =
+  | DtrDayStatus
+  | 'in_progress'
+  | 'not_started'
+  | 'non_working_day'
+
+export interface DtrScanSlot {
+  id: number
+  recorded_at: string
+  recorded_time: string
+  is_late: boolean
+  method: ScanMethod
+}
+
+export interface DtrRecord {
+  work_date: string
+  arrangement: AttendanceArrangementType
+  status: DtrDayStatus
+  display_status?: TodayDisplayStatus
+  rendered_minutes: number
+  rendered_hours: number
+  credited_minutes: number
+  credited_hours: number
+  is_holiday: boolean
+  holiday_name: string | null
+  holiday_type: string | null
+  counts_toward_hours: boolean
+  morning_in: DtrScanSlot | null
+  morning_out: DtrScanSlot | null
+  afternoon_in: DtrScanSlot | null
+  afternoon_out: DtrScanSlot | null
+}
+
+export interface OjtProgressSummary {
+  required_minutes: number
+  completed_minutes: number
+  remaining_minutes: number
+  required_hours: number
+  completed_hours: number
+  remaining_hours: number
+  progress_percent: number
+  ojt_status: OjtStatus
+  completed_at: string | null
+}
+
+export interface InternDashboardProfile {
+  id: number
+  intern_code: string | null
+  full_name: string
+  school: string
+  course: string
+  start_date: string | null
+  expected_end_date: string | null
+  ojt_status: OjtStatus
+  completed_at: string | null
+}
+
+export interface RecentActivityItem {
+  id: number
+  work_date: string
+  session: AttendanceSessionType
+  session_label: string
+  action: string
+  recorded_at: string
+  recorded_time: string
+  is_late: boolean
+  method: ScanMethod
+}
+
+export interface InternDashboardData {
+  intern: InternDashboardProfile
+  progress: OjtProgressSummary
+  today: DtrRecord
+  recent_records: DtrRecord[]
+  recent_activity: RecentActivityItem[]
+}
+
+export interface InternDtrCounts {
+  present: number
+  late: number
+  incomplete: number
+  absent: number
+  holiday: number
+}
+
+export interface InternDtrSummary {
+  from: string
+  to: string
+  total_rendered_minutes: number
+  total_rendered_hours: number
+  total_credited_minutes: number
+  total_credited_hours: number
+  counts: InternDtrCounts
+}
+
+export interface InternDtrData {
+  records: DtrRecord[]
+  summary: InternDtrSummary
+}
+
+export interface InternDtrParams {
+  from?: string
+  to?: string
+}
+
+/* Admin Attendance Management types matching AdminAttendanceDayResource & missing endpoint */
+export interface AdminAttendanceIntern {
+  id: number
+  intern_code: string | null
+  full_name: string
+  school: string
+  course: string
+}
+
+export interface AdminScanSlot {
+  id: number
+  recorded_at: string
+  recorded_time: string
+  recorded_time_24: string
+  is_late: boolean
+  method: ScanMethod
+  reason: string | null
+}
+
+export interface AdminScanHistoryItem {
+  id: number
+  scan_type: AttendanceSessionType
+  recorded_at: string
+  recorded_time: string
+  recorded_time_24: string
+  method: ScanMethod
+  is_late: boolean
+  is_voided: boolean
+  corrects_scan_id: number | null
+  reason: string | null
+  recorded_by_name: string | null
+  created_at: string | null
+}
+
+export type AdminAttendanceStatus = 'present' | 'late' | 'incomplete' | 'absent'
+
+export interface AdminAttendanceDay {
+  id: number
+  work_date: string
+  arrangement: AttendanceArrangementType
+  status: AdminAttendanceStatus
+  rendered_minutes: number
+  rendered_hours: number
+  intern: AdminAttendanceIntern
+  morning_in: AdminScanSlot | null
+  morning_out: AdminScanSlot | null
+  afternoon_in: AdminScanSlot | null
+  afternoon_out: AdminScanSlot | null
+  scans: AdminScanHistoryItem[]
+}
+
+export interface AdminAttendanceListParams {
+  search?: string
+  date?: string
+  from?: string
+  to?: string
+  status?: string
+  incomplete_only?: boolean
+  intern_id?: number
+  page?: number
+  per_page?: number
+}
+
+export interface MissingAttendanceRecord {
+  type: 'incomplete' | 'absent'
+  attendance_day_id: number | null
+  intern: AdminAttendanceIntern
+  arrangement: AttendanceArrangementType
+  status: 'incomplete' | 'absent'
+  missing_sessions: AttendanceSessionType[]
+  existing_slots: Record<AttendanceSessionType, AdminScanSlot | null>
+}
+
+export interface MissingAttendanceResponse {
+  date: string
+  is_holiday: boolean
+  holiday_name: string | null
+  is_working_day: boolean
+  records: MissingAttendanceRecord[]
+}
+
+export interface StoreManualAttendancePayload {
+  intern_profile_id: number
+  work_date: string
+  scan_type: AttendanceSessionType
+  recorded_time: string
+  reason: string
+}
+
+export interface CorrectAttendancePayload {
+  is_voided?: boolean
+  recorded_time?: string | null
+  reason: string
+}

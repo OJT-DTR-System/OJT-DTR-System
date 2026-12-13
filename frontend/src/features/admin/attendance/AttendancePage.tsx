@@ -1,5 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import { CalendarClock, CalendarRange, CheckCircle2, X } from 'lucide-react'
+import {
+  AlertCircle,
+  AlertTriangle,
+  CalendarClock,
+  CalendarRange,
+  CheckCircle2,
+  ClipboardCheck,
+  Eye,
+  Info,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react'
 import { useState } from 'react'
 import { EmptyState } from '@/components/common/EmptyState'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -7,14 +20,24 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ArrangementDialog } from '@/features/admin/attendance/ArrangementDialog'
+import { CorrectAttendanceDialog } from '@/features/admin/attendance/CorrectAttendanceDialog'
+import { InternDailyViewDialog } from '@/features/admin/attendance/InternDailyViewDialog'
+import { ManualAttendanceDialog } from '@/features/admin/attendance/ManualAttendanceDialog'
 import { arrangementsApi } from '@/lib/api/endpoints/arrangements'
+import { attendanceApi } from '@/lib/api/endpoints/attendance'
+import { ApiError } from '@/lib/api/errors'
 import { formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
+import type {
+  AdminAttendanceDay,
+  AdminAttendanceStatus,
+  AdminScanSlot,
+  AttendanceSessionType,
+} from '@/types/attendance'
 import type { AttendanceArrangementType } from '@/types/schedule'
 
-const ARRANGEMENT_BADGE: Record<
-  AttendanceArrangementType,
-  { label: string; className: string }
-> = {
+type AttendanceTab = 'records' | 'missing' | 'arrangements'
+
+const ARRANGEMENT_BADGE: Record<AttendanceArrangementType, { label: string; className: string }> = {
   full_day: {
     label: 'Full Day',
     className: 'bg-blue-100 text-blue-800 hover:bg-blue-100',
@@ -29,41 +52,191 @@ const ARRANGEMENT_BADGE: Record<
   },
 }
 
+const STATUS_BADGE: Record<AdminAttendanceStatus, { label: string; className: string }> = {
+  present: {
+    label: 'Present',
+    className: 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100',
+  },
+  late: {
+    label: 'Late',
+    className: 'bg-amber-100 text-amber-800 hover:bg-amber-100',
+  },
+  incomplete: {
+    label: 'Incomplete',
+    className: 'bg-orange-100 text-orange-800 hover:bg-orange-100',
+  },
+  absent: {
+    label: 'Absent',
+    className: 'bg-red-100 text-red-800 hover:bg-red-100',
+  },
+}
+
+const SESSION_SHORT_LABELS: Record<AttendanceSessionType, string> = {
+  morning_in: 'AM In',
+  morning_out: 'AM Out',
+  afternoon_in: 'PM In',
+  afternoon_out: 'PM Out',
+}
+
+/* Return today's YYYY-MM-DD date string in Asia/Manila */
+function getTodayManilaDate(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
+}
+
+/* Extract a user-facing message from an API or network error */
+function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    return error.message
+  }
+  if (error instanceof Error && error.message.trim() !== '') {
+    return error.message
+  }
+  return fallback
+}
+
+/* Render a compact table cell for a single session scan slot */
+function ScanSlotCell({ slot }: { slot: AdminScanSlot | null }) {
+  if (!slot) {
+    return <span className="text-muted-foreground">—</span>
+  }
+
+  return (
+    <div className="inline-flex flex-col">
+      <span className="font-medium text-foreground">{slot.recorded_time}</span>
+      {slot.is_late && (
+        <span className="text-[10px] font-semibold text-amber-700 uppercase">Late</span>
+      )}
+    </div>
+  )
+}
+
 export function AttendancePage() {
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [fromDate, setFromDate] = useState('')
-  const [toDate, setToDate] = useState('')
-  const [page, setPage] = useState(1)
+  const [activeTab, setActiveTab] = useState<AttendanceTab>('records')
   const [notice, setNotice] = useState<string | null>(null)
 
-  const arrangementsQuery = useQuery({
-    queryKey: ['admin', 'arrangements', { fromDate, toDate, page }],
+  /* Tab 1: Attendance Records filter & pagination state */
+  const [recordSearch, setRecordSearch] = useState('')
+  const [recordDate, setRecordDate] = useState('')
+  const [recordStatus, setRecordStatus] = useState('')
+  const [incompleteOnly, setIncompleteOnly] = useState(false)
+  const [recordPage, setRecordPage] = useState(1)
+
+  /* Tab 2: Missing / Incomplete filter state */
+  const [missingDate, setMissingDate] = useState(getTodayManilaDate)
+  const [missingSearch, setMissingSearch] = useState('')
+
+  /* Tab 3: Half-Day & Special Duty filter & pagination state */
+  const [arrangementFromDate, setArrangementFromDate] = useState('')
+  const [arrangementToDate, setArrangementToDate] = useState('')
+  const [arrangementPage, setArrangementPage] = useState(1)
+
+  /* Dialog state for manual entry, correction, daily view, and special duty arrangements */
+  const [arrangementDialogOpen, setArrangementDialogOpen] = useState(false)
+  const [manualDialogOpen, setManualDialogOpen] = useState(false)
+  const [manualPrefill, setManualPrefill] = useState<{
+    internId?: number | null
+    date?: string | null
+    session?: AttendanceSessionType | null
+  }>({})
+  const [selectedDay, setSelectedDay] = useState<AdminAttendanceDay | null>(null)
+  const [correctionTarget, setCorrectionTarget] = useState<{
+    day: AdminAttendanceDay
+    scan: AdminScanSlot
+    session: AttendanceSessionType
+  } | null>(null)
+
+  /* Queries scoped per active tab to avoid unnecessary requests */
+  const recordsQuery = useQuery({
+    queryKey: [
+      'admin',
+      'attendance',
+      { recordSearch, recordDate, recordStatus, incompleteOnly, recordPage },
+    ],
     queryFn: () =>
-      arrangementsApi.list({
-        from: fromDate || undefined,
-        to: toDate || undefined,
-        page,
+      attendanceApi.listAdminAttendance({
+        search: recordSearch || undefined,
+        date: recordDate || undefined,
+        status: incompleteOnly ? undefined : recordStatus || undefined,
+        incomplete_only: incompleteOnly || undefined,
+        page: recordPage,
         per_page: 15,
       }),
+    enabled: activeTab === 'records',
   })
 
+  const missingQuery = useQuery({
+    queryKey: ['admin', 'attendance-missing', { missingDate, missingSearch }],
+    queryFn: () =>
+      attendanceApi.getMissingAttendance({
+        date: missingDate || undefined,
+        search: missingSearch || undefined,
+      }),
+    enabled: activeTab === 'missing',
+  })
+
+  const arrangementsQuery = useQuery({
+    queryKey: [
+      'admin',
+      'arrangements',
+      { fromDate: arrangementFromDate, toDate: arrangementToDate, page: arrangementPage },
+    ],
+    queryFn: () =>
+      arrangementsApi.list({
+        from: arrangementFromDate || undefined,
+        to: arrangementToDate || undefined,
+        page: arrangementPage,
+        per_page: 15,
+      }),
+    enabled: activeTab === 'arrangements',
+  })
+
+  const openManualDialog = (prefill: {
+    internId?: number | null
+    date?: string | null
+    session?: AttendanceSessionType | null
+  } = {}) => {
+    setManualPrefill(prefill)
+    setManualDialogOpen(true)
+  }
+
+  const records = recordsQuery.data?.data ?? []
+  const recordsMeta = recordsQuery.data?.meta
+  const missingData = missingQuery.data
   const arrangements = arrangementsQuery.data?.data ?? []
-  const meta = arrangementsQuery.data?.meta
+  const arrangementsMeta = arrangementsQuery.data?.meta
+
+  const hasRecordFilters = Boolean(recordSearch || recordDate || recordStatus || incompleteOnly)
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Attendance"
-        description="Manage half-day and special duty schedules for individual interns or by school."
+        description="Monitor daily attendance logs, resolve missing scans, apply audited corrections, and manage special duty schedules."
         actions={
-          <Button
-            type="button"
-            onClick={() => setDialogOpen(true)}
-            className="cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
-          >
-            <CalendarRange className="size-4" />
-            Set Half-Day / Special Duty
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setArrangementDialogOpen(true)}
+              className="cursor-pointer"
+            >
+              <CalendarRange className="size-4" />
+              Set Half-Day / Special Duty
+            </Button>
+            <Button
+              type="button"
+              onClick={() => openManualDialog()}
+              className="cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              <Plus className="size-4" />
+              Add Manual Entry
+            </Button>
+          </div>
         }
       />
 
@@ -87,147 +260,613 @@ export function AttendancePage() {
         </div>
       )}
 
-      <Card className="border-border bg-card shadow-sm">
-        <CardHeader className="pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <CardTitle className="text-base">Half-Day &amp; Special Duty Schedules</CardTitle>
-              <CardDescription>
-                All interns follow a Full Day schedule unless a special duty is set below.
-              </CardDescription>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="date"
-                aria-label="Filter from date"
-                value={fromDate}
-                onChange={(e) => {
-                  setFromDate(e.target.value)
-                  setPage(1)
-                }}
-                className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-              />
-              <span className="text-xs text-muted-foreground">to</span>
-              <input
-                type="date"
-                aria-label="Filter to date"
-                value={toDate}
-                onChange={(e) => {
-                  setToDate(e.target.value)
-                  setPage(1)
-                }}
-                className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-              />
-              {(fromDate || toDate) && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setFromDate('')
-                    setToDate('')
-                    setPage(1)
-                  }}
-                  className="cursor-pointer"
-                >
-                  Clear
-                </Button>
-              )}
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {arrangementsQuery.isLoading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Loading arrangements...
-            </p>
-          ) : arrangements.length === 0 ? (
-            <EmptyState
-              icon={CalendarClock}
-              title="No special duty schedules yet"
-              description="Use Set Half-Day / Special Duty to assign Morning Only, Afternoon Only, or Full Day schedules."
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs font-semibold text-muted-foreground uppercase">
-                    <th className="py-3 pr-4">Date</th>
-                    <th className="py-3 pr-4">Intern</th>
-                    <th className="py-3 pr-4">Duty Session</th>
-                    <th className="py-3 pr-4">Reason</th>
-                    <th className="py-3">Set By</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {arrangements.map((row) => {
-                    const badge = ARRANGEMENT_BADGE[row.arrangement]
-                    return (
-                      <tr key={row.id} className="hover:bg-muted/30">
-                        <td className="py-3 pr-4 font-medium text-foreground">
-                          {formatManilaDate(row.work_date)}
-                        </td>
-                        <td className="py-3 pr-4">
-                          <div className="font-medium text-foreground">
-                            {row.intern?.full_name ?? `Intern #${row.intern_profile_id}`}
-                          </div>
-                          {row.intern?.intern_code && (
-                            <div className="text-xs text-muted-foreground">
-                              {row.intern.intern_code}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3 pr-4">
-                          <Badge className={badge.className}>{badge.label}</Badge>
-                        </td>
-                        <td className="py-3 pr-4 text-muted-foreground">{row.reason ?? '—'}</td>
-                        <td className="py-3 text-xs text-muted-foreground">
-                          <div>{row.setter?.name ?? 'Admin'}</div>
-                          <div>{formatManilaDateTime(row.updated_at)}</div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+      {/* Tab navigation bar */}
+      <div
+        role="tablist"
+        aria-label="Attendance management sections"
+        className="flex flex-wrap gap-1 border-b border-border"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'records'}
+          onClick={() => setActiveTab('records')}
+          className={`cursor-pointer border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+            activeTab === 'records'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          Attendance Records
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'missing'}
+          onClick={() => setActiveTab('missing')}
+          className={`cursor-pointer border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+            activeTab === 'missing'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          Missing / Incomplete
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'arrangements'}
+          onClick={() => setActiveTab('arrangements')}
+          className={`cursor-pointer border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+            activeTab === 'arrangements'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          Half-Day &amp; Special Duty
+        </button>
+      </div>
 
-          {meta && meta.last_page > 1 && (
-            <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
-              <span className="text-muted-foreground">
-                Page {meta.current_page} of {meta.last_page} ({meta.total} entries)
-              </span>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="cursor-pointer disabled:cursor-not-allowed"
+      {/* Tab 1: Attendance Records */}
+      {activeTab === 'records' && (
+        <Card className="border-border bg-card shadow-sm">
+          <CardHeader className="pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-base">Daily Attendance Records</CardTitle>
+                <CardDescription>
+                  Official session timestamps and rendered hours computed by the server in
+                  Asia/Manila.
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="search"
+                    aria-label="Search attendance records"
+                    value={recordSearch}
+                    onChange={(e) => {
+                      setRecordSearch(e.target.value)
+                      setRecordPage(1)
+                    }}
+                    placeholder="Search name or intern ID..."
+                    className="w-52 rounded-lg border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <input
+                  type="date"
+                  aria-label="Filter attendance date"
+                  value={recordDate}
+                  onChange={(e) => {
+                    setRecordDate(e.target.value)
+                    setRecordPage(1)
+                  }}
+                  className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+                />
+                <select
+                  aria-label="Filter by status"
+                  value={recordStatus}
+                  disabled={incompleteOnly}
+                  onChange={(e) => {
+                    setRecordStatus(e.target.value)
+                    setRecordPage(1)
+                  }}
+                  className="cursor-pointer rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Previous
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={page >= meta.last_page}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="cursor-pointer disabled:cursor-not-allowed"
-                >
-                  Next
-                </Button>
+                  <option value="">All Statuses</option>
+                  <option value="present">Present</option>
+                  <option value="late">Late</option>
+                  <option value="incomplete">Incomplete</option>
+                  <option value="absent">Absent</option>
+                </select>
+                <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={incompleteOnly}
+                    onChange={(e) => {
+                      setIncompleteOnly(e.target.checked)
+                      setRecordPage(1)
+                    }}
+                    className="size-3.5 cursor-pointer accent-primary"
+                  />
+                  <span>Incomplete only</span>
+                </label>
+                {hasRecordFilters && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setRecordSearch('')
+                      setRecordDate('')
+                      setRecordStatus('')
+                      setIncompleteOnly(false)
+                      setRecordPage(1)
+                    }}
+                    className="cursor-pointer"
+                  >
+                    Clear
+                  </Button>
+                )}
               </div>
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </CardHeader>
+          <CardContent>
+            {recordsQuery.isLoading ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Loading attendance records...
+              </p>
+            ) : recordsQuery.isError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+              >
+                <span className="flex items-center gap-2">
+                  <AlertCircle className="size-4 shrink-0 text-red-600" />
+                  {getApiErrorMessage(recordsQuery.error, 'Failed to load attendance records.')}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void recordsQuery.refetch()}
+                  className="cursor-pointer border-red-200 bg-white text-red-800 hover:bg-red-100"
+                >
+                  <RefreshCw className="size-3.5" />
+                  Retry
+                </Button>
+              </div>
+            ) : records.length === 0 ? (
+              <EmptyState
+                icon={ClipboardCheck}
+                title="No attendance records found"
+                description="Adjust your filters or use Add Manual Entry to record an attendance scan."
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs font-semibold text-muted-foreground uppercase">
+                      <th className="py-3 pr-4">Date</th>
+                      <th className="py-3 pr-4">Intern</th>
+                      <th className="py-3 pr-3">AM In</th>
+                      <th className="py-3 pr-3">AM Out</th>
+                      <th className="py-3 pr-3">PM In</th>
+                      <th className="py-3 pr-3">PM Out</th>
+                      <th className="py-3 pr-4">Hours</th>
+                      <th className="py-3 pr-4">Status</th>
+                      <th className="py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {records.map((day) => {
+                      const badge = STATUS_BADGE[day.status]
+                      return (
+                        <tr key={day.id} className="hover:bg-muted/30">
+                          <td className="py-3 pr-4 font-medium whitespace-nowrap text-foreground">
+                            {formatManilaDate(day.work_date)}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <div className="font-medium text-foreground">{day.intern.full_name}</div>
+                            {day.intern.intern_code && (
+                              <div className="text-xs text-muted-foreground">
+                                {day.intern.intern_code}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 pr-3 whitespace-nowrap">
+                            <ScanSlotCell slot={day.morning_in} />
+                          </td>
+                          <td className="py-3 pr-3 whitespace-nowrap">
+                            <ScanSlotCell slot={day.morning_out} />
+                          </td>
+                          <td className="py-3 pr-3 whitespace-nowrap">
+                            <ScanSlotCell slot={day.afternoon_in} />
+                          </td>
+                          <td className="py-3 pr-3 whitespace-nowrap">
+                            <ScanSlotCell slot={day.afternoon_out} />
+                          </td>
+                          <td className="py-3 pr-4 font-medium whitespace-nowrap text-foreground">
+                            {day.rendered_hours.toFixed(2)} hrs
+                          </td>
+                          <td className="py-3 pr-4">
+                            <Badge className={badge.className}>{badge.label}</Badge>
+                          </td>
+                          <td className="py-3 text-right">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setSelectedDay(day)}
+                              className="cursor-pointer"
+                            >
+                              <Eye className="size-3.5" />
+                              View Day
+                            </Button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {recordsMeta && recordsMeta.last_page > 1 && (
+              <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
+                <span className="text-muted-foreground">
+                  Page {recordsMeta.current_page} of {recordsMeta.last_page} ({recordsMeta.total}{' '}
+                  records)
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={recordPage <= 1}
+                    onClick={() => setRecordPage((p) => Math.max(1, p - 1))}
+                    className="cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={recordPage >= recordsMeta.last_page}
+                    onClick={() => setRecordPage((p) => p + 1)}
+                    className="cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Tab 2: Missing / Incomplete */}
+      {activeTab === 'missing' && (
+        <Card className="border-border bg-card shadow-sm">
+          <CardHeader className="pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-base">Missing &amp; Incomplete Attendance</CardTitle>
+                <CardDescription>
+                  Active interns with missing session scans or no attendance logged for the selected
+                  date.
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="search"
+                    aria-label="Search missing attendance"
+                    value={missingSearch}
+                    onChange={(e) => setMissingSearch(e.target.value)}
+                    placeholder="Search name or intern ID..."
+                    className="w-52 rounded-lg border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <input
+                  type="date"
+                  aria-label="Missing attendance date"
+                  value={missingDate}
+                  onChange={(e) => setMissingDate(e.target.value)}
+                  className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+                />
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {missingData && (missingData.is_holiday || !missingData.is_working_day) && (
+              <div className="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
+                <Info className="size-4 shrink-0 text-blue-600" />
+                <span>
+                  {missingData.is_holiday
+                    ? `${formatManilaDate(missingData.date)} is marked as a non-working holiday (${missingData.holiday_name ?? 'Holiday'}). Absent interns are excluded.`
+                    : `${formatManilaDate(missingData.date)} is a non-working day under the active schedule. Absent interns are excluded.`}
+                </span>
+              </div>
+            )}
+
+            {missingQuery.isLoading ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Checking missing attendance...
+              </p>
+            ) : missingQuery.isError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+              >
+                <span className="flex items-center gap-2">
+                  <AlertCircle className="size-4 shrink-0 text-red-600" />
+                  {getApiErrorMessage(
+                    missingQuery.error,
+                    'Failed to load missing attendance records.',
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void missingQuery.refetch()}
+                  className="cursor-pointer border-red-200 bg-white text-red-800 hover:bg-red-100"
+                >
+                  <RefreshCw className="size-3.5" />
+                  Retry
+                </Button>
+              </div>
+            ) : !missingData || missingData.records.length === 0 ? (
+              <EmptyState
+                icon={AlertTriangle}
+                title="No missing or incomplete attendance"
+                description="All active interns have complete logs or attendance is not required for this date."
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs font-semibold text-muted-foreground uppercase">
+                      <th className="py-3 pr-4">Intern</th>
+                      <th className="py-3 pr-4">Arrangement</th>
+                      <th className="py-3 pr-4">Status</th>
+                      <th className="py-3 pr-4">Missing Sessions</th>
+                      <th className="py-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {missingData.records.map((item) => {
+                      const arrBadge = ARRANGEMENT_BADGE[item.arrangement]
+                      const statusBadge = STATUS_BADGE[item.status]
+                      const firstMissing = item.missing_sessions[0] ?? 'morning_in'
+                      return (
+                        <tr key={item.intern.id} className="hover:bg-muted/30">
+                          <td className="py-3 pr-4">
+                            <div className="font-medium text-foreground">
+                              {item.intern.full_name}
+                            </div>
+                            {item.intern.intern_code && (
+                              <div className="text-xs text-muted-foreground">
+                                {item.intern.intern_code}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <Badge className={arrBadge.className}>{arrBadge.label}</Badge>
+                          </td>
+                          <td className="py-3 pr-4">
+                            <Badge className={statusBadge.className}>{statusBadge.label}</Badge>
+                          </td>
+                          <td className="py-3 pr-4">
+                            <div className="flex flex-wrap gap-1.5">
+                              {item.missing_sessions.map((session) => (
+                                <Badge key={session} variant="outline" className="text-xs">
+                                  {SESSION_SHORT_LABELS[session]}
+                                </Badge>
+                              ))}
+                            </div>
+                          </td>
+                          <td className="py-3 text-right">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                openManualDialog({
+                                  internId: item.intern.id,
+                                  date: missingData.date,
+                                  session: firstMissing,
+                                })
+                              }
+                              className="cursor-pointer"
+                            >
+                              <Plus className="size-3.5" />
+                              Add Manual
+                            </Button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Tab 3: Half-Day & Special Duty */}
+      {activeTab === 'arrangements' && (
+        <Card className="border-border bg-card shadow-sm">
+          <CardHeader className="pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-base">Half-Day &amp; Special Duty Schedules</CardTitle>
+                <CardDescription>
+                  All interns follow a Full Day schedule unless a special duty is set below.
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="date"
+                  aria-label="Filter from date"
+                  value={arrangementFromDate}
+                  onChange={(e) => {
+                    setArrangementFromDate(e.target.value)
+                    setArrangementPage(1)
+                  }}
+                  className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+                />
+                <span className="text-xs text-muted-foreground">to</span>
+                <input
+                  type="date"
+                  aria-label="Filter to date"
+                  value={arrangementToDate}
+                  onChange={(e) => {
+                    setArrangementToDate(e.target.value)
+                    setArrangementPage(1)
+                  }}
+                  className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+                />
+                {(arrangementFromDate || arrangementToDate) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setArrangementFromDate('')
+                      setArrangementToDate('')
+                      setArrangementPage(1)
+                    }}
+                    className="cursor-pointer"
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {arrangementsQuery.isLoading ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Loading arrangements...
+              </p>
+            ) : arrangements.length === 0 ? (
+              <EmptyState
+                icon={CalendarClock}
+                title="No special duty schedules yet"
+                description="Use Set Half-Day / Special Duty to assign Morning Only, Afternoon Only, or Full Day schedules."
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs font-semibold text-muted-foreground uppercase">
+                      <th className="py-3 pr-4">Date</th>
+                      <th className="py-3 pr-4">Intern</th>
+                      <th className="py-3 pr-4">Duty Session</th>
+                      <th className="py-3 pr-4">Reason</th>
+                      <th className="py-3">Set By</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {arrangements.map((row) => {
+                      const badge = ARRANGEMENT_BADGE[row.arrangement]
+                      return (
+                        <tr key={row.id} className="hover:bg-muted/30">
+                          <td className="py-3 pr-4 font-medium text-foreground">
+                            {formatManilaDate(row.work_date)}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <div className="font-medium text-foreground">
+                              {row.intern?.full_name ?? `Intern #${row.intern_profile_id}`}
+                            </div>
+                            {row.intern?.intern_code && (
+                              <div className="text-xs text-muted-foreground">
+                                {row.intern.intern_code}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <Badge className={badge.className}>{badge.label}</Badge>
+                          </td>
+                          <td className="py-3 pr-4 text-muted-foreground">{row.reason ?? '—'}</td>
+                          <td className="py-3 text-xs text-muted-foreground">
+                            <div>{row.setter?.name ?? 'Admin'}</div>
+                            <div>{formatManilaDateTime(row.updated_at)}</div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {arrangementsMeta && arrangementsMeta.last_page > 1 && (
+              <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
+                <span className="text-muted-foreground">
+                  Page {arrangementsMeta.current_page} of {arrangementsMeta.last_page} (
+                  {arrangementsMeta.total} entries)
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={arrangementPage <= 1}
+                    onClick={() => setArrangementPage((p) => Math.max(1, p - 1))}
+                    className="cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={arrangementPage >= arrangementsMeta.last_page}
+                    onClick={() => setArrangementPage((p) => p + 1)}
+                    className="cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Modals for daily view, manual entry, correction, and special duty arrangements */}
+      <InternDailyViewDialog
+        open={selectedDay !== null}
+        day={selectedDay}
+        onClose={() => setSelectedDay(null)}
+        onCorrectSlot={(day, scan, session) => setCorrectionTarget({ day, scan, session })}
+        onAddManualSlot={(internId, workDate, session) =>
+          openManualDialog({ internId, date: workDate, session })
+        }
+      />
+
+      <ManualAttendanceDialog
+        open={manualDialogOpen}
+        onClose={() => setManualDialogOpen(false)}
+        defaultInternId={manualPrefill.internId ?? null}
+        defaultDate={manualPrefill.date ?? null}
+        defaultSession={manualPrefill.session ?? null}
+        onSaved={(updatedDay) => {
+          if (selectedDay && selectedDay.id === updatedDay.id) {
+            setSelectedDay(updatedDay)
+          }
+          setNotice(
+            `Recorded manual attendance for ${updatedDay.intern.full_name} on ${formatManilaDate(updatedDay.work_date)}.`,
+          )
+        }}
+      />
+
+      <CorrectAttendanceDialog
+        open={correctionTarget !== null}
+        day={correctionTarget?.day ?? null}
+        scan={correctionTarget?.scan ?? null}
+        session={correctionTarget?.session ?? null}
+        onClose={() => setCorrectionTarget(null)}
+        onSaved={(updatedDay) => {
+          if (selectedDay && selectedDay.id === updatedDay.id) {
+            setSelectedDay(updatedDay)
+          }
+          setNotice(
+            `Saved attendance correction for ${updatedDay.intern.full_name} on ${formatManilaDate(updatedDay.work_date)}.`,
+          )
+        }}
+      />
 
       <ArrangementDialog
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
+        open={arrangementDialogOpen}
+        onClose={() => setArrangementDialogOpen(false)}
         onSaved={(count) =>
           setNotice(
             `Saved duty schedule for ${count} ${count === 1 ? 'entry' : 'entries'}.`,
