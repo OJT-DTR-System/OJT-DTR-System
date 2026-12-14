@@ -208,6 +208,9 @@
   .animate-scanner-beam {
     animation: none;
   }
+  .id-card-flipper {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Isolate printable intern ID card cleanly when printing from Admin ID Card page */

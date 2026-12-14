@@ -105,9 +105,10 @@ class AdminAttendanceService
             ? (string) $filters['date']
             : CarbonImmutable::now('Asia/Manila')->toDateString();
 
-        // Check whether the date is a non-working holiday or a scheduled working day.
+        // Check whether the date is an active non-working holiday or a scheduled working day.
         $holiday = Holiday::query()
             ->whereDate('holiday_date', $date)
+            ->where('is_active', true)
             ->where('attendance_required', false)
             ->first();
 

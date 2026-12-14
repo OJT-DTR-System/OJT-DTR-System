@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/app/providers/AuthProvider";
@@ -98,11 +99,11 @@ describe("InternProfilePage", () => {
     renderInternAt("/intern/profile");
 
     expect(
-      await screen.findByText("My Profile & Attendance QR"),
+      await screen.findByText("Academic & Contact Information"),
     ).toBeInTheDocument();
     expect(screen.getAllByText("OJT-2026-0022").length).toBeGreaterThan(0);
-    expect(screen.getByText("juan@example.com")).toBeInTheDocument();
-    expect(screen.getByText("09181234567")).toBeInTheDocument();
+    expect(screen.getAllByText("juan@example.com").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("09181234567").length).toBeGreaterThan(0);
     expect(screen.getByText("480 hrs")).toBeInTheDocument();
     expect(
       screen.getByRole("img", {
@@ -126,5 +127,30 @@ describe("InternProfilePage", () => {
     expect(
       await screen.findByText(/Your QR code is currently inactive or revoked/i),
     ).toBeInTheDocument();
+  });
+
+  it("flips the lanyard ID card between front QR and back official details on click", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/auth/me")) return jsonResponse({ data: activeIntern });
+      if (url.endsWith("/intern/me/qr"))
+        return jsonResponse({ data: ownQrCard });
+      return jsonResponse({ message: "Not found" }, 404);
+    });
+
+    const user = userEvent.setup();
+    renderInternAt("/intern/profile");
+
+    const flipButton = await screen.findByRole("button", {
+      name: /DSWD OJT ID Card front for Juan Santos Dela Cruz/i,
+    });
+    expect(flipButton).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(flipButton);
+    expect(flipButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Official Pass Information")).toBeInTheDocument();
+
+    await user.click(flipButton);
+    expect(flipButton).toHaveAttribute("aria-pressed", "false");
   });
 });

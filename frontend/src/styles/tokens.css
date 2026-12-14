@@ -42,8 +42,8 @@
   --ring: var(--dswd-primary);
   --radius: 0.45rem;
 
-  /* Sidebar & chrome (crisp white per §14, contrasted by cool slate-blue canvas) */
-  --sidebar: #ffffff;
+  /* Sidebar & chrome (soft off-white, contrasted by cool slate-blue canvas) */
+  --sidebar: #f8fafc;
   --sidebar-foreground: var(--dswd-sidebar-text);
   --sidebar-primary: var(--dswd-primary);
   --sidebar-primary-foreground: #ffffff;

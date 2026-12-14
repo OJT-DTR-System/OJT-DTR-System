@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'type',
     'attendance_required',
     'counts_toward_hours',
+    'is_active',
     'notes',
     'created_by',
 ])]
@@ -30,6 +31,7 @@ class Holiday extends Model
             'type' => HolidayType::class,
             'attendance_required' => 'boolean',
             'counts_toward_hours' => 'boolean',
+            'is_active' => 'boolean',
         ];
     }
 

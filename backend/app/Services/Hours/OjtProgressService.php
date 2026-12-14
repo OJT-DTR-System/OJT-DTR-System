@@ -25,6 +25,7 @@ class OjtProgressService
                 $query->select(DB::raw(1))
                     ->from('holidays')
                     ->whereColumn(DB::raw('DATE(holidays.holiday_date)'), DB::raw('DATE(attendance_days.work_date)'))
+                    ->where('holidays.is_active', true)
                     ->where('holidays.counts_toward_hours', false);
             })
             ->sum('rendered_minutes');

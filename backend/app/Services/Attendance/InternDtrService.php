@@ -81,6 +81,7 @@ class InternDtrService
 
         $todayHolidays = Holiday::query()
             ->whereDate('holiday_date', $todayDate)
+            ->where('is_active', true)
             ->orderBy('id')
             ->get();
 
@@ -235,6 +236,7 @@ class InternDtrService
         $holidaysByDate = Holiday::query()
             ->whereDate('holiday_date', '>=', $fromStr)
             ->whereDate('holiday_date', '<=', $toStr)
+            ->where('is_active', true)
             ->orderBy('id')
             ->get()
             ->groupBy(static fn (Holiday $holiday): string => $holiday->holiday_date->toDateString());
@@ -391,6 +393,7 @@ class InternDtrService
         return Holiday::query()
             ->whereDate('holiday_date', '>=', min($dates))
             ->whereDate('holiday_date', '<=', max($dates))
+            ->where('is_active', true)
             ->orderBy('id')
             ->get()
             ->groupBy(static fn (Holiday $holiday): string => $holiday->holiday_date->toDateString());

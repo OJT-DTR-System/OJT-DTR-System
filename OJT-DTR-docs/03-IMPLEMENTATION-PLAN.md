@@ -241,7 +241,6 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ---
 
-
 <!--
 ## 7. Phase 6 — Daily Records and OJT Hours (finished)
 
@@ -322,7 +321,8 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ---
 
-## 10. Phase 9 — Holidays
+<!--
+## 10. Phase 9 — Holidays (finished)
 
 **Objective:** Holidays are confirmed by admin and applied to the calendar without causing absences.
 
@@ -330,19 +330,20 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ### Backend tasks
 
-1. Migration: `holidays` (`holiday_date`, `name`, `type`, `attendance_required`, `counts_toward_hours`, `notes`, `created_by`; unique on `holiday_date` + `name`) and `holiday_candidates` (`holiday_date`, `name`, `suggested_type`, `source`, `source_ref`, `detected_at`, `status`: `pending`/`confirmed`/`dismissed`, `reviewed_by`, `reviewed_at`, `holiday_id`; unique on `holiday_date` + `name` + `source`).
-2. `HolidayService`: add, edit, remove (with reason + audit log), confirm candidate, dismiss candidate.
-3. Rules: confirmed holidays with `attendance_required = false` never create absences (`special_working` / `attendance_required = true` still can); holiday dates with `counts_toward_hours = false` are excluded in `OjtProgressService`.
-4. `HolidayDetectionService`: fetches current + next year PH holidays from Nager.Date, inserts non-duplicate `pending` candidates, fails gracefully if offline/blocked. Manual admin trigger endpoint (`POST /api/v1/admin/holidays/detect`).
-5. Artisan command (`holidays:detect`) scheduled monthly.
+1. Migration: `holidays` (`holiday_date`, `name`, `type`, `attendance_required`, `counts_toward_hours`, `notes`, `created_by`; unique on `holiday_date` + `name`) and `holiday_candidates` (`holiday_date`, `name`, `suggested_type`, `source`, `source_ref`, `detected_at`, `status`: `pending`/`confirmed`/`dismissed`, `reviewed_by`, `reviewed_at`, `holiday_id`; unique on `holiday_date` + `name` + `source`). (finished)
+2. `HolidayService`: add, edit, remove (with reason + audit log), confirm candidate, dismiss candidate. (finished)
+3. Rules: confirmed holidays with `attendance_required = false` never create absences (`special_working` / `attendance_required = true` still can); holiday dates with `counts_toward_hours = false` are excluded in `OjtProgressService`. (finished)
+4. `HolidayDetectionService`: fetches current + next year PH holidays from Nager.Date, inserts non-duplicate `pending` candidates, fails gracefully if offline/blocked. Manual admin trigger endpoint (`POST /api/v1/admin/holidays/detect`). (finished)
+5. Artisan command (`holidays:detect`) scheduled monthly. (finished)
 
 ### Frontend tasks
 
-1. Holiday calendar and list.
-2. Pending candidates panel with confirm, edit, dismiss.
-3. Add or edit holiday dialog.
+1. Holiday calendar and list. (finished)
+2. Pending candidates panel with confirm, edit, dismiss. (finished)
+3. Add or edit holiday dialog. (finished)
 
 **Approval gate 9.**
+-->
 
 ---
 

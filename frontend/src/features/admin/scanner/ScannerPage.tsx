@@ -82,6 +82,16 @@ function formatManilaDate(date: Date): string {
   }).format(date);
 }
 
+function formatManilaTimestamp(date: Date): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Manila",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  }).format(date);
+}
+
 type SessionBannerTone = "open" | "late" | "out" | "closed";
 
 interface SessionWindowStatus {
@@ -285,7 +295,8 @@ export function ScannerPage({
             internCode: result.intern_code,
             sessionLabel: result.session_label,
             action: result.action,
-            recordedTime: result.recorded_time,
+            recordedTime:
+              result.recorded_time ?? formatManilaTimestamp(new Date()),
             isLate: Boolean(result.is_late),
             message: result.message,
           },
@@ -471,60 +482,71 @@ export function ScannerPage({
           </form>
         </section>
 
-        {/* Right column: Compact live attendance logs */}
+        {/* Right column: Soft-tiled live attendance logs with status accents */}
         <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
-          <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
             <h2 className="text-xs font-semibold tracking-wide text-white">
               Attendance Logs
             </h2>
             {recentScans.length > 0 && (
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#D2E2FA]">
-                {recentScans.length}
-              </span>
+              <LogSummaryCounts entries={recentScans} />
             )}
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-1.5">
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
             {recentScans.length === 0 ? (
               <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-2 text-center text-[#9BB5DF]">
                 <QrCode className="size-7 opacity-35" />
                 <p className="text-xs">No scans yet</p>
               </div>
             ) : (
-              <ul className="divide-y divide-white/10">
-                {recentScans.map((entry) => {
-                  const detailText =
-                    entry.state === "success"
-                      ? `${entry.sessionLabel ?? entry.action ?? "Attendance"}${entry.isLate ? " · Late" : ""}`
-                      : entry.message;
+              <ul className="space-y-2">
+                {recentScans.map((entry, index) => (
+                  <li
+                    key={entry.id}
+                    className={`rounded-lg border-l-[3px] px-3 py-2.5 transition-colors ${logAccentClass(
+                      entry.state,
+                      entry.isLate,
+                    )} ${
+                      index === 0
+                        ? "bg-white/[0.09] ring-1 ring-white/10"
+                        : "bg-white/[0.04]"
+                    }`}
+                  >
+                    {/* Top line: intern name + promoted Manila timestamp */}
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="min-w-0 truncate text-xs font-semibold text-white">
+                        {entry.internName ?? "Unrecognized QR"}
+                      </p>
+                      {entry.recordedTime && (
+                        <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-[#D2E2FA]">
+                          {entry.recordedTime}
+                        </span>
+                      )}
+                    </div>
 
-                  return (
-                    <li
-                      key={entry.id}
-                      className="flex flex-col gap-1 py-2.5 text-xs"
-                    >
-                      {/* Top line: intern display name + status badge */}
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="min-w-0 truncate font-medium text-white">
-                          {entry.internName ?? "Unrecognized QR"}
+                    {/* Bottom line: session (+ Late pill) or error message + status pill */}
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <p className="min-w-0 truncate text-[11px] text-[#C5D8F6]">
+                          {entry.state === "success"
+                            ? (entry.sessionLabel ??
+                              entry.action ??
+                              "Attendance")
+                            : entry.message}
                         </p>
-                        <div className="shrink-0">
-                          <StatePill state={entry.state} />
-                        </div>
-                      </div>
-
-                      {/* Bottom line: session/message + Manila timestamp */}
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-[#C5D8F6]">
-                        <p className="min-w-0 truncate">{detailText}</p>
-                        {entry.recordedTime && (
-                          <span className="shrink-0 text-[10px] tabular-nums text-[#9BB5DF]">
-                            {entry.recordedTime}
+                        {entry.state === "success" && entry.isLate && (
+                          <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                            Late
                           </span>
                         )}
                       </div>
-                    </li>
-                  );
-                })}
+                      <div className="shrink-0">
+                        <StatePill state={entry.state} />
+                      </div>
+                    </div>
+                  </li>
+                ))}
               </ul>
             )}
           </div>
@@ -802,6 +824,41 @@ function ScanStatusModal({
         <RotateCcw className="size-3.5" />
         Scan Next Now
       </button>
+    </div>
+  );
+}
+
+/* Left stripe color per scan outcome for rapid kiosk scanning */
+function logAccentClass(state: ScanResultState, isLate: boolean): string {
+  if (state === "success") {
+    return isLate ? "border-l-amber-400" : "border-l-emerald-400";
+  }
+  if (state === "duplicate" || state === "invalid_time") {
+    return "border-l-amber-400";
+  }
+  if (state === "completed") {
+    return "border-l-sky-400";
+  }
+  return "border-l-red-400";
+}
+
+/* Compact ok / issue count summary in Attendance Logs header */
+function LogSummaryCounts({ entries }: { entries: RecentScanEntry[] }) {
+  const okCount = entries.filter((e) => e.state === "success").length;
+  const issueCount = entries.length - okCount;
+
+  return (
+    <div className="flex items-center gap-1.5 text-[11px] font-medium tabular-nums">
+      {okCount > 0 && (
+        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+          {okCount} ok
+        </span>
+      )}
+      {issueCount > 0 && (
+        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-300">
+          {issueCount} {issueCount === 1 ? "issue" : "issues"}
+        </span>
+      )}
     </div>
   );
 }

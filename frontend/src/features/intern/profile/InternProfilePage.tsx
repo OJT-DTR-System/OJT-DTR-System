@@ -1,33 +1,44 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { AlertCircle, Check, Copy, RefreshCw } from "lucide-react";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { EmptyState } from "@/components/common/EmptyState";
-import { InternIdCardPreview } from "@/components/common/InternIdCardPreview";
 import { StatusBadge } from "@/components/common/StatusBadge";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { InternLanyardIdCard } from "@/features/intern/profile/InternLanyardIdCard";
 import { qrApi } from "@/lib/api/endpoints/qr";
 import { ApiError } from "@/lib/api/errors";
 import { formatManilaDate, formatManilaDateTime } from "@/lib/date/manila";
+import { cn } from "@/lib/utils";
 
-/* Intern profile page showing own Intern ID number, OJT metadata, and scannable QR code */
+/* Intern profile page showing lanyard flip ID pass and structured OJT/profile details */
 export function InternProfilePage() {
   const { user } = useAuth();
   const profile = user?.intern_profile;
+  const [copiedId, setCopiedId] = useState(false);
 
   const qrQuery = useQuery({
     queryKey: ["intern", "me", "qr"],
     queryFn: () => qrApi.getInternOwnQr(),
   });
 
+  async function handleCopyInternId(code: string) {
+    try {
+      await navigator.clipboard?.writeText(code);
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1800);
+    } catch {
+      // Clipboard unavailable in restricted browser context
+    }
+  }
+
   if (qrQuery.isPending) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-8 w-56" />
-        <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-          <Skeleton className="h-96 rounded-2xl border border-border" />
-          <Skeleton className="h-72 rounded-xl border border-border" />
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
+        <Skeleton className="h-[420px] rounded-xl border border-border" />
+        <div className="flex flex-col items-center lg:items-end">
+          <Skeleton className="h-[510px] w-full max-w-[340px] rounded-2xl border border-border" />
         </div>
       </div>
     );
@@ -66,96 +77,241 @@ export function InternProfilePage() {
 
   return (
     <div className="space-y-6">
-      <div className="grid items-start gap-6 lg:grid-cols-[360px_1fr]">
-        <div className="flex justify-center lg:justify-start">
-          <InternIdCardPreview card={card} />
-        </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
+        {/* Structured Intern Details panel (left on desktop) */}
+        <section
+          aria-labelledby="intern-details-heading"
+          className="overflow-hidden rounded-xl border border-border bg-card shadow-surface"
+        >
+          {/* Identity header */}
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
+            <div className="min-w-0 space-y-1">
+              <h2
+                id="intern-details-heading"
+                className="text-lg font-semibold tracking-tight text-foreground"
+              >
+                {card.full_name}
+              </h2>
 
-        <section className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
-          <div className="border-b border-border px-4 py-3">
-            <h2 className="text-sm font-semibold text-foreground">
-              Intern Details
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Contact your DSWD administrator if any profile details need
-              updating or if your QR code needs to be replaced.
-            </p>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+                <div className="inline-flex items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">ID</span>
+                  <span className="font-mono text-[13px] font-semibold tabular-nums text-foreground">
+                    {card.intern_code ?? "—"}
+                  </span>
+                  {card.intern_code && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyInternId(card.intern_code!)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      aria-label="Copy Intern ID number"
+                    >
+                      {copiedId ? (
+                        <>
+                          <Check className="size-3 text-emerald-600" />
+                          <span className="text-emerald-700">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="size-3" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                {profile?.approved_at && (
+                  <>
+                    <span className="text-border" aria-hidden="true">
+                      |
+                    </span>
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      Approved {formatManilaDate(profile.approved_at)}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {profile && <StatusBadge status={profile.ojt_status} />}
           </div>
 
-          <dl className="divide-y divide-border/70 px-4 text-xs">
-            <div className="flex items-center justify-between gap-2 py-3">
-              <dt className="text-muted-foreground">Intern ID number</dt>
-              <dd className="font-mono font-semibold tabular-nums text-foreground">
-                {card.intern_code ?? "—"}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-3">
-              <dt className="text-muted-foreground">Full name</dt>
-              <dd className="font-medium text-foreground">{card.full_name}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-3">
-              <dt className="text-muted-foreground">Email address</dt>
-              <dd className="text-right text-foreground">
-                {user?.email ?? "—"}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-3">
-              <dt className="text-muted-foreground">Contact number</dt>
-              <dd className="tabular-nums text-foreground">
-                {profile?.contact_number || "—"}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-3">
-              <dt className="text-muted-foreground">School</dt>
-              <dd className="text-right text-foreground">{card.school}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-3">
-              <dt className="text-muted-foreground">Course / Program</dt>
-              <dd className="text-right text-foreground">{card.course}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-3">
-              <dt className="text-muted-foreground">Required OJT hours</dt>
-              <dd className="font-medium tabular-nums text-foreground">
+          {/* OJT program schedule terms */}
+          <div className="grid grid-cols-1 divide-y divide-border border-b border-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div className="px-5 py-3">
+              <p className="text-xs font-medium text-muted-foreground">
+                Required OJT Hours
+              </p>
+              <p className="mt-0.5 text-[15px] font-semibold tabular-nums text-foreground">
                 {profile ? `${profile.required_hours} hrs` : "—"}
-              </dd>
+              </p>
             </div>
-            <div className="flex items-center justify-between gap-2 py-3">
-              <dt className="text-muted-foreground">OJT start date</dt>
-              <dd className="tabular-nums text-foreground">
+
+            <div className="px-5 py-3">
+              <p className="text-xs font-medium text-muted-foreground">
+                OJT Start Date
+              </p>
+              <p className="mt-0.5 text-[15px] font-semibold tabular-nums text-foreground">
                 {formatManilaDate(profile?.start_date)}
-              </dd>
+              </p>
             </div>
-            {profile?.expected_end_date && (
-              <div className="flex items-center justify-between gap-2 py-3">
-                <dt className="text-muted-foreground">Expected end date</dt>
-                <dd className="tabular-nums text-foreground">
-                  {formatManilaDate(profile.expected_end_date)}
+
+            <div className="px-5 py-3">
+              <p className="text-xs font-medium text-muted-foreground">
+                {profile?.completed_at ? "Completed Date" : "Expected End Date"}
+              </p>
+              <p
+                className={cn(
+                  "mt-0.5 text-[15px] tabular-nums",
+                  profile?.completed_at || profile?.expected_end_date
+                    ? "font-semibold text-foreground"
+                    : "font-normal text-muted-foreground",
+                )}
+              >
+                {profile?.completed_at
+                  ? formatManilaDate(profile.completed_at)
+                  : profile?.expected_end_date
+                    ? formatManilaDate(profile.expected_end_date)
+                    : "Not set"}
+              </p>
+            </div>
+          </div>
+
+          {/* Academic and contact information */}
+          <div className="border-b border-border px-5 py-3.5">
+            <h3 className="text-[13px] font-semibold text-foreground">
+              Academic &amp; Contact Information
+            </h3>
+
+            <dl className="mt-2 divide-y divide-border/70">
+              <div className="grid grid-cols-1 gap-0.5 py-2 first:pt-1 last:pb-0 sm:grid-cols-[152px_1fr] sm:items-baseline sm:gap-4">
+                <dt className="text-xs font-medium text-muted-foreground">
+                  School
+                </dt>
+                <dd className="text-sm font-medium text-foreground">
+                  {card.school}
                 </dd>
               </div>
-            )}
-            <div className="flex items-center justify-between gap-2 py-3">
-              <dt className="text-muted-foreground">OJT status</dt>
-              <dd>
-                {profile ? <StatusBadge status={profile.ojt_status} /> : "—"}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-3">
-              <dt className="text-muted-foreground">QR pass issued</dt>
-              <dd className="tabular-nums text-foreground">
-                {activeQr
-                  ? formatManilaDateTime(activeQr.issued_at)
-                  : "Not active"}
-              </dd>
-            </div>
-          </dl>
 
-          {!activeQr && (
-            <div className="mx-4 mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              Your QR code is currently inactive or revoked. Please contact your
-              DSWD administrator to issue a replacement pass.
+              <div className="grid grid-cols-1 gap-0.5 py-2 last:pb-0 sm:grid-cols-[152px_1fr] sm:items-baseline sm:gap-4">
+                <dt className="text-xs font-medium text-muted-foreground">
+                  Course / Program
+                </dt>
+                <dd className="text-sm font-medium text-foreground">
+                  {card.course}
+                </dd>
+              </div>
+
+              <div className="grid grid-cols-1 gap-0.5 py-2 last:pb-0 sm:grid-cols-[152px_1fr] sm:items-baseline sm:gap-4">
+                <dt className="text-xs font-medium text-muted-foreground">
+                  Email Address
+                </dt>
+                <dd className="break-all text-sm font-medium text-foreground">
+                  {user?.email ?? "—"}
+                </dd>
+              </div>
+
+              <div className="grid grid-cols-1 gap-0.5 py-2 last:pb-0 sm:grid-cols-[152px_1fr] sm:items-baseline sm:gap-4">
+                <dt className="text-xs font-medium text-muted-foreground">
+                  Contact Number
+                </dt>
+                <dd
+                  className={cn(
+                    "text-sm tabular-nums",
+                    profile?.contact_number
+                      ? "font-medium text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {profile?.contact_number || "Not provided"}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* QR attendance pass credential status */}
+          <div className="px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold text-foreground">
+                Attendance Pass
+              </h3>
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 text-xs font-medium",
+                  activeQr ? "text-emerald-700" : "text-amber-700",
+                )}
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    activeQr ? "bg-emerald-600" : "bg-amber-500",
+                  )}
+                  aria-hidden="true"
+                />
+                {activeQr ? "Active for kiosk scanning" : "Inactive pass"}
+              </span>
             </div>
-          )}
+
+            <dl className="mt-2 divide-y divide-border/70">
+              <div className="grid grid-cols-1 gap-0.5 py-1.5 first:pt-1 last:pb-0 sm:grid-cols-[152px_1fr] sm:items-baseline sm:gap-4">
+                <dt className="text-xs font-medium text-muted-foreground">
+                  QR Pass Issued
+                </dt>
+                <dd
+                  className={cn(
+                    "text-sm tabular-nums",
+                    activeQr
+                      ? "font-medium text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {activeQr
+                    ? formatManilaDateTime(activeQr.issued_at)
+                    : "Not active"}
+                </dd>
+              </div>
+
+              {activeQr?.issued_by?.name && (
+                <div className="grid grid-cols-1 gap-0.5 py-1.5 last:pb-0 sm:grid-cols-[152px_1fr] sm:items-baseline sm:gap-4">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    Issued By
+                  </dt>
+                  <dd className="text-sm font-medium text-foreground">
+                    {activeQr.issued_by.name}
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            {!activeQr && (
+              <div
+                role="alert"
+                className="mt-3 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs leading-relaxed text-amber-900"
+              >
+                Your QR code is currently inactive or revoked. Please contact
+                your DSWD administrator to issue a replacement pass.
+              </div>
+            )}
+          </div>
+
+          {/* Quiet record maintenance footer */}
+          <div className="border-t border-border bg-slate-50/60 px-5 py-2.5">
+            <p className="text-xs text-muted-foreground">
+              Need to update your profile details or replace your QR pass?
+              Contact your DSWD OJT administrator.
+            </p>
+          </div>
         </section>
+
+        {/* Lanyard ID card with click-to-flip interaction (right on desktop, top on mobile) */}
+        <div className="order-first flex justify-center lg:order-last lg:justify-end">
+          <InternLanyardIdCard
+            card={card}
+            profile={profile}
+            email={user?.email}
+          />
+        </div>
       </div>
     </div>
   );

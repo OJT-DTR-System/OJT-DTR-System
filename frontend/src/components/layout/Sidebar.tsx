@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { NavLink, matchPath, useLocation, useNavigate } from "react-router-dom";
 import dswdHorizontalLogo from "@/assets/dswd-ojt-dtr-horizontal-logo.svg";
@@ -22,6 +22,7 @@ interface SidebarProps {
   items: NavItem[];
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  defaultCollapsed?: boolean;
 }
 
 /* Checks whether any child route inside a nav group matches the current path */
@@ -60,18 +61,18 @@ function SidebarNavGroup({
           title={item.label}
           aria-label={item.label}
           className={cn(
-            "group flex w-full cursor-pointer items-center justify-center rounded-lg border py-1.5 text-[12px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+            "group flex w-full cursor-pointer items-center justify-center rounded-lg border py-1.5 text-[12px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
             hasActiveChild
-              ? "border-primary/20 bg-accent font-semibold text-primary"
-              : "border-transparent font-medium text-sidebar-foreground hover:bg-slate-100/80 hover:text-foreground",
+              ? "border-primary/15 bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
+              : "border-transparent font-medium text-sidebar-foreground hover:bg-slate-200/60 hover:text-foreground",
           )}
         >
           <Icon
             className={cn(
               "size-4 shrink-0 transition-colors duration-150",
               hasActiveChild
-                ? "text-primary"
-                : "text-slate-500 group-hover:text-foreground",
+                ? "text-sidebar-accent-foreground"
+                : "text-muted-foreground group-hover:text-foreground",
             )}
             strokeWidth={hasActiveChild ? 2.1 : 1.75}
             aria-hidden="true"
@@ -82,7 +83,10 @@ function SidebarNavGroup({
             <DropdownMenuLabel>{item.label}</DropdownMenuLabel>
             {item.children.map((child) => {
               const childActive = Boolean(
-                matchPath({ path: child.to, end: child.end ?? false }, pathname),
+                matchPath(
+                  { path: child.to, end: child.end ?? false },
+                  pathname,
+                ),
               );
               return (
                 <DropdownMenuItem
@@ -113,18 +117,18 @@ function SidebarNavGroup({
         onClick={onToggle}
         aria-expanded={isOpen}
         className={cn(
-          "group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-[12px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+          "group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-[12px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
           hasActiveChild
-            ? "border-primary/15 bg-accent/60 font-semibold text-primary"
-            : "border-transparent font-medium text-sidebar-foreground hover:bg-slate-100/80 hover:text-foreground",
+            ? "border-primary/15 bg-sidebar-accent/70 font-semibold text-sidebar-accent-foreground"
+            : "border-transparent font-medium text-sidebar-foreground hover:bg-slate-200/60 hover:text-foreground",
         )}
       >
         <Icon
           className={cn(
             "size-4 shrink-0 transition-colors duration-150",
             hasActiveChild
-              ? "text-primary"
-              : "text-slate-500 group-hover:text-foreground",
+              ? "text-sidebar-accent-foreground"
+              : "text-muted-foreground group-hover:text-foreground",
           )}
           strokeWidth={hasActiveChild ? 2.1 : 1.75}
           aria-hidden="true"
@@ -134,16 +138,16 @@ function SidebarNavGroup({
         </span>
         <ChevronDown
           className={cn(
-            "size-3.5 shrink-0 text-slate-400 transition-transform duration-150 group-hover:text-foreground",
+            "size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:text-foreground",
             isOpen && "rotate-180",
-            hasActiveChild && "text-primary/80",
+            hasActiveChild && "text-sidebar-accent-foreground",
           )}
           aria-hidden="true"
         />
       </button>
 
       {isOpen && (
-        <div className="mt-1 ml-4 space-y-0.5 border-l border-sidebar-border/80 pl-2.5">
+        <div className="mt-1 ml-4 space-y-0.5 border-l border-sidebar-border pl-2.5">
           {item.children.map((child) => (
             <NavLink
               key={child.to}
@@ -152,10 +156,10 @@ function SidebarNavGroup({
               onClick={onNavigate}
               className={({ isActive }) =>
                 cn(
-                  "block cursor-pointer truncate rounded-md px-2 py-1 text-[12px] tracking-[-0.01em] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                  "block cursor-pointer truncate rounded-md px-2 py-1 text-[12px] tracking-[-0.01em] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
                   isActive
-                    ? "bg-accent font-semibold text-primary"
-                    : "font-medium text-sidebar-foreground/85 hover:bg-slate-100/80 hover:text-foreground",
+                    ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
+                    : "font-medium text-muted-foreground hover:bg-slate-200/60 hover:text-foreground",
                 )
               }
             >
@@ -210,7 +214,7 @@ function SidebarContent({
 
       <nav
         aria-label="Primary navigation"
-        className="flex-1 px-2.5 pt-7 pb-2.5"
+        className="flex-1 overflow-y-auto bg-sidebar px-2.5 pt-7 pb-2.5 text-sidebar-foreground"
       >
         <div
           className={cn(
@@ -220,7 +224,7 @@ function SidebarContent({
         >
           {!collapsed && (
             <div className="flex min-w-0 items-center gap-1.5">
-              <p className="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-primary">
+              <p className="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
                 Navigation Menu
               </p>
             </div>
@@ -231,7 +235,7 @@ function SidebarContent({
               onClick={onToggleCollapse}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border/80 bg-card text-muted-foreground shadow-2xs transition-all duration-150 hover:scale-105 hover:border-primary/35 hover:bg-accent/65 hover:text-primary active:scale-95"
+              className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border border-sidebar-border bg-white text-muted-foreground shadow-2xs transition-all duration-150 hover:scale-105 hover:border-primary/30 hover:bg-sidebar-accent hover:text-primary active:scale-95"
             >
               {collapsed ? (
                 <PanelLeftOpen className="size-3.5" aria-hidden="true" />
@@ -273,11 +277,11 @@ function SidebarContent({
                 aria-label={collapsed ? item.label : undefined}
                 className={({ isActive }) =>
                   cn(
-                    "group flex cursor-pointer items-center rounded-lg border py-1.5 text-[12px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                    "group flex cursor-pointer items-center rounded-lg border py-1.5 text-[12px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
                     collapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
                     isActive
-                      ? "border-primary/20 bg-accent font-semibold text-primary"
-                      : "border-transparent font-medium text-sidebar-foreground hover:bg-slate-100/80 hover:text-foreground",
+                      ? "border-primary/15 bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
+                      : "border-transparent font-medium text-sidebar-foreground hover:bg-slate-200/60 hover:text-foreground",
                   )
                 }
               >
@@ -287,8 +291,8 @@ function SidebarContent({
                       className={cn(
                         "size-4 shrink-0 transition-colors duration-150",
                         isActive
-                          ? "text-primary"
-                          : "text-slate-500 group-hover:text-foreground",
+                          ? "text-sidebar-accent-foreground"
+                          : "text-muted-foreground group-hover:text-foreground",
                       )}
                       strokeWidth={isActive ? 2.1 : 1.75}
                       aria-hidden="true"
@@ -309,8 +313,17 @@ function SidebarContent({
   );
 }
 
-export function Sidebar({ items, mobileOpen, onCloseMobile }: SidebarProps) {
-  const [collapsed, setCollapsed] = useState(false);
+export function Sidebar({
+  items,
+  mobileOpen,
+  onCloseMobile,
+  defaultCollapsed = false,
+}: SidebarProps) {
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+
+  useEffect(() => {
+    setCollapsed(defaultCollapsed);
+  }, [defaultCollapsed]);
 
   return (
     <>

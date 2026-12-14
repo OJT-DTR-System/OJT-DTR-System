@@ -62,7 +62,7 @@ describe('ScannerPage', () => {
     expect(screen.getByText('Attendance Successfully Recorded')).toBeInTheDocument()
     expect(screen.getAllByText('Maria Santos').length).toBeGreaterThan(0)
     expect(screen.getByText('Time In')).toBeInTheDocument()
-    expect(screen.getByText('Morning Time In')).toBeInTheDocument()
+    expect(screen.getAllByText('Morning Time In').length).toBeGreaterThan(0)
     expect(screen.getAllByText('8:20:00 AM').length).toBeGreaterThan(0)
     expect(screen.getByText('Marked Late')).toBeInTheDocument()
   })

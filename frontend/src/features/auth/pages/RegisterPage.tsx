@@ -722,7 +722,7 @@ export function RegisterPage() {
           <img
             src={registerIllustration}
             alt="Digital DSWD Intern QR Identification Card and Daily Time Record verification sheet"
-            className="max-h-full w-auto max-w-[400px] object-contain select-none"
+            className="max-h-full w-full max-w-[480px] object-contain select-none"
           />
         </div>
 

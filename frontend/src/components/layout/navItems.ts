@@ -61,6 +61,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     children: [
       { label: 'Daily Attendance', to: '/admin/attendance' },
       { label: 'Schedules', to: '/admin/schedules' },
+      { label: 'Holidays', to: '/admin/holidays' },
     ],
   },
   {

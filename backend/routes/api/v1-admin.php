@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\V1\Admin\ArrangementController;
 use App\Http\Controllers\Api\V1\Admin\AttendanceController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
+use App\Http\Controllers\Api\V1\Admin\HolidayController;
 use App\Http\Controllers\Api\V1\Admin\InternController;
 use App\Http\Controllers\Api\V1\Admin\QrCodeController;
 use App\Http\Controllers\Api\V1\Admin\RegistrationController;
@@ -39,6 +40,16 @@ Route::prefix('admin')
 
         Route::get('/arrangements', [ArrangementController::class, 'index']);
         Route::post('/arrangements', [ArrangementController::class, 'store']);
+
+        // Holiday management and Nager.Date candidate review (static paths before {holiday}).
+        Route::get('/holidays', [HolidayController::class, 'index']);
+        Route::post('/holidays', [HolidayController::class, 'store']);
+        Route::get('/holidays/candidates', [HolidayController::class, 'candidates']);
+        Route::post('/holidays/detect', [HolidayController::class, 'detect']);
+        Route::post('/holidays/candidates/{candidate}/confirm', [HolidayController::class, 'confirmCandidate']);
+        Route::post('/holidays/candidates/{candidate}/dismiss', [HolidayController::class, 'dismissCandidate']);
+        Route::patch('/holidays/{holiday}', [HolidayController::class, 'update']);
+        Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy']);
 
         // Append-only audit log: read-only endpoint only (no update or delete routes).
         Route::get('/audit-logs', [AuditLogController::class, 'index']);

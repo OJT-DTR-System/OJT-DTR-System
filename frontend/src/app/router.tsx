@@ -16,6 +16,7 @@ import { LoadingAnimation } from "@/components/Loader/LoadingAnimation";
 import { AdminDashboardPage } from "@/features/admin/dashboard/AdminDashboardPage";
 import { AttendancePage } from "@/features/admin/attendance/AttendancePage";
 import { AuditLogsPage } from "@/features/admin/audit/AuditLogsPage";
+import { HolidaysPage } from "@/features/admin/holidays/HolidaysPage";
 import { InternDetailPage } from "@/features/admin/interns/InternDetailPage";
 import { InternIdCardPage } from "@/features/admin/interns/InternIdCardPage";
 import { InternsPage } from "@/features/admin/interns/InternsPage";
@@ -107,6 +108,7 @@ export const appRoutes: RouteObject[] = [
               { path: "interns/:id/id-card", element: <InternIdCardPage /> },
               { path: "attendance", element: <AttendancePage /> },
               { path: "schedules", element: <SchedulesPage /> },
+              { path: "holidays", element: <HolidaysPage /> },
               { path: "audit-logs", element: <AuditLogsPage /> },
               { path: "settings", element: <SettingsPage /> },
             ],
