@@ -13,4 +13,5 @@ Route::prefix('intern')
         Route::get('/me/qr', [QrCodeController::class, 'show']);
         Route::get('/me/dashboard', [DashboardController::class, 'show']);
         Route::get('/me/dtr', [DtrController::class, 'index']);
+        Route::get('/me/dtr/print', [DtrController::class, 'print']);
     });

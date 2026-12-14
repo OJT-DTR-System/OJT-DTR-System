@@ -3,39 +3,40 @@ import type { AccountStatus, OjtStatus } from '@/types/auth'
 
 type BadgeStatus = AccountStatus | OjtStatus
 
+/* Token-backed status badge styles meeting WCAG AA contrast against soft semantic tints */
 const STATUS_STYLES: Record<
   BadgeStatus,
   { label: string; pill: string; dot: string }
 > = {
   pending: {
     label: 'Pending',
-    pill: 'bg-amber-50 text-amber-800 border-amber-200/80',
-    dot: 'bg-amber-500',
+    pill: 'bg-[var(--status-warning)]/12 text-[color-mix(in_srgb,var(--status-warning)_55%,var(--dswd-navy))] border-[var(--status-warning)]/30',
+    dot: 'bg-[var(--status-warning)]',
   },
   active: {
     label: 'Active',
-    pill: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
-    dot: 'bg-emerald-600',
+    pill: 'bg-[var(--status-success)]/10 text-[color-mix(in_srgb,var(--status-success)_65%,var(--dswd-navy))] border-[var(--status-success)]/25',
+    dot: 'bg-[var(--status-success)]',
   },
   rejected: {
     label: 'Rejected',
-    pill: 'bg-rose-50 text-rose-800 border-rose-200/80',
-    dot: 'bg-rose-600',
+    pill: 'bg-[var(--status-danger)]/10 text-[color-mix(in_srgb,var(--status-danger)_75%,var(--dswd-navy))] border-[var(--status-danger)]/25',
+    dot: 'bg-[var(--status-danger)]',
   },
   disabled: {
     label: 'Disabled',
-    pill: 'bg-slate-100 text-slate-700 border-slate-200/90',
-    dot: 'bg-slate-400',
+    pill: 'bg-muted text-muted-foreground border-border',
+    dot: 'bg-muted-foreground/70',
   },
   ongoing: {
     label: 'Ongoing',
-    pill: 'bg-blue-50 text-blue-800 border-blue-200/80',
-    dot: 'bg-blue-600',
+    pill: 'bg-[var(--status-info)]/10 text-[color-mix(in_srgb,var(--status-info)_75%,var(--dswd-navy))] border-[var(--status-info)]/25',
+    dot: 'bg-[var(--status-info)]',
   },
   completed: {
     label: 'Completed',
-    pill: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
-    dot: 'bg-emerald-600',
+    pill: 'bg-[var(--status-success)]/10 text-[color-mix(in_srgb,var(--status-success)_65%,var(--dswd-navy))] border-[var(--status-success)]/25',
+    dot: 'bg-[var(--status-success)]',
   },
 }
 

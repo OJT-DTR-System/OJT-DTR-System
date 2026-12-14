@@ -91,6 +91,8 @@ describe('AuditLogsPage', () => {
     renderAuditLogsPage()
 
     expect(await screen.findByText('Initial setup')).toBeInTheDocument()
+    expect(screen.getAllByText('Schedule Created').length).toBeGreaterThan(0)
+    expect(screen.getByText('Work Schedule')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument()
 
@@ -99,5 +101,73 @@ describe('AuditLogsPage', () => {
     await waitFor(() => {
       expect(requestedUrls.some((u) => u.includes('action=intern.approved'))).toBe(true)
     })
+  })
+
+  it('opens the read-only detail dialog with structured before/after changes', async () => {
+    const user = userEvent.setup()
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.endsWith('/auth/me')) {
+        return jsonResponse({ data: adminUser })
+      }
+      if (url.includes('/admin/audit-logs')) {
+        return jsonResponse({
+          data: [
+            {
+              id: 42,
+              user_id: 1,
+              actor: { id: 1, name: 'DSWD Admin', email: 'admin@dswd.gov.ph' },
+              action: 'attendance.corrected',
+              subject_type: 'App\\Models\\AttendanceLog',
+              subject_id: 9,
+              old_values: { logged_at: '08:15 AM' },
+              new_values: { logged_at: '08:00 AM' },
+              reason: 'Biometric clock drift',
+              ip_address: '127.0.0.1',
+              created_at: '2026-12-10T10:00:00+08:00',
+            },
+          ],
+          filters: {
+            actions: ['attendance.corrected'],
+            admins: [{ id: 1, name: 'DSWD Admin' }],
+          },
+          meta: { current_page: 1, from: 1, last_page: 1, per_page: 20, to: 1, total: 1 },
+        })
+      }
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderAuditLogsPage()
+
+    await user.click(await screen.findByRole('button', { name: /inspect audit entry #42/i }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Audit Entry #42')
+    expect(dialog).toHaveTextContent('Logged At')
+    expect(dialog).toHaveTextContent('08:15 AM')
+    expect(dialog).toHaveTextContent('08:00 AM')
+    expect(dialog).toHaveTextContent('127.0.0.1')
+
+    await user.click(screen.getByRole('button', { name: /^Close$/i }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('shows an error alert with retry when loading audit logs fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.endsWith('/auth/me')) {
+        return jsonResponse({ data: adminUser })
+      }
+      if (url.includes('/admin/audit-logs')) {
+        return jsonResponse({ message: 'Server unavailable' }, 500)
+      }
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderAuditLogsPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server unavailable')
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
   })
 })

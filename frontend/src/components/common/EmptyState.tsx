@@ -21,6 +21,7 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <div
+      role={tone === 'error' ? 'alert' : undefined}
       className={cn(
         'flex flex-col items-center justify-center px-6 py-10 text-center',
         className,

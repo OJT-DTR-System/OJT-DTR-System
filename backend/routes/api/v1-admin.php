@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Admin\IdTemplateController;
 use App\Http\Controllers\Api\V1\Admin\InternController;
 use App\Http\Controllers\Api\V1\Admin\QrCodeController;
 use App\Http\Controllers\Api\V1\Admin\RegistrationController;
+use App\Http\Controllers\Api\V1\Admin\ReportController;
 use App\Http\Controllers\Api\V1\Admin\ScannerController;
 use App\Http\Controllers\Api\V1\Admin\ScheduleController;
 use Illuminate\Support\Facades\Route;
@@ -61,6 +62,9 @@ Route::prefix('admin')
         Route::delete('/id-template/logo', [IdTemplateController::class, 'removeLogo']);
         Route::post('/id-template/reset', [IdTemplateController::class, 'reset']);
         Route::get('/id-template/preview', [IdTemplateController::class, 'preview']);
+
+        // Official DTR exports (PDF and Excel) for single or multiple interns.
+        Route::get('/reports/dtr', [ReportController::class, 'dtr']);
 
         // Append-only audit log: read-only endpoint only (no update or delete routes).
         Route::get('/audit-logs', [AuditLogController::class, 'index']);

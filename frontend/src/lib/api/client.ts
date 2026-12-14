@@ -85,6 +85,49 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   return data as T
 }
 
+/* Authenticated request returning raw text/HTML (e.g., server-rendered print templates) */
+export async function apiRequestText(
+  path: string,
+  options: Omit<RequestOptions, 'body'> = {},
+): Promise<string> {
+  const { headers: customHeaders, ...rest } = options
+  const headers = new Headers(customHeaders)
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'text/html, application/json')
+  }
+
+  const token = getAuthToken()
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  const response = await fetch(`${env.apiBaseUrl}${normalizedPath}`, {
+    ...rest,
+    headers,
+  })
+
+  if (!response.ok) {
+    const data = await parseJsonSafe(response)
+    if (response.status === 401 && token) {
+      clearAuthToken()
+      unauthorizedHandler?.()
+    }
+
+    const payload = (data && typeof data === 'object' ? data : undefined) as
+      | ApiErrorPayload
+      | undefined
+
+    throw new ApiError(
+      response.status,
+      payload?.message ?? `Request failed with status ${response.status}`,
+      payload,
+    )
+  }
+
+  return response.text()
+}
+
 export const apiClient = {
   get: <T>(path: string, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     apiRequest<T>(path, { ...options, method: 'GET' }),

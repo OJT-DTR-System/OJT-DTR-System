@@ -115,9 +115,12 @@ describe('Admin Interns pages', () => {
     renderAdminAt('/admin/interns')
 
     expect(await screen.findByText('OJT-2026-0022')).toBeInTheDocument()
-    expect(screen.getByText('Dela Cruz, Juan Santos')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Dela Cruz, Juan Santos' })).toBeInTheDocument()
+    expect(screen.getByText('Ongoing')).toBeInTheDocument()
+    expect(screen.queryByText('Active')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /actions for dela cruz, juan santos/i }))
+    expect(screen.queryByRole('menuitem', { name: /view details/i })).not.toBeInTheDocument()
     await user.click(await screen.findByRole('menuitem', { name: /manage intern/i }))
 
     const hoursInput = await screen.findByLabelText(/required ojt hours/i)

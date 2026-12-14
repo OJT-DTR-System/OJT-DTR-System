@@ -197,6 +197,23 @@ class InternDtrService
         ?CarbonImmutable $now = null,
     ): array {
         $intern = $this->resolveInternProfile($user);
+
+        return $this->getDtrForIntern($intern, $from, $to, $now);
+    }
+
+    /**
+     * Build a date-ranged Daily Time Record for any InternProfile (shared by intern views and admin exports).
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ValidationException
+     */
+    public function getDtrForIntern(
+        InternProfile $intern,
+        ?string $from = null,
+        ?string $to = null,
+        ?CarbonImmutable $now = null,
+    ): array {
         $manilaNow = ($now ?? CarbonImmutable::now('Asia/Manila'))->setTimezone('Asia/Manila');
         $today = $manilaNow->startOfDay();
         $todayDate = $today->toDateString();
@@ -338,6 +355,88 @@ class InternDtrService
                 'counts' => $counts,
             ],
         ];
+    }
+
+    /**
+     * Build view data for the printable monthly Civil Service Form No. 48 Blade template.
+     *
+     * @return array{month: CarbonImmutable, name: string, records: array<int, array<string, string>>}
+     *
+     * @throws ValidationException
+     */
+    public function getPrintableMonthData(
+        User $user,
+        ?string $month = null,
+        ?CarbonImmutable $now = null,
+    ): array {
+        $intern = $this->resolveInternProfile($user);
+        $manilaNow = ($now ?? CarbonImmutable::now('Asia/Manila'))->setTimezone('Asia/Manila');
+
+        $targetMonth = $month !== null
+            ? CarbonImmutable::createFromFormat('!Y-m', $month, 'Asia/Manila')->startOfMonth()
+            : $manilaNow->startOfMonth();
+
+        $dtr = $this->getDtr(
+            user: $user,
+            from: $targetMonth->toDateString(),
+            to: $targetMonth->endOfMonth()->toDateString(),
+            now: $manilaNow,
+        );
+
+        // Map each DTR entry into day-number-keyed rows formatted for OJT-DTR.blade.php.
+        $recordsByDay = [];
+        foreach ($dtr['records'] as $entry) {
+            $dayNumber = (int) substr((string) $entry['work_date'], 8, 2);
+
+            $recordsByDay[$dayNumber] = [
+                'am_in' => $this->formatPrintableTime($entry['morning_in']),
+                'am_out' => $this->formatPrintableTime($entry['morning_out']),
+                'pm_in' => $this->formatPrintableTime($entry['afternoon_in']),
+                'pm_out' => $this->formatPrintableTime($entry['afternoon_out']),
+                'remarks' => $entry['is_holiday'] ? 'HOLIDAY' : '',
+                'is_holiday' => (bool) $entry['is_holiday'],
+            ];
+        }
+
+        return [
+            'month' => $targetMonth,
+            'name' => $this->formatPrintableName($user, $intern),
+            'records' => $recordsByDay,
+        ];
+    }
+
+    /**
+     * Format intern name in "LAST, FIRST M." uppercase format for official DTR header.
+     */
+    private function formatPrintableName(User $user, InternProfile $intern): string
+    {
+        $last = trim((string) $intern->last_name);
+        $first = trim((string) $intern->first_name);
+        $middle = trim((string) $intern->middle_name);
+
+        if ($last === '' || $first === '') {
+            return mb_strtoupper(trim($user->name));
+        }
+
+        $middleInitial = $middle !== '' ? ' '.mb_substr($middle, 0, 1).'.' : '';
+
+        return mb_strtoupper("{$last}, {$first}{$middleInitial}");
+    }
+
+    /**
+     * Format a scan slot timestamp as compact lowercase 12-hour time (e.g. "07:16 am") in Asia/Manila.
+     *
+     * @param  array<string, mixed>|null  $slot
+     */
+    private function formatPrintableTime(?array $slot): string
+    {
+        if ($slot === null || ! isset($slot['recorded_at'])) {
+            return '';
+        }
+
+        return CarbonImmutable::parse((string) $slot['recorded_at'])
+            ->setTimezone('Asia/Manila')
+            ->format('h:i a');
     }
 
     /**

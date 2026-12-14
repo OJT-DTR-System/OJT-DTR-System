@@ -25,6 +25,7 @@ interface Crumb {
 const SEGMENT_LABELS: Record<string, string> = {
   admin: "Admin",
   intern: "Intern",
+  dtr: "Daily Time Record",
   registrations: "Registrations",
   interns: "Interns",
 };
@@ -69,18 +70,20 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const crumbs = buildBreadcrumbs(pathname);
-  const settingsPath = user?.role === "intern" ? "/intern" : "/admin/settings";
+  const isIntern = user?.role === "intern";
+  const settingsPath = isIntern ? "/intern/profile" : "/admin/settings";
+  const settingsLabel = isIntern ? "My Profile & ID" : "Settings";
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 bg-card/95 px-5 backdrop-blur-xs sm:px-8">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 bg-card px-5 sm:px-8">
       <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation"
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"
+          className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
         >
-          <MenuIcon className="size-4" />
+          <MenuIcon className="size-4" aria-hidden="true" />
         </button>
 
         <nav aria-label="Breadcrumb" className="min-w-0">
@@ -222,8 +225,8 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
                   onClick={() => void navigate(settingsPath)}
                   className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
                 >
-                  <Settings className="size-3.5 text-muted-foreground" />
-                  Settings
+                  <Settings className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                  {settingsLabel}
                 </Menu.Item>
 
                 <Menu.Separator className="my-1.5 h-px bg-border/80" />

@@ -377,11 +377,11 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ### Backend tasks
 
-1. `DtrPdfExporter` using DomPDF and Blade templates in `resources/views/reports/`.
-2. `DtrExcelExporter` using maatwebsite/excel.
-3. `GET /api/v1/admin/reports/dtr?intern_ids[]=&from=&to=&format=pdf|xlsx`. Generation logic lives in services, not controllers.
-4. Layout includes: intern information, daily records, daily and total rendered hours, incomplete attendance, signature fields.
-5. Export is audit-logged (who exported, what range).
+1. `DtrPdfExporter` using DomPDF and Blade templates in `resources/views/reports/`. (finished)
+2. `DtrExcelExporter` using maatwebsite/excel. (finished)
+3. `GET /api/v1/admin/reports/dtr?intern_ids[]=&from=&to=&format=pdf|xlsx`. Generation logic lives in services, not controllers. (finished)
+4. Layout includes: intern information, daily records, daily and total rendered hours, incomplete attendance, signature fields. (finished)
+5. Export is audit-logged (who exported, what range). (finished)
 
 ### Frontend tasks
 
@@ -390,8 +390,8 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ### Tests
 
-- Totals in the export match the Phase 6 calculator.
-- Exports respect date range and selected interns.
+- Totals in the export match the Phase 6 calculator. (finished)
+- Exports respect date range and selected interns. (finished)
 
 **Approval gate 11.**
 

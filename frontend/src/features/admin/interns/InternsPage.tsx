@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, CheckCircle2, Eye, Settings2, Users, X } from 'lucide-react'
+import { Archive, ArchiveRestore, CheckCircle2, Settings2, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -46,7 +46,6 @@ export function InternsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [accountStatuses, setAccountStatuses] = useState<string[]>([])
   const [ojtStatuses, setOjtStatuses] = useState<string[]>([])
-  const [selectedIds, setSelectedIds] = useState<(string | number)[]>([])
   const [page, setPage] = useState(1)
   const [notice, setNotice] = useState<string | null>(null)
   const [statusTarget, setStatusTarget] = useState<{
@@ -122,16 +121,16 @@ export function InternsPage() {
     setDebouncedSearch('')
     setAccountStatuses([])
     setOjtStatuses([])
-    setSelectedIds([])
     setPage(1)
   }
 
-  /* Filter dropdown chips rendered inside the global DataTable toolbar */
+  /* Single-select filter dropdown chips rendered inside the global DataTable toolbar */
   const filters = useMemo<DataTableFilter[]>(
     () => [
       {
         key: 'account_status',
         label: 'Account',
+        mode: 'single',
         options: [
           { label: 'Active', value: 'active' },
           { label: 'Disabled', value: 'disabled' },
@@ -145,6 +144,7 @@ export function InternsPage() {
       {
         key: 'ojt_status',
         label: 'OJT Status',
+        mode: 'single',
         options: [
           { label: 'Ongoing', value: 'ongoing' },
           { label: 'Completed', value: 'completed' },
@@ -159,37 +159,48 @@ export function InternsPage() {
     [accountStatuses, ojtStatuses],
   )
 
-  /* Sortable column definitions for the Interns directory */
+  /* Sortable column definitions for the Interns directory (Option B: OJT Status primary, Disabled exception inline) */
   const columns = useMemo<DataTableColumn<User>[]>(
     () => [
-      {
-        key: 'code',
-        header: 'Intern Code',
-        sortable: true,
-        sortValue: (row) => row.intern_profile?.intern_code ?? '',
-        className: 'whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground',
-        render: (row) => row.intern_profile?.intern_code ?? '—',
-      },
       {
         key: 'name',
         header: 'Intern',
         sortable: true,
         sortValue: (row) => formatFullName(row),
-        render: (row) => (
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Avatar size="sm" className="ring-1 ring-border/70">
-              <AvatarFallback className="bg-primary/8 text-[10px] font-semibold text-primary">
-                {getInitials(row)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-medium text-foreground transition-colors group-hover/row:text-primary">
-                {formatFullName(row)}
-              </p>
-              <p className="truncate text-[11px] text-muted-foreground">{row.email}</p>
+        render: (row) => {
+          const isArchived = row.account_status === 'disabled'
+          const internCode = row.intern_profile?.intern_code
+          return (
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Avatar size="sm" className="ring-1 ring-border/70">
+                <AvatarFallback className="bg-primary/8 text-[10px] font-semibold text-primary">
+                  {getInitials(row)}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Link
+                    to={`/admin/interns/${row.id}`}
+                    onClick={(event) => event.stopPropagation()}
+                    className="truncate rounded-xs text-[13px] font-medium text-foreground transition-colors hover:text-primary group-hover/row:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {formatFullName(row)}
+                  </Link>
+                  {isArchived && <StatusBadge status="disabled" />}
+                </div>
+                <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  {internCode && (
+                    <>
+                      <span className="shrink-0 font-mono tabular-nums">{internCode}</span>
+                      <span aria-hidden="true">·</span>
+                    </>
+                  )}
+                  <span className="truncate">{row.email}</span>
+                </div>
+              </div>
             </div>
-          </div>
-        ),
+          )
+        },
       },
       {
         key: 'school',
@@ -197,11 +208,17 @@ export function InternsPage() {
         sortable: true,
         sortValue: (row) => row.intern_profile?.school ?? '',
         render: (row) => (
-          <div className="min-w-0 max-w-xs">
-            <p className="truncate text-xs text-foreground">
+          <div className="min-w-0 max-w-[260px]">
+            <p
+              title={row.intern_profile?.school ?? undefined}
+              className="truncate text-[13px] text-foreground"
+            >
               {row.intern_profile?.school ?? '—'}
             </p>
-            <p className="truncate text-[11px] text-muted-foreground">
+            <p
+              title={row.intern_profile?.course ?? undefined}
+              className="truncate text-xs text-muted-foreground"
+            >
               {row.intern_profile?.course ?? '—'}
             </p>
           </div>
@@ -209,34 +226,35 @@ export function InternsPage() {
       },
       {
         key: 'hours',
-        header: 'Required',
+        header: 'OJT Hours',
         sortable: true,
         sortValue: (row) => row.intern_profile?.required_hours ?? 0,
         className: 'whitespace-nowrap tabular-nums',
         render: (row) => (
           <div>
-            <p className="text-xs font-medium text-foreground">
+            <p className="text-[13px] font-medium text-foreground">
               {row.intern_profile ? `${row.intern_profile.required_hours} hrs` : '—'}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              {formatManilaDate(row.intern_profile?.start_date)}
+            <p className="text-xs text-muted-foreground">
+              {row.intern_profile?.start_date
+                ? `Started ${formatManilaDate(row.intern_profile.start_date)}`
+                : '—'}
             </p>
           </div>
         ),
       },
       {
-        key: 'status',
-        header: 'Status',
-        align: 'center',
+        key: 'ojt_status',
+        header: 'OJT Status',
         sortable: true,
-        sortValue: (row) => row.intern_profile?.ojt_status ?? row.account_status,
+        sortValue: (row) => row.intern_profile?.ojt_status ?? '',
         className: 'whitespace-nowrap',
-        render: (row) => (
-          <div className="flex flex-wrap items-center justify-center gap-1.5">
-            <StatusBadge status={row.account_status} />
-            {row.intern_profile && <StatusBadge status={row.intern_profile.ojt_status} />}
-          </div>
-        ),
+        render: (row) =>
+          row.intern_profile ? (
+            <StatusBadge status={row.intern_profile.ojt_status} />
+          ) : (
+            <span className="text-xs text-muted-foreground">—</span>
+          ),
       },
       {
         key: 'action',
@@ -254,12 +272,6 @@ export function InternsPage() {
                   key: 'record',
                   label: 'Record',
                   items: [
-                    {
-                      key: 'view',
-                      label: 'View details',
-                      icon: Eye,
-                      to: `/admin/interns/${row.id}`,
-                    },
                     {
                       key: 'manage',
                       label: 'Manage intern',
@@ -316,7 +328,7 @@ export function InternsPage() {
           totalInterns !== undefined ? (
             <Badge
               variant="outline"
-              className="h-7 gap-1.5 rounded-lg bg-card px-2.5 text-xs font-medium tabular-nums text-muted-foreground shadow-xs"
+              className="h-7 gap-1.5 rounded-lg bg-card px-2.5 text-xs font-medium tabular-nums text-muted-foreground"
             >
               <Users className="size-3.5 text-primary" aria-hidden="true" />
               <span>
@@ -331,17 +343,17 @@ export function InternsPage() {
       {notice && (
         <div
           role="status"
-          className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-2 text-xs text-emerald-800"
+          className="flex items-center justify-between gap-2 rounded-lg border border-[var(--status-success)]/30 bg-[var(--status-success)]/8 px-3.5 py-2 text-xs text-[color-mix(in_srgb,var(--status-success)_65%,var(--dswd-navy))]"
         >
           <span className="flex items-center gap-2">
-            <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="size-3.5 shrink-0 text-[var(--status-success)]" aria-hidden="true" />
             {notice}
           </span>
           <button
             type="button"
             onClick={() => setNotice(null)}
             aria-label="Dismiss notice"
-            className="rounded p-0.5 text-emerald-700 hover:bg-emerald-100"
+            className="cursor-pointer rounded p-0.5 text-[color-mix(in_srgb,var(--status-success)_65%,var(--dswd-navy))] hover:bg-[var(--status-success)]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="size-3.5" />
           </button>
@@ -349,20 +361,18 @@ export function InternsPage() {
       )}
 
       {/* Main directory surface powered by the global DataTable component */}
-      <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
+      <section className="overflow-hidden rounded-xl border border-border/80 bg-card">
         <DataTable
           columns={columns}
           data={internsQuery.data?.data ?? []}
           rowKey={(row) => row.id}
+          rowClassName={(row) => (row.account_status === 'disabled' ? 'bg-muted/25' : undefined)}
           isLoading={internsQuery.isPending}
           searchValue={searchInput}
           onSearchChange={setSearchInput}
           searchPlaceholder="Search interns..."
           filters={filters}
           onResetFilters={clearFilters}
-          selectable
-          selectedKeys={selectedIds}
-          onSelectionChange={setSelectedIds}
           error={
             internsQuery.isError
               ? internsQuery.error instanceof ApiError
@@ -393,10 +403,7 @@ export function InternsPage() {
             )
           }
           pagination={internsQuery.data?.meta}
-          onPageChange={(nextPage) => {
-            setSelectedIds([])
-            setPage(nextPage)
-          }}
+          onPageChange={setPage}
         />
       </section>
 

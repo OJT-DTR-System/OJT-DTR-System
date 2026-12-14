@@ -2,16 +2,21 @@ import { useQuery } from '@tanstack/react-query'
 import {
   AlertCircle,
   ArrowRight,
-  Award,
   CalendarDays,
   Check,
   Clock,
   QrCode,
   RefreshCw,
+  X,
 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { DtrStatusBadge, DtrTable } from '@/components/attendance/DtrTable'
+import {
+  ARRANGEMENT_LABELS,
+  DtrStatusBadge,
+  DtrTable,
+  LateBadge,
+} from '@/components/attendance/DtrTable'
 import { EmptyState } from '@/components/common/EmptyState'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -22,13 +27,6 @@ import { ApiError } from '@/lib/api/errors'
 import { formatManilaDate } from '@/lib/date/manila'
 import { cn } from '@/lib/utils'
 import type { DtrScanSlot, OjtProgressSummary } from '@/types/attendance'
-import type { AttendanceArrangementType } from '@/types/schedule'
-
-const ARRANGEMENT_LABELS: Record<AttendanceArrangementType, string> = {
-  full_day: 'Full Day',
-  morning_only: 'Morning Only',
-  afternoon_only: 'Afternoon Only',
-}
 
 const METHOD_LABELS: Record<'manual' | 'correction', string> = {
   manual: 'Manual',
@@ -39,7 +37,7 @@ const PROGRESS_MILESTONES = [25, 50, 75, 100] as const
 
 type HighlightedSegment = 'completed' | 'remaining' | 'required' | null
 
-/* Interactive full-width OJT progress card with DSWD navy hero band, clickable milestones, and cross-highlighted hour metrics */
+/* Flat Civic Ledger OJT progress card with DSWD token colors, accessible milestones, and responsive metric footer */
 function OjtProgressCard({
   progress,
   startDate,
@@ -58,9 +56,10 @@ function OjtProgressCard({
   const clampedPercent = Math.min(100, Math.max(0, progress.progress_percent))
   const isCompleted =
     progress.ojt_status === 'completed' || clampedPercent >= 100
+  const hasRequiredHours = progress.required_hours > 0
 
   const milestoneHours =
-    selectedMilestone !== null
+    selectedMilestone !== null && hasRequiredHours
       ? (progress.required_hours * selectedMilestone) / 100
       : null
   const milestoneDelta =
@@ -68,76 +67,71 @@ function OjtProgressCard({
 
   return (
     <section
+      aria-labelledby="ojt-progress-heading"
       className={cn(
-        'overflow-hidden rounded-xl border bg-card shadow-surface',
-        isCompleted ? 'border-emerald-300/80' : 'border-primary/30',
+        'overflow-hidden rounded-xl border bg-card',
+        isCompleted ? 'border-emerald-300/90' : 'border-border',
       )}
     >
-      {/* Tonal DSWD navy (or emerald when completed) hero well anchoring the dashboard */}
-      <div
-        className={cn(
-          'relative overflow-hidden px-4 py-3.5 text-white',
-          isCompleted
-            ? 'bg-gradient-to-br from-[#047857] via-[#065F46] to-[#064E3B]'
-            : 'bg-gradient-to-br from-[#003A9B] via-[#003388] to-[#0F2454]',
-        )}
-      >
-        {/* Subtle decorative icon watermark */}
-        <Award
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-4 -top-4 size-28 text-white/[0.07]"
-        />
-
-        {/* Header row: title + status on left, interactive readout + percentage on right */}
-        <div className="relative flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold tracking-tight text-white">
-              OJT Progress
-            </h2>
-            <StatusBadge
-              status={progress.ojt_status}
-              className="border-white/80 bg-white/95 shadow-xs"
-            />
+      {/* Top progress summary body on flat Paper White surface */}
+      <div className="p-4 sm:p-5">
+        {/* Header row: title, status, OJT dates on left; live milestone readout + percentage on right */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2
+                id="ojt-progress-heading"
+                className="text-base font-semibold tracking-tight text-foreground"
+              >
+                OJT Progress
+              </h2>
+              <StatusBadge status={progress.ojt_status} />
+            </div>
             {progress.completed_at ? (
-              <span className="text-xs tabular-nums text-emerald-100">
+              <p className="text-xs tabular-nums text-muted-foreground">
                 Completed {formatManilaDate(progress.completed_at)}
-              </span>
+              </p>
             ) : (
               startDate &&
               expectedEndDate && (
-                <span className="hidden text-xs tabular-nums text-blue-100 sm:inline">
+                <p className="text-xs tabular-nums text-muted-foreground">
                   {formatManilaDate(startDate)} –{' '}
                   {formatManilaDate(expectedEndDate)}
-                </span>
+                </p>
               )
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
-            {selectedMilestone !== null && milestoneHours !== null && (
-              <button
-                type="button"
-                onClick={() => setSelectedMilestone(null)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                title="Click to clear milestone selection"
-              >
-                <span>{selectedMilestone}% target</span>
-                <span className="text-white/50">·</span>
-                <span>
-                  {milestoneDelta !== null && milestoneDelta <= 0
-                    ? 'Reached'
-                    : `${Math.max(0, milestoneDelta ?? 0).toFixed(1)}h left`}
-                </span>
-              </button>
-            )}
-            <span className="text-xl font-bold tabular-nums tracking-tight text-white">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div aria-live="polite" aria-atomic="true">
+              {selectedMilestone !== null && milestoneHours !== null && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedMilestone(null)}
+                  aria-label={`Clear ${selectedMilestone}% milestone target`}
+                  className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-primary/30 bg-accent px-2.5 py-1 text-xs font-medium tabular-nums text-accent-foreground transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span>{selectedMilestone}% target</span>
+                  <span aria-hidden="true" className="text-primary/50">
+                    ·
+                  </span>
+                  <span>
+                    {milestoneDelta !== null && milestoneDelta <= 0
+                      ? 'Reached'
+                      : `${Math.max(0, milestoneDelta ?? 0).toFixed(1)}h left`}
+                  </span>
+                  <X className="size-3 shrink-0" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <span className="text-2xl font-bold tabular-nums tracking-tight text-foreground">
               {progress.progress_percent.toFixed(1)}%
             </span>
           </div>
         </div>
 
-        {/* Full-width interactive progress track with milestone markers */}
-        <div className="relative mt-3">
+        {/* Full-width GPU-composited progress track with 25/50/75% tick markers */}
+        <div className="mt-4">
           <div
             role="progressbar"
             aria-label="Overall OJT completion progress"
@@ -145,31 +139,21 @@ function OjtProgressCard({
             aria-valuemax={100}
             aria-valuenow={Number(clampedPercent.toFixed(1))}
             className={cn(
-              'relative h-2.5 w-full overflow-hidden rounded-full border border-white/20 bg-white/20 transition-colors duration-200',
+              'relative h-2.5 w-full overflow-hidden rounded-full border border-border bg-muted transition-colors duration-150',
               hoveredSegment === 'remaining' &&
-                'border-amber-200/80 bg-amber-300/35',
-              hoveredSegment === 'required' && 'border-white/55 bg-white/30',
+                'border-amber-300 bg-amber-100/80',
+              hoveredSegment === 'required' && 'border-primary/40 bg-accent/70',
             )}
           >
-            {/* Filled progress bar using DSWD gold on navy (or crisp white on emerald) */}
+            {/* Filled progress bar animated via transform: scaleX for compositor-only frames */}
             <div
-              style={{ width: `${clampedPercent}%` }}
+              style={{ transform: `scaleX(${clampedPercent / 100})` }}
               className={cn(
-                'relative h-full rounded-full transition-all duration-500 ease-out',
-                isCompleted
-                  ? 'bg-gradient-to-r from-emerald-200 via-white to-white'
-                  : 'bg-gradient-to-r from-[#FCD116] via-[#FDE047] to-[#FEF08A]',
-                hoveredSegment === 'completed' && 'brightness-110',
+                'h-full w-full origin-left rounded-full transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none',
+                isCompleted ? 'bg-[var(--status-success)]' : 'bg-primary',
                 hoveredSegment === 'remaining' && 'opacity-55',
               )}
-            >
-              {clampedPercent > 2 && clampedPercent < 100 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-0.5 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-[#0F2454]/80"
-                />
-              )}
-            </div>
+            />
 
             {/* Subtle vertical tick marks at 25%, 50%, 75% */}
             {PROGRESS_MILESTONES.slice(0, 3).map((mark) => (
@@ -179,125 +163,119 @@ function OjtProgressCard({
                 style={{ left: `${mark}%` }}
                 className={cn(
                   'pointer-events-none absolute top-0 bottom-0 w-px -translate-x-1/2',
-                  clampedPercent >= mark ? 'bg-[#0F2454]/30' : 'bg-white/30',
+                  clampedPercent >= mark ? 'bg-card/60' : 'bg-border',
                 )}
               />
             ))}
           </div>
 
-          {/* Interactive milestone buttons aligned beneath the track */}
-          <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
-            <span
-              className={cn(
-                'tabular-nums font-medium',
-                isCompleted ? 'text-emerald-100' : 'text-blue-100',
-              )}
-            >
-              0%
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {PROGRESS_MILESTONES.map((mark) => {
-                const reached = clampedPercent >= mark
-                const active = selectedMilestone === mark
+          {/* Interactive milestone selector chips with WCAG AA touch target sizing */}
+          {hasRequiredHours && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium tabular-nums text-muted-foreground">
+                0%
+              </span>
+              <div
+                role="group"
+                aria-label="OJT progress milestones"
+                className="flex flex-wrap items-center gap-2"
+              >
+                {PROGRESS_MILESTONES.map((mark) => {
+                  const reached = clampedPercent >= mark
+                  const active = selectedMilestone === mark
 
-                return (
-                  <button
-                    key={mark}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      setSelectedMilestone(active ? null : mark)
-                    }
-                    className={cn(
-                      'inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
-                      active
-                        ? 'border-white bg-white font-semibold text-[#0F2454] shadow-xs'
-                        : reached
-                          ? 'border-emerald-300/60 bg-emerald-400/20 text-white hover:bg-emerald-400/30'
-                          : 'border-white/25 bg-white/10 text-white hover:border-white/45 hover:bg-white/20',
-                    )}
-                  >
-                    {reached && <Check className="size-2.5 shrink-0" />}
-                    <span>{mark}%</span>
-                  </button>
-                )
-              })}
+                  return (
+                    <button
+                      key={mark}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setSelectedMilestone(active ? null : mark)
+                      }
+                      className={cn(
+                        'inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        active
+                          ? 'border-primary bg-primary font-semibold text-primary-foreground'
+                          : reached
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100/80'
+                            : 'border-border bg-card text-foreground hover:bg-muted',
+                      )}
+                    >
+                      {reached && (
+                        <Check className="size-3 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{mark}%</span>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Compact interactive metric footer strip cross-highlighting the progress track */}
-      <dl className="grid grid-cols-3 divide-x divide-border/70 border-t border-border/80 bg-card">
+      {/* Responsive metric footer strip: Required → Remaining → Completed (aligned under top-right %) */}
+      <dl className="grid grid-cols-1 divide-y divide-border/80 border-t border-border/80 bg-muted/35 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <div
-          tabIndex={0}
-          onMouseEnter={() => setHoveredSegment('completed')}
+          onMouseEnter={() => setHoveredSegment('required')}
           onMouseLeave={() => setHoveredSegment(null)}
-          onFocus={() => setHoveredSegment('completed')}
-          onBlur={() => setHoveredSegment(null)}
           className={cn(
-            'cursor-pointer px-4 py-2.5 transition-colors hover:bg-blue-50/80 focus-visible:bg-blue-50/80 focus-visible:outline-none',
-            hoveredSegment === 'completed' && 'bg-blue-50/80',
+            'flex items-center justify-between px-4 py-3 transition-colors sm:block sm:py-3',
+            hoveredSegment === 'required' && 'bg-muted/80',
           )}
         >
-          <dt className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+          <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <span
-              className={cn(
-                'size-2 rounded-full',
-                isCompleted ? 'bg-emerald-600' : 'bg-primary',
-              )}
+              className="size-2 rounded-full bg-muted-foreground"
               aria-hidden="true"
             />
-            <span>Completed</span>
+            <span>Required</span>
           </dt>
-          <dd className="mt-0.5 text-sm font-bold tabular-nums text-foreground sm:text-base">
-            {progress.completed_hours.toFixed(2)} hrs
+          <dd className="text-sm font-semibold tabular-nums text-foreground sm:mt-0.5 sm:text-base">
+            {progress.required_hours.toFixed(2)} hrs
           </dd>
         </div>
 
         <div
-          tabIndex={0}
           onMouseEnter={() => setHoveredSegment('remaining')}
           onMouseLeave={() => setHoveredSegment(null)}
-          onFocus={() => setHoveredSegment('remaining')}
-          onBlur={() => setHoveredSegment(null)}
           className={cn(
-            'cursor-pointer px-4 py-2.5 transition-colors hover:bg-amber-50/85 focus-visible:bg-amber-50/85 focus-visible:outline-none',
-            hoveredSegment === 'remaining' && 'bg-amber-50/85',
+            'flex items-center justify-between px-4 py-3 transition-colors sm:block sm:py-3',
+            hoveredSegment === 'remaining' && 'bg-amber-50/90',
           )}
         >
-          <dt className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+          <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <span
-              className="size-2 rounded-full bg-amber-500"
+              className="size-2 rounded-full bg-[var(--status-warning)]"
               aria-hidden="true"
             />
             <span>Remaining</span>
           </dt>
-          <dd className="mt-0.5 text-sm font-bold tabular-nums text-foreground sm:text-base">
+          <dd className="text-sm font-bold tabular-nums text-foreground sm:mt-0.5 sm:text-base">
             {progress.remaining_hours.toFixed(2)} hrs
           </dd>
         </div>
 
         <div
-          tabIndex={0}
-          onMouseEnter={() => setHoveredSegment('required')}
+          onMouseEnter={() => setHoveredSegment('completed')}
           onMouseLeave={() => setHoveredSegment(null)}
-          onFocus={() => setHoveredSegment('required')}
-          onBlur={() => setHoveredSegment(null)}
           className={cn(
-            'cursor-pointer px-4 py-2.5 transition-colors hover:bg-slate-100/80 focus-visible:bg-slate-100/80 focus-visible:outline-none',
-            hoveredSegment === 'required' && 'bg-slate-100/80',
+            'flex items-center justify-between px-4 py-3 transition-colors sm:block sm:py-3',
+            hoveredSegment === 'completed' && 'bg-accent/60',
           )}
         >
-          <dt className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+          <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <span
-              className="size-2 rounded-full bg-slate-500"
+              className={cn(
+                'size-2 rounded-full',
+                isCompleted ? 'bg-[var(--status-success)]' : 'bg-primary',
+              )}
               aria-hidden="true"
             />
-            <span>Required</span>
+            <span>Completed</span>
           </dt>
-          <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-700 sm:text-base">
-            {progress.required_hours.toFixed(2)} hrs
+          <dd className="text-sm font-bold tabular-nums text-foreground sm:mt-0.5 sm:text-base">
+            {progress.completed_hours.toFixed(2)} hrs
           </dd>
         </div>
       </dl>
@@ -320,35 +298,40 @@ function TodaySlotCell({
   const isLogged = Boolean(slot)
 
   const tileStyle = isExcludedEmpty
-    ? 'border-border/80 bg-slate-100/80'
+    ? 'border-border bg-muted/70'
     : isLate
       ? 'border-amber-300/90 bg-amber-50/80'
       : isLogged
         ? 'border-emerald-200/95 bg-emerald-50/70'
-        : 'border-dashed border-slate-300 bg-slate-50/75'
+        : 'border-dashed border-border bg-muted/40'
 
   const labelStyle = isExcludedEmpty
-    ? 'text-slate-600'
+    ? 'text-muted-foreground'
     : isLate
       ? 'text-amber-900'
       : isLogged
         ? 'text-emerald-900'
-        : 'text-slate-600'
+        : 'text-muted-foreground'
 
   const dotColor = isLate
     ? 'bg-amber-600'
     : isLogged
       ? 'bg-emerald-600'
-      : 'bg-slate-400'
+      : 'bg-muted-foreground/70'
 
   return (
     <div
       className={cn(
-        'flex flex-col justify-between rounded-lg border px-3 py-2 transition-colors',
+        'flex flex-col justify-between rounded-lg border px-3 py-2.5 transition-colors',
         tileStyle,
       )}
     >
-      <div className={cn('flex items-center gap-1.5 text-[11px] font-semibold', labelStyle)}>
+      <div
+        className={cn(
+          'flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide',
+          labelStyle,
+        )}
+      >
         {!excluded && (
           <span
             className={cn('size-1.5 shrink-0 rounded-full', dotColor)}
@@ -359,20 +342,16 @@ function TodaySlotCell({
       </div>
       <div className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums">
         {isExcludedEmpty ? (
-          <span className="text-xs font-medium text-slate-600">N/A</span>
+          <span className="text-xs font-medium text-muted-foreground">N/A</span>
         ) : slot ? (
           <>
             <span className={isLate ? 'text-amber-950' : 'text-emerald-950'}>
               {slot.recorded_time}
             </span>
-            {slot.is_late && (
-              <span className="rounded border border-amber-300 bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-950">
-                Late
-              </span>
-            )}
+            {slot.is_late && <LateBadge />}
           </>
         ) : (
-          <span className="font-medium text-slate-500">—</span>
+          <span className="font-medium text-muted-foreground">—</span>
         )}
       </div>
     </div>
@@ -388,33 +367,38 @@ export function InternDashboardPage() {
 
   if (dashboardQuery.isPending) {
     return (
-      <div className="space-y-4">
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading dashboard"
+        className="space-y-4"
+      >
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border/80 pb-3">
           <div className="space-y-1.5">
             <Skeleton className="h-6 w-48" />
             <Skeleton className="h-4 w-72" />
           </div>
           <div className="flex gap-2">
-            <Skeleton className="h-8 w-32 rounded-md" />
-            <Skeleton className="h-8 w-24 rounded-md" />
+            <Skeleton className="h-10 w-36 rounded-md" />
+            <Skeleton className="h-10 w-28 rounded-md" />
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-5">
+          <Skeleton className="h-5 w-36" />
+          <Skeleton className="mt-4 h-2.5 w-full rounded-full" />
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
           </div>
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
-          <Skeleton className="h-4 w-36" />
-          <Skeleton className="mt-3 h-3 w-full rounded-full" />
-          <div className="mt-3 grid grid-cols-3 gap-3">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-3.5">
           <Skeleton className="h-4 w-44" />
-          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
           </div>
         </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -427,7 +411,7 @@ export function InternDashboardPage() {
 
   if (dashboardQuery.isError || !dashboardQuery.data) {
     return (
-      <div className="rounded-xl border border-border bg-card shadow-surface">
+      <div className="rounded-xl border border-border bg-card">
         <EmptyState
           icon={AlertCircle}
           tone="error"
@@ -441,10 +425,10 @@ export function InternDashboardPage() {
             <Button
               variant="outline"
               size="sm"
-              className="cursor-pointer disabled:cursor-not-allowed"
+              className="h-10 cursor-pointer px-4 disabled:cursor-not-allowed"
               onClick={() => void dashboardQuery.refetch()}
             >
-              <RefreshCw className="size-3.5" />
+              <RefreshCw className="size-3.5" aria-hidden="true" />
               Try again
             </Button>
           }
@@ -466,29 +450,31 @@ export function InternDashboardPage() {
         description={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             {intern.intern_code && (
-              <span className="rounded border border-primary/25 bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-primary">
+              <span className="rounded border border-primary/25 bg-accent px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-primary">
                 {intern.intern_code}
               </span>
             )}
-            <span className="text-slate-700">{intern.school}</span>
-            <span className="text-slate-400">·</span>
-            <span className="text-slate-600">{intern.course}</span>
+            <span className="text-foreground/90">{intern.school}</span>
+            <span aria-hidden="true" className="text-muted-foreground/60">
+              ·
+            </span>
+            <span className="text-muted-foreground">{intern.course}</span>
           </span>
         }
         actions={
           <>
             <Link
               to="/intern/dtr"
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <CalendarDays className="size-3.5 text-primary" />
+              <CalendarDays className="size-4 text-primary" aria-hidden="true" />
               Daily Time Record
             </Link>
             <Link
               to="/intern/profile"
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-md bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <QrCode className="size-3.5" />
+              <QrCode className="size-4" aria-hidden="true" />
               My ID &amp; QR
             </Link>
           </>
@@ -502,27 +488,33 @@ export function InternDashboardPage() {
         expectedEndDate={intern.expected_end_date}
       />
 
-      {/* Compact full-width Today's Attendance card with tinted header and state-coded slot tiles */}
-      <section className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-slate-50/85 px-4 py-2.5">
+      {/* Compact full-width Today's Attendance card with flat hairline framing and state-coded slot tiles */}
+      <section
+        aria-labelledby="today-attendance-heading"
+        className="overflow-hidden rounded-xl border border-border bg-card"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-muted/40 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15">
+            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent text-primary ring-1 ring-primary/15">
               <Clock className="size-3.5" aria-hidden="true" />
             </div>
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2
+              id="today-attendance-heading"
+              className="text-sm font-semibold text-foreground"
+            >
               Today&apos;s Attendance
             </h2>
-            <span className="text-xs font-medium tabular-nums text-slate-600">
+            <span className="text-xs font-medium tabular-nums text-muted-foreground">
               {formatManilaDate(today.work_date)}
             </span>
             <DtrStatusBadge status={today.display_status ?? today.status} />
             {today.arrangement !== 'full_day' && (
-              <span className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-800">
+              <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground">
                 {ARRANGEMENT_LABELS[today.arrangement]}
               </span>
             )}
           </div>
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-border/90 bg-white px-2.5 py-0.5 text-xs text-slate-600 shadow-2xs">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-xs text-muted-foreground">
             <span>Credited today:</span>
             <span className="font-bold tabular-nums text-foreground">
               {today.credited_hours.toFixed(2)} hrs
@@ -530,31 +522,31 @@ export function InternDashboardPage() {
           </div>
         </div>
 
-        <div className="p-3.5">
+        <div className="p-3.5 sm:p-4">
           {today.is_holiday && today.holiday_name && (
-            <div className="mb-2.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs text-indigo-900">
+            <div className="mb-3 rounded-md border border-[color-mix(in_srgb,var(--status-holiday)_28%,transparent)] bg-[color-mix(in_srgb,var(--status-holiday)_7%,white)] px-3 py-2 text-xs text-[var(--status-holiday)]">
               Holiday: <span className="font-semibold">{today.holiday_name}</span>
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <TodaySlotCell
-              label="AM In"
+              label="AM IN"
               slot={today.morning_in}
               excluded={todayExcludeAm}
             />
             <TodaySlotCell
-              label="AM Out"
+              label="AM OUT"
               slot={today.morning_out}
               excluded={todayExcludeAm}
             />
             <TodaySlotCell
-              label="PM In"
+              label="PM IN"
               slot={today.afternoon_in}
               excluded={todayExcludePm}
             />
             <TodaySlotCell
-              label="PM Out"
+              label="PM OUT"
               slot={today.afternoon_out}
               excluded={todayExcludePm}
             />
@@ -564,22 +556,28 @@ export function InternDashboardPage() {
 
       {/* Lower 2-column grid: Latest Records + Recent Activity */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <section className="overflow-hidden rounded-xl border border-border bg-card shadow-surface lg:col-span-8">
-          <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-slate-50/85 px-4 py-2.5">
+        <section
+          aria-labelledby="latest-records-heading"
+          className="overflow-hidden rounded-xl border border-border bg-card lg:col-span-8"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-muted/40 px-4 py-2.5">
             <div className="flex items-center gap-2">
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15">
+              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent text-primary ring-1 ring-primary/15">
                 <CalendarDays className="size-3.5" aria-hidden="true" />
               </div>
-              <h2 className="text-sm font-semibold text-foreground">
+              <h2
+                id="latest-records-heading"
+                className="text-sm font-semibold text-foreground"
+              >
                 Latest Records
               </h2>
             </div>
             <Link
               to="/intern/dtr"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               View full DTR
-              <ArrowRight className="size-3.5" />
+              <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>
           </div>
           <DtrTable
@@ -589,18 +587,24 @@ export function InternDashboardPage() {
           />
         </section>
 
-        <section className="overflow-hidden rounded-xl border border-border bg-card shadow-surface lg:col-span-4">
-          <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-slate-50/85 px-4 py-2.5">
+        <section
+          aria-labelledby="recent-activity-heading"
+          className="overflow-hidden rounded-xl border border-border bg-card lg:col-span-4"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-muted/40 px-4 py-2.5">
             <div className="flex items-center gap-2">
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15">
+              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent text-primary ring-1 ring-primary/15">
                 <Clock className="size-3.5" aria-hidden="true" />
               </div>
-              <h2 className="text-sm font-semibold text-foreground">
+              <h2
+                id="recent-activity-heading"
+                className="text-sm font-semibold text-foreground"
+              >
                 Recent Activity
               </h2>
             </div>
             {recent_activity.length > 0 && (
-              <span className="rounded-full border border-border/90 bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-700">
+              <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
                 {recent_activity.length} latest
               </span>
             )}
@@ -620,15 +624,17 @@ export function InternDashboardPage() {
                 return (
                   <li
                     key={item.id}
-                    className="relative flex items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors hover:bg-slate-50/90"
+                    className="relative flex items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors hover:bg-muted/40"
                   >
                     <div className="relative flex min-w-0 items-start gap-2.5">
                       {/* Vertical timeline rail connecting scan nodes */}
                       <div className="relative mt-1 flex flex-col items-center self-stretch">
                         <span
                           className={cn(
-                            'size-2 shrink-0 rounded-full ring-2 ring-white',
-                            item.is_late ? 'bg-amber-500' : 'bg-primary',
+                            'size-2 shrink-0 rounded-full ring-2 ring-card',
+                            item.is_late
+                              ? 'bg-[var(--status-warning)]'
+                              : 'bg-primary',
                           )}
                           aria-hidden="true"
                         />
@@ -644,23 +650,19 @@ export function InternDashboardPage() {
                           <span className="font-semibold text-foreground">
                             {item.session_label}
                           </span>
-                          {item.is_late && (
-                            <span className="rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-950">
-                              Late
-                            </span>
-                          )}
+                          {item.is_late && <LateBadge />}
                           {item.method !== 'qr' && (
-                            <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-slate-700">
+                            <span className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold leading-none text-foreground">
                               {METHOD_LABELS[item.method]}
                             </span>
                           )}
                         </div>
-                        <div className="mt-0.5 text-[11px] tabular-nums text-slate-600">
+                        <div className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
                           {formatManilaDate(item.work_date)}
                         </div>
                       </div>
                     </div>
-                    <div className="shrink-0 rounded-md border border-border/80 bg-slate-100/90 px-2 py-0.5 font-semibold tabular-nums text-foreground">
+                    <div className="shrink-0 rounded-md border border-border bg-muted/60 px-2 py-0.5 font-semibold tabular-nums text-foreground">
                       {item.recorded_time}
                     </div>
                   </li>

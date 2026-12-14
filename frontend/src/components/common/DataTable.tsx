@@ -10,9 +10,16 @@ import {
   Search,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { PaginationMeta } from '@/types/api'
@@ -39,12 +46,14 @@ export interface DataTableFilter {
   options: DataTableFilterOption[]
   selected: string[]
   onChange: (next: string[]) => void
+  mode?: 'single' | 'multiple'
 }
 
 interface DataTableProps<T> {
   columns: DataTableColumn<T>[]
   data: T[]
   rowKey: (row: T) => string | number
+  rowClassName?: (row: T) => string | undefined
   isLoading?: boolean
   error?: string | null
   onRetry?: () => void
@@ -69,123 +78,95 @@ interface DataTableProps<T> {
 
 type SortDirection = 'asc' | 'desc'
 
-/* Multi-select dropdown filter chip modeled after modern shadcn data tables */
+/* Accessible single- or multi-select filter chip backed by shadcn DropdownMenu */
 function FilterDropdown({ filter }: { filter: DataTableFilter }) {
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-
-  /* Close dropdown on outside pointer click or Escape key */
-  useEffect(() => {
-    if (!open) return
-
-    function handlePointerDown(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false)
-      }
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false)
-    }
-
-    document.addEventListener('mousedown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [open])
-
+  const mode = filter.mode ?? 'multiple'
   const selectedCount = filter.selected.length
+  const singleSelectedLabel =
+    mode === 'single' && selectedCount === 1
+      ? filter.options.find((opt) => opt.value === filter.selected[0])?.label
+      : undefined
 
   function toggleValue(value: string) {
     const exists = filter.selected.includes(value)
+    if (mode === 'single') {
+      filter.onChange(exists ? [] : [value])
+      return
+    }
     filter.onChange(
       exists ? filter.selected.filter((item) => item !== value) : [...filter.selected, value],
     )
   }
 
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        onClick={() => setOpen((prev) => !prev)}
+    <DropdownMenu>
+      <DropdownMenuTrigger
         className={cn(
-          'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           selectedCount > 0
             ? 'border-primary/40 bg-primary/5 text-foreground'
             : 'border-border/80 bg-background text-foreground/85 hover:bg-muted/50',
         )}
       >
         <span>{filter.label}</span>
-        {selectedCount > 0 && (
-          <span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-primary/12 px-1 text-[10px] font-semibold tabular-nums text-primary">
-            {selectedCount}
+        {singleSelectedLabel ? (
+          <span className="rounded bg-primary/12 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+            {singleSelectedLabel}
           </span>
+        ) : (
+          selectedCount > 0 && (
+            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-primary/12 px-1 text-[11px] font-semibold tabular-nums text-primary">
+              {selectedCount}
+            </span>
+          )
         )}
         <ChevronDown
           aria-hidden="true"
-          className={cn(
-            'size-3.5 text-muted-foreground transition-transform duration-150',
-            open && 'rotate-180',
-          )}
+          className="size-3.5 text-muted-foreground transition-transform duration-150 in-data-popup-open:rotate-180"
         />
-      </button>
+      </DropdownMenuTrigger>
 
-      {open && (
-        <div
-          role="listbox"
-          aria-label={filter.label}
-          className="absolute left-0 z-30 mt-1.5 w-48 overflow-hidden rounded-xl border border-border/80 bg-popover p-1 shadow-lg"
-        >
-          <div className="max-h-56 space-y-0.5 overflow-y-auto">
-            {filter.options.map((option) => {
-              const checked = filter.selected.includes(option.value)
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="option"
-                  aria-selected={checked}
-                  onClick={() => toggleValue(option.value)}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted/70"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      'flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border transition-colors',
-                      checked
-                        ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-input bg-background',
-                    )}
-                  >
-                    {checked && <Check className="size-2.5 stroke-[3]" />}
-                  </span>
-                  <span className="truncate">{option.label}</span>
-                </button>
-              )
-            })}
-          </div>
-
-          {selectedCount > 0 && (
-            <div className="mt-1 border-t border-border/60 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  filter.onChange([])
-                  setOpen(false)
-                }}
-                className="w-full rounded-lg px-2 py-1 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+      <DropdownMenuContent align="start" className="w-48">
+        <div className="max-h-56 space-y-0.5 overflow-y-auto">
+          {filter.options.map((option) => {
+            const checked = filter.selected.includes(option.value)
+            return (
+              <DropdownMenuItem
+                key={option.value}
+                closeOnClick={mode === 'single'}
+                onClick={() => toggleValue(option.value)}
               >
-                Clear selection
-              </button>
-            </div>
-          )}
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'flex size-3.5 shrink-0 items-center justify-center border transition-colors',
+                    mode === 'single' ? 'rounded-full' : 'rounded-[4px]',
+                    checked
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-input bg-background',
+                  )}
+                >
+                  {checked && <Check className="size-2.5 stroke-[3]" />}
+                </span>
+                <span className="truncate">{option.label}</span>
+              </DropdownMenuItem>
+            )
+          })}
         </div>
-      )}
-    </div>
+
+        {selectedCount > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => filter.onChange([])}
+              className="text-muted-foreground"
+            >
+              Clear selection
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -193,6 +174,7 @@ export function DataTable<T>({
   columns,
   data,
   rowKey,
+  rowClassName,
   isLoading = false,
   error = null,
   onRetry,
@@ -333,7 +315,7 @@ export function DataTable<T>({
                     type="button"
                     aria-label="Clear search"
                     onClick={() => onSearchChange('')}
-                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                    className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <X className="size-3" />
                   </button>
@@ -349,7 +331,7 @@ export function DataTable<T>({
               <button
                 type="button"
                 onClick={onResetFilters}
-                className="h-8 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+                className="h-8 cursor-pointer rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Reset filters
               </button>
@@ -362,7 +344,7 @@ export function DataTable<T>({
                   <button
                     type="button"
                     onClick={() => onSelectionChange([])}
-                    className="rounded px-1 py-0.5 text-[11px] text-primary/80 transition-colors hover:bg-primary/10 hover:text-primary"
+                    className="cursor-pointer rounded px-1 py-0.5 text-xs text-primary/80 transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     Clear
                   </button>
@@ -385,21 +367,26 @@ export function DataTable<T>({
             <thead>
               <tr className="border-b border-border/70 bg-muted/25">
                 {selectable && (
-                  <th scope="col" className={cn('w-9', headPad)}>
+                  <th scope="col" className={cn('w-10', headPad)}>
                     <button
                       type="button"
                       role="checkbox"
                       aria-checked={allSelected}
                       aria-label="Select all rows"
                       onClick={toggleAllRows}
-                      className={cn(
-                        'flex size-4 items-center justify-center rounded-[4px] border transition-colors',
-                        allSelected
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'border-input bg-background hover:border-primary/60',
-                      )}
+                      className="flex size-6 cursor-pointer items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      {allSelected && <Check className="size-2.5 stroke-[3]" />}
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'flex size-4 items-center justify-center rounded-[4px] border transition-colors',
+                          allSelected
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-input bg-background hover:border-primary/60',
+                        )}
+                      >
+                        {allSelected && <Check className="size-2.5 stroke-[3]" />}
+                      </span>
                     </button>
                   </th>
                 )}
@@ -426,7 +413,7 @@ export function DataTable<T>({
                           : undefined
                       }
                       className={cn(
-                        'text-[11px] font-medium whitespace-nowrap text-muted-foreground',
+                        'text-xs font-medium whitespace-nowrap text-muted-foreground',
                         headPad,
                         alignClass,
                         col.headerClassName,
@@ -437,7 +424,7 @@ export function DataTable<T>({
                           type="button"
                           onClick={() => handleSort(col.key)}
                           className={cn(
-                            'inline-flex items-center gap-1 rounded py-0.5 font-medium transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            'inline-flex cursor-pointer items-center gap-1 rounded py-0.5 font-medium transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                             isSorted && 'text-foreground',
                             col.align === 'right' && 'flex-row-reverse',
                           )}
@@ -494,6 +481,7 @@ export function DataTable<T>({
                           'group/row transition-colors hover:bg-muted/35',
                           isSelected && 'bg-primary/[0.04]',
                           onRowClick && 'cursor-pointer',
+                          rowClassName?.(row),
                         )}
                       >
                         {selectable && (
@@ -507,14 +495,19 @@ export function DataTable<T>({
                               aria-checked={isSelected}
                               aria-label={`Select row ${key}`}
                               onClick={() => toggleSingleRow(key)}
-                              className={cn(
-                                'flex size-4 items-center justify-center rounded-[4px] border transition-colors',
-                                isSelected
-                                  ? 'border-primary bg-primary text-primary-foreground'
-                                  : 'border-input bg-background hover:border-primary/60',
-                              )}
+                              className="flex size-6 cursor-pointer items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                              {isSelected && <Check className="size-2.5 stroke-[3]" />}
+                              <span
+                                aria-hidden="true"
+                                className={cn(
+                                  'flex size-4 items-center justify-center rounded-[4px] border transition-colors',
+                                  isSelected
+                                    ? 'border-primary bg-primary text-primary-foreground'
+                                    : 'border-input bg-background hover:border-primary/60',
+                                )}
+                              >
+                                {isSelected && <Check className="size-2.5 stroke-[3]" />}
+                              </span>
                             </button>
                           </td>
                         )}
@@ -543,7 +536,7 @@ export function DataTable<T>({
 
       {/* Optional pagination footer */}
       {pagination && !isLoading && pagination.total > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-3 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
           <p className="tabular-nums">
             Showing <span className="font-medium text-foreground">{pagination.from ?? 0}</span>–
             <span className="font-medium text-foreground">{pagination.to ?? 0}</span> of{' '}
@@ -561,7 +554,7 @@ export function DataTable<T>({
                 <ChevronLeft className="size-3.5" />
                 Prev
               </Button>
-              <span className="px-1.5 text-[11px] tabular-nums text-foreground">
+              <span className="px-1.5 text-xs tabular-nums text-foreground">
                 {pagination.current_page} / {pagination.last_page}
               </span>
               <Button

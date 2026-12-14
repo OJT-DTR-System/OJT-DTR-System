@@ -124,9 +124,14 @@ describe('AdminDashboardPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Clara, Maria')).toBeInTheDocument()
-      expect(screen.getByText('Dela Cruz, Juan Santos')).toBeInTheDocument()
+      const internName = screen.getByText('Dela Cruz, Juan')
+      expect(internName).toBeInTheDocument()
+      expect(internName).toHaveAttribute('title', 'Dela Cruz, Juan Santos')
       expect(screen.getByText('OJT-2026-0022')).toBeInTheDocument()
       expect(screen.getByRole('link', { name: /Pending Approvals.*3/ })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'View all intern records' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Review pending registrations' })).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
     })
   })
 })

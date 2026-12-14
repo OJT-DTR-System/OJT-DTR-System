@@ -330,3 +330,51 @@ it('prevents intern A from reading intern B DTR or QR across query params, inter
         ->assertJsonPath('data.intern_code', 'OJT-2026-1001')
         ->assertJsonPath('data.qr_code.token', $tokenA);
 });
+
+it('renders the printable OJT-DTR Blade template for the authenticated intern month', function (): void {
+    [$admin, $schedule, $internAUser, $internA, $internBUser, $internB] = setupDtrEnvironment();
+
+    $internA->update([
+        'last_name' => 'Santiago',
+        'first_name' => 'Ryan',
+        'middle_name' => 'Alvarez',
+    ]);
+
+    recordDayWithScans($internA, $schedule, $admin, '2026-12-14', AttendanceStatus::Present, 480);
+    recordDayWithScans($internB, $schedule, $admin, '2026-12-15', AttendanceStatus::Present, 480);
+
+    Holiday::create([
+        'name' => 'Rizal Day',
+        'holiday_date' => '2026-12-30',
+        'type' => HolidayType::Regular,
+        'attendance_required' => false,
+        'counts_toward_hours' => false,
+        'is_active' => true,
+        'confirmed_by' => $admin->id,
+        'confirmed_at' => now(),
+    ]);
+
+    // Guest is unauthorized; admin is forbidden.
+    $this->getJson('/api/v1/intern/me/dtr/print?month=2026-12')->assertUnauthorized();
+
+    Sanctum::actingAs($admin);
+    $this->getJson('/api/v1/intern/me/dtr/print?month=2026-12')->assertForbidden();
+
+    // Active intern receives rendered Civil Service Form No. 48 HTML for their own records only.
+    Sanctum::actingAs($internAUser);
+    $this->getJson('/api/v1/intern/me/dtr/print?month=invalid')->assertUnprocessable();
+
+    $response = $this->get('/api/v1/intern/me/dtr/print?month=2026-12', [
+        'Accept' => 'text/html, application/json',
+    ]);
+
+    $response->assertOk()
+        ->assertSee('Civil Service Form No. 48')
+        ->assertSee('SANTIAGO, RYAN A.')
+        ->assertSee('Dec. 1, 2026 to Dec. 31, 2026')
+        ->assertSee('08:00 am')
+        ->assertSee('12:00 pm')
+        ->assertSee('01:00 pm')
+        ->assertSee('05:00 pm')
+        ->assertSee('HOLIDAY');
+});

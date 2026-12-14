@@ -12,50 +12,64 @@ const DTR_STATUS_STYLES: Record<
 > = {
   present: {
     label: 'Present',
-    pill: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
-    dot: 'bg-emerald-600',
+    pill: 'bg-[color-mix(in_srgb,var(--status-success)_10%,white)] text-[color-mix(in_srgb,var(--status-success)_75%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-success)_28%,transparent)]',
+    dot: 'bg-[var(--status-success)]',
   },
   late: {
     label: 'Late',
-    pill: 'bg-amber-50 text-amber-800 border-amber-200/80',
-    dot: 'bg-amber-500',
+    pill: 'bg-[color-mix(in_srgb,var(--status-warning)_12%,white)] text-[color-mix(in_srgb,var(--status-warning)_52%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-warning)_32%,transparent)]',
+    dot: 'bg-[var(--status-warning)]',
   },
   incomplete: {
     label: 'Incomplete',
-    pill: 'bg-orange-50 text-orange-800 border-orange-200/80',
-    dot: 'bg-orange-600',
+    pill: 'bg-[color-mix(in_srgb,var(--status-warning)_12%,white)] text-[color-mix(in_srgb,var(--status-warning)_48%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-warning)_32%,transparent)]',
+    dot: 'bg-[color-mix(in_srgb,var(--status-warning)_82%,var(--status-danger))]',
   },
   absent: {
     label: 'Absent',
-    pill: 'bg-rose-50 text-rose-800 border-rose-200/80',
-    dot: 'bg-rose-600',
+    pill: 'bg-[color-mix(in_srgb,var(--status-danger)_9%,white)] text-[color-mix(in_srgb,var(--status-danger)_82%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-danger)_28%,transparent)]',
+    dot: 'bg-[var(--status-danger)]',
   },
   holiday: {
     label: 'Holiday',
-    pill: 'bg-indigo-50 text-indigo-800 border-indigo-200/80',
-    dot: 'bg-indigo-600',
+    pill: 'bg-[color-mix(in_srgb,var(--status-holiday)_8%,white)] text-[color-mix(in_srgb,var(--status-holiday)_82%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-holiday)_26%,transparent)]',
+    dot: 'bg-[var(--status-holiday)]',
   },
   in_progress: {
     label: 'In Progress',
-    pill: 'bg-blue-50 text-blue-800 border-blue-200/80',
-    dot: 'bg-blue-600',
+    pill: 'bg-[color-mix(in_srgb,var(--status-info)_9%,white)] text-[color-mix(in_srgb,var(--status-info)_80%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-info)_26%,transparent)]',
+    dot: 'bg-[var(--status-info)]',
   },
   not_started: {
     label: 'Not Started',
-    pill: 'bg-slate-100 text-slate-700 border-slate-200/90',
-    dot: 'bg-slate-500',
+    pill: 'bg-muted text-muted-foreground border-border',
+    dot: 'bg-muted-foreground/70',
   },
   non_working_day: {
     label: 'Non-Working Day',
-    pill: 'bg-slate-100 text-slate-700 border-slate-200/90',
-    dot: 'bg-slate-400',
+    pill: 'bg-muted text-muted-foreground border-border',
+    dot: 'bg-muted-foreground/55',
   },
 }
 
-const ARRANGEMENT_LABELS: Record<AttendanceArrangementType, string> = {
+export const ARRANGEMENT_LABELS: Record<AttendanceArrangementType, string> = {
   full_day: 'Full Day',
   morning_only: 'Morning Only',
   afternoon_only: 'Afternoon Only',
+}
+
+/* Shared compact Late indicator pill for DTR slots and recent activity items */
+export function LateBadge({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--status-warning)_36%,transparent)] bg-[color-mix(in_srgb,var(--status-warning)_14%,white)] px-1.5 py-0.5 text-[11px] font-semibold leading-none text-[color-mix(in_srgb,var(--status-warning)_48%,var(--dswd-navy))]',
+        className,
+      )}
+    >
+      Late
+    </span>
+  )
 }
 
 interface DtrStatusBadgeProps {
@@ -103,21 +117,24 @@ function ScanSlotCell({
   excluded: boolean
 }) {
   if (excluded && !slot) {
-    return <span className="text-xs text-muted-foreground/70">N/A</span>
+    return <span className="text-xs text-muted-foreground">N/A</span>
   }
 
   if (!slot) {
-    return <span className="text-muted-foreground">—</span>
+    return (
+      <>
+        <span className="text-muted-foreground" aria-hidden="true">
+          —
+        </span>
+        <span className="sr-only">No record</span>
+      </>
+    )
   }
 
   return (
     <span className="inline-flex items-center gap-1.5 tabular-nums text-foreground">
       <span>{slot.recorded_time}</span>
-      {slot.is_late && (
-        <span className="rounded border border-amber-200 bg-amber-50 px-1 py-0.5 text-[10px] font-medium leading-none text-amber-800">
-          Late
-        </span>
-      )}
+      {slot.is_late && <LateBadge />}
     </span>
   )
 }
@@ -140,7 +157,10 @@ export function DtrTable({
 }: DtrTableProps) {
   if (isLoading) {
     return (
-      <div>
+      <div aria-busy="true">
+        <span role="status" className="sr-only">
+          Loading attendance records...
+        </span>
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
@@ -150,7 +170,9 @@ export function DtrTable({
                 <th className="px-3 py-2.5 font-medium">AM Out</th>
                 <th className="px-3 py-2.5 font-medium">PM In</th>
                 <th className="px-3 py-2.5 font-medium">PM Out</th>
-                <th className="px-3 py-2.5 text-right font-medium">Hours</th>
+                <th className="py-2.5 pl-3 pr-6 text-right font-medium">
+                  Hours
+                </th>
                 <th className="px-4 py-2.5 font-medium">Status</th>
               </tr>
             </thead>
@@ -172,7 +194,7 @@ export function DtrTable({
                   <td className="px-3 py-3">
                     <Skeleton className="h-4 w-16" />
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="py-3 pl-3 pr-6">
                     <Skeleton className="ml-auto h-4 w-14" />
                   </td>
                   <td className="px-4 py-3">
@@ -239,7 +261,7 @@ export function DtrTable({
               <th scope="col" className="px-3 py-2.5 font-medium">
                 PM Out
               </th>
-              <th scope="col" className="px-3 py-2.5 text-right font-medium">
+              <th scope="col" className="py-2.5 pl-3 pr-6 text-right font-medium">
                 Hours
               </th>
               <th scope="col" className="px-4 py-2.5 font-medium">
@@ -270,7 +292,7 @@ export function DtrTable({
                       )}
                     </div>
                     {record.is_holiday && record.holiday_name && (
-                      <div className="mt-0.5 text-[11px] text-indigo-700">
+                      <div className="mt-0.5 text-[11px] font-medium text-[var(--status-holiday)]">
                         {record.holiday_name}
                       </div>
                     )}
@@ -304,7 +326,7 @@ export function DtrTable({
                       excluded={excludePm}
                     />
                   </td>
-                  <td className="px-3 py-3 text-right align-top">
+                  <td className="py-3 pl-3 pr-6 text-right align-top">
                     <div className="font-medium tabular-nums text-foreground">
                       {record.credited_hours.toFixed(2)} hrs
                     </div>
@@ -350,14 +372,16 @@ export function DtrTable({
                       </span>
                     )}
                   </div>
-                  {(record.is_holiday && record.holiday_name) ||
-                  record.arrangement !== 'full_day' ? (
-                    <div className="mt-0.5 text-[11px] text-muted-foreground">
-                      {record.is_holiday && record.holiday_name
-                        ? record.holiday_name
-                        : ARRANGEMENT_LABELS[record.arrangement]}
+                  {record.is_holiday && record.holiday_name && (
+                    <div className="mt-0.5 text-[11px] font-medium text-[var(--status-holiday)]">
+                      {record.holiday_name}
                     </div>
-                  ) : null}
+                  )}
+                  {record.arrangement !== 'full_day' && (
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">
+                      {ARRANGEMENT_LABELS[record.arrangement]}
+                    </div>
+                  )}
                 </div>
                 <DtrStatusBadge
                   status={record.display_status ?? record.status}
