@@ -28,6 +28,7 @@ interface ScheduleFormState {
   morning_in_opens: string
   morning_in_late_after: string
   morning_out_opens: string
+  morning_out_closes: string
   afternoon_in_opens: string
   afternoon_in_late_after: string
   afternoon_out_opens: string
@@ -56,8 +57,9 @@ function buildInitialForm(base?: WorkSchedule): ScheduleFormState {
     morning_in_opens: base?.morning_in_opens ?? '07:00',
     morning_in_late_after: base?.morning_in_late_after ?? '08:00',
     morning_out_opens: base?.morning_out_opens ?? '12:00',
-    afternoon_in_opens: base?.afternoon_in_opens ?? '13:00',
-    afternoon_in_late_after: base?.afternoon_in_late_after ?? '13:00',
+    morning_out_closes: base?.morning_out_closes ?? '12:20',
+    afternoon_in_opens: base?.afternoon_in_opens ?? '12:55',
+    afternoon_in_late_after: base?.afternoon_in_late_after ?? '13:15',
     afternoon_out_opens: base?.afternoon_out_opens ?? '18:00',
     day_closes: base?.day_closes ?? '19:00',
     grace_minutes: String(base?.grace_minutes ?? 0),
@@ -165,6 +167,7 @@ export function SchedulesPage() {
       morning_in_opens: form.morning_in_opens,
       morning_in_late_after: form.morning_in_late_after,
       morning_out_opens: form.morning_out_opens,
+      morning_out_closes: form.morning_out_closes,
       afternoon_in_opens: form.afternoon_in_opens,
       afternoon_in_late_after: form.afternoon_in_late_after,
       afternoon_out_opens: form.afternoon_out_opens,
@@ -247,7 +250,7 @@ export function SchedulesPage() {
               <div className="rounded-lg border border-border bg-muted/30 p-3">
                 <p className="text-xs font-medium text-muted-foreground">Morning Time Out</p>
                 <p className="mt-1 font-semibold text-foreground">
-                  Opens {activeSchedule.morning_out_opens}
+                  {activeSchedule.morning_out_opens} – {activeSchedule.morning_out_closes}
                 </p>
               </div>
               <div className="rounded-lg border border-border bg-muted/30 p-3">
@@ -416,6 +419,24 @@ export function SchedulesPage() {
                     value={form.morning_out_opens}
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, morning_out_opens: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="morning-out-closes"
+                    className="mb-1 block text-xs font-medium text-muted-foreground"
+                  >
+                    Morning Out Closes
+                  </label>
+                  <input
+                    id="morning-out-closes"
+                    type="time"
+                    required
+                    value={form.morning_out_closes}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, morning_out_closes: e.target.value }))
                     }
                     className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
                   />
@@ -652,8 +673,8 @@ export function SchedulesPage() {
                           {formatWorkingDays(item.working_days)}
                         </td>
                         <td className="py-3 pr-4 text-muted-foreground">
-                          {item.morning_in_opens}–{item.morning_out_opens} (late &gt;{' '}
-                          {item.morning_in_late_after})
+                          {item.morning_in_opens}–{item.morning_out_opens} (out until{' '}
+                          {item.morning_out_closes}, late &gt; {item.morning_in_late_after})
                         </td>
                         <td className="py-3 pr-4 text-muted-foreground">
                           {item.afternoon_in_opens}–{item.day_closes} (out{' '}

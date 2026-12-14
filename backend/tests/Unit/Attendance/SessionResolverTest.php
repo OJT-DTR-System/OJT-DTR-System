@@ -16,7 +16,8 @@ function makeSchedule(array $overrides = []): WorkSchedule
         'morning_in_opens' => '07:00:00',
         'morning_in_late_after' => '08:00:00',
         'morning_out_opens' => '12:00:00',
-        'afternoon_in_opens' => '13:00:00',
+        'morning_out_closes' => '12:20:00',
+        'afternoon_in_opens' => '12:55:00',
         'afternoon_in_late_after' => '13:00:00',
         'afternoon_out_opens' => '17:00:00',
         'day_closes' => '20:00:00',
@@ -45,12 +46,20 @@ it('resolves all four sessions on a normal full working day', function (): void 
         ->toBe(AttendanceSession::AfternoonOut);
 });
 
-it('returns null before first session and after day closes', function (): void {
+it('returns null before first session, during lunch break, and after day closes', function (): void {
     $resolver = new SessionResolver;
     $schedule = makeSchedule();
 
     expect($resolver->resolve(CarbonImmutable::parse('2026-12-14 06:59:59', 'Asia/Manila'), $schedule))
         ->toBeNull()
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:19:59', 'Asia/Manila'), $schedule))
+        ->toBe(AttendanceSession::MorningOut)
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:20:00', 'Asia/Manila'), $schedule))
+        ->toBeNull()
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:54:59', 'Asia/Manila'), $schedule))
+        ->toBeNull()
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:55:00', 'Asia/Manila'), $schedule))
+        ->toBe(AttendanceSession::AfternoonIn)
         ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 20:00:01', 'Asia/Manila'), $schedule))
         ->toBeNull();
 });

@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'morning_in_opens',
     'morning_in_late_after',
     'morning_out_opens',
+    'morning_out_closes',
     'afternoon_in_opens',
     'afternoon_in_late_after',
     'afternoon_out_opens',

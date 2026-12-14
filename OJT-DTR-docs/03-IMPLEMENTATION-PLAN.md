@@ -347,25 +347,27 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ---
 
-## 11. Phase 10 — ID Template Editor
+<!--
+## 11. Phase 10 — ID Template Editor (finished)
 
 **Objective:** Admin customizes and previews the printable ID card.
 
-**Requires decision:** D7 (card dimensions and defaults).
+**Decision D7 (resolved):** Portrait CR80 default (`54mm × 86mm`, editable in template settings), A4 multi-card print sheet with crop/cut guides, built-in DSWD logo + optional PNG/SVG/JPG upload with visibility, size, and position controls.
 
 ### Backend tasks
 
-1. Migration: `id_templates` (`name`, `settings` JSON, `is_active`, `updated_by`). Only one active template.
-2. Endpoints: get, update, preview data.
-3. Validate the config schema (positions, font sizes, colors, dimensions).
-4. Audit-log template changes.
+1. Migration: `id_templates` (`name`, `settings` JSON, `is_active`, `updated_by`). Only one active template. (finished)
+2. Endpoints: get, update, preview data. (finished)
+3. Validate the config schema (positions, font sizes, colors, dimensions). (finished)
+4. Audit-log template changes. (finished)
 
 ### Frontend tasks
 
-1. Template editor with live preview (positions, colors, fonts, logo).
-2. Print view for a single intern card and a sheet of multiple cards.
+1. Template editor with live preview (positions, colors, fonts, logo). (finished)
+2. Print view for a single intern card and a sheet of multiple cards. (finished)
 
 **Approval gate 10.**
+-->
 
 ---
 

@@ -16,6 +16,7 @@ use App\Models\AttendanceScan;
 use App\Models\InternProfile;
 use App\Models\QrCode;
 use App\Models\User;
+use App\Models\WorkSchedule;
 use App\Services\Hours\OjtProgressService;
 use App\Services\Schedule\ScheduleService;
 use Carbon\CarbonImmutable;
@@ -41,6 +42,7 @@ class ScanService
         $manilaNow = ($now ?? CarbonImmutable::now('Asia/Manila'))->setTimezone('Asia/Manila');
         $utcNow = $manilaNow->utc();
         $workDate = $manilaNow->toDateString();
+        $nextWorkDate = $manilaNow->addDay()->toDateString();
 
         $trimmedToken = trim($token);
         if ($trimmedToken === '') {
@@ -93,10 +95,11 @@ class ScanService
             );
         }
 
-        // Resolve per-date attendance arrangement override; default to Full Day.
+        // Resolve per-date attendance arrangement override using index-friendly date bounds; default to Full Day.
         $arrangementRecord = AttendanceArrangement::query()
             ->where('intern_profile_id', $intern->id)
-            ->whereDate('work_date', $workDate)
+            ->where('work_date', '>=', $workDate)
+            ->where('work_date', '<', $nextWorkDate)
             ->first();
 
         $arrangement = $arrangementRecord?->arrangement ?? AttendanceArrangementEnum::FullDay;
@@ -113,6 +116,7 @@ class ScanService
             $manilaNow,
             $utcNow,
             $workDate,
+            $nextWorkDate,
         ): ScanResult {
             // Lock the intern profile row to serialize concurrent scans for the same intern.
             $lockedIntern = InternProfile::query()->whereKey($intern->id)->lockForUpdate()->firstOrFail();
@@ -120,7 +124,8 @@ class ScanService
             $day = AttendanceDay::query()
                 ->with(['scans' => fn ($query) => $query->orderBy('id')])
                 ->where('intern_profile_id', $intern->id)
-                ->whereDate('work_date', $workDate)
+                ->where('work_date', '>=', $workDate)
+                ->where('work_date', '<', $nextWorkDate)
                 ->first();
 
             $effectiveScans = $day !== null ? $day->effectiveScans() : [];
@@ -213,6 +218,70 @@ class ScanService
                 scanId: $scan->id,
             );
         });
+    }
+
+    /**
+     * Return today's active work schedule and recent non-voided QR scans in one bootstrap payload.
+     *
+     * @return array{active_schedule: ?WorkSchedule, recent_scans: list<ScanResult>}
+     */
+    public function bootstrap(int $limit = 30, ?CarbonImmutable $now = null): array
+    {
+        $manilaNow = ($now ?? CarbonImmutable::now('Asia/Manila'))->setTimezone('Asia/Manila');
+
+        return [
+            'active_schedule' => $this->scheduleService->resolveForDate($manilaNow->toDateString()),
+            'recent_scans' => $this->recentToday($limit, $manilaNow),
+        ];
+    }
+
+    /**
+     * Return today's non-voided QR scans (Asia/Manila) newest-first for the scanner log panel.
+     *
+     * @return list<ScanResult>
+     */
+    public function recentToday(int $limit = 30, ?CarbonImmutable $now = null): array
+    {
+        $manilaNow = ($now ?? CarbonImmutable::now('Asia/Manila'))->setTimezone('Asia/Manila');
+        $workDate = $manilaNow->toDateString();
+        $nextWorkDate = $manilaNow->addDay()->toDateString();
+
+        // Direct join with index-friendly date bounds and narrowed eager loads avoids MySQL DATE() index bypass.
+        $scans = AttendanceScan::query()
+            ->select('attendance_scans.*')
+            ->join('attendance_days', 'attendance_days.id', '=', 'attendance_scans.attendance_day_id')
+            ->with([
+                'attendanceDay:id,intern_profile_id,work_date',
+                'attendanceDay.internProfile:id,user_id,first_name,last_name,intern_code',
+                'attendanceDay.internProfile.user:id,name',
+            ])
+            ->where('attendance_scans.method', ScanMethod::Qr)
+            ->where('attendance_scans.is_voided', false)
+            ->where('attendance_days.work_date', '>=', $workDate)
+            ->where('attendance_days.work_date', '<', $nextWorkDate)
+            ->orderByDesc('attendance_scans.recorded_at')
+            ->orderByDesc('attendance_scans.id')
+            ->limit($limit)
+            ->get();
+
+        return $scans->map(function (AttendanceScan $scan) use ($workDate): ScanResult {
+            $intern = $scan->attendanceDay?->internProfile;
+            $displayName = trim(implode(' ', array_filter([$intern?->first_name, $intern?->last_name])));
+            if ($displayName === '') {
+                $displayName = $intern?->user?->name ?? 'Unknown Intern';
+            }
+
+            return new ScanResult(
+                state: ScanResultState::Success,
+                internName: $displayName,
+                internCode: $intern?->intern_code,
+                session: $scan->scan_type,
+                isLate: $scan->is_late,
+                recordedAt: CarbonImmutable::instance($scan->recorded_at)->setTimezone('Asia/Manila'),
+                workDate: $workDate,
+                scanId: $scan->id,
+            );
+        })->all();
     }
 
     /**

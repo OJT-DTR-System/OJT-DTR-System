@@ -459,7 +459,7 @@ These must be resolved before the relevant phase begins. Do not assume answers.
 | D4  | **Resolved:** Default compressed workweek `Mon–Thu` (admin-configurable to include Fri, etc.), `10 hours/day` (`600` min), flex window `7:00–8:00 AM` to `12:00 PM` and `1:00 PM` to `6:00–7:00 PM`.         | Phase 3   |
 | D5  | **Resolved:** Nager.Date free JSON API (`https://date.nager.at/api/v3/PublicHolidays/{year}/PH`), monthly auto-check + manual admin check button, plus manual admin holiday entry. All-intern scope for MVP. | Phase 9   |
 | D6  | **Resolved:** Plain random 64-char opaque token (server-side DB lookup only, no PII, instant revocation).                                                                                                   | Phase 4   |
-| D7  | ID card print size and template defaults                                                                                                                                                                     | Phase 9   |
+| D7  | **Resolved:** Portrait CR80 default (`54mm × 86mm`, editable in template settings), A4 multi-card print sheet with cut guides, built-in DSWD logo + optional PNG/SVG/JPG upload with visibility/size/position controls. | Phase 10  |
 | D8  | **Resolved:** Online-only scanner. Show a clear network error state if the backend is unreachable; no offline queue.                                                                                         | Phase 4   |
 | D9  | Whether interns can request correction of their own missing record (note: intern cannot modify records; this would be a request only)                                                                        | Phase 6   |
 

@@ -172,7 +172,7 @@ export function LoginPage() {
                   id="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
-                  placeholder="Enter your password"
+                  placeholder="••••••••"
                   aria-invalid={Boolean(errors.password)}
                   className={`${inputClass} pr-9`}
                   {...register("password")}
@@ -197,11 +197,7 @@ export function LoginPage() {
               )}
             </div>
 
-            <Button
-              type="submit"
-              className="mt-1 w-full"
-              disabled={showLoader}
-            >
+            <Button type="submit" className="mt-1 w-full" disabled={showLoader}>
               {showLoader ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />

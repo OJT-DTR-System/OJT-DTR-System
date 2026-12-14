@@ -72,8 +72,18 @@ describe("RegisterPage", () => {
     // Step 1: Profile & Contact
     await user.type(screen.getByLabelText(/first name/i), "Maria");
     await user.type(screen.getByLabelText(/last name/i), "Clara");
-    await user.type(screen.getByLabelText(/school/i), "University of Cebu");
+    await user.type(screen.getByLabelText(/school/i), "Xavier University");
+    await user.click(
+      screen.getByRole("option", {
+        name: /Xavier University \(Ateneo de Cagayan\)/i,
+      }),
+    );
     await user.type(screen.getByLabelText(/course/i), "BSIT");
+    await user.click(
+      screen.getByRole("option", {
+        name: "Bachelor of Science in Information Technology (BSIT)",
+      }),
+    );
     await user.click(screen.getByRole("button", { name: /continue/i }));
 
     // Step 2: OJT & Account
@@ -106,8 +116,18 @@ describe("RegisterPage", () => {
 
     await user.type(screen.getByLabelText(/first name/i), "Maria");
     await user.type(screen.getByLabelText(/last name/i), "Clara");
-    await user.type(screen.getByLabelText(/school/i), "University of Cebu");
+    await user.type(screen.getByLabelText(/school/i), "Xavier University");
+    await user.click(
+      screen.getByRole("option", {
+        name: /Xavier University \(Ateneo de Cagayan\)/i,
+      }),
+    );
     await user.type(screen.getByLabelText(/course/i), "BSIT");
+    await user.click(
+      screen.getByRole("option", {
+        name: "Bachelor of Science in Information Technology (BSIT)",
+      }),
+    );
     await user.click(screen.getByRole("button", { name: /continue/i }));
 
     const lengthItem = (
@@ -126,6 +146,50 @@ describe("RegisterPage", () => {
     expect(matchItem).toHaveAttribute("data-met", "true");
   });
 
+  it("requires picking an option or Other instead of unselected search text", async () => {
+    const user = userEvent.setup();
+
+    renderAppAt("/register");
+
+    await user.type(screen.getByLabelText(/first name/i), "Maria");
+    await user.type(screen.getByLabelText(/last name/i), "Clara");
+    await user.type(screen.getByLabelText(/school/i), "Random Unselected Text");
+    await user.type(screen.getByLabelText(/course/i), "Random Course");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+
+    expect(await screen.findByText("School is required.")).toBeInTheDocument();
+    expect(screen.getByText("Course is required.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/email address/i)).not.toBeInTheDocument();
+  });
+
+  it("allows specifying a custom school and course via Other option", async () => {
+    const user = userEvent.setup();
+
+    renderAppAt("/register");
+
+    await user.type(screen.getByLabelText(/first name/i), "Maria");
+    await user.type(screen.getByLabelText(/last name/i), "Clara");
+
+    await user.click(screen.getByLabelText(/school/i));
+    await user.click(
+      screen.getByRole("option", { name: /other \(specify\)/i }),
+    );
+    await user.type(
+      screen.getByLabelText(/school/i),
+      "Bohol Island State University",
+    );
+
+    await user.click(screen.getByLabelText(/course/i));
+    await user.click(
+      screen.getByRole("option", { name: /other \(specify\)/i }),
+    );
+    await user.type(screen.getByLabelText(/course/i), "BS Data Science");
+
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+
+    expect(await screen.findByLabelText(/ojt start date/i)).toBeInTheDocument();
+  });
+
   it("navigates back to login from top-left back button", async () => {
     const user = userEvent.setup();
 
@@ -139,5 +203,26 @@ describe("RegisterPage", () => {
     expect(
       await screen.findByRole("heading", { name: /sign in/i }),
     ).toBeInTheDocument();
+  });
+
+  it("defaults contact number to PH +63, formats with hyphens, and supports switching country", async () => {
+    const user = userEvent.setup();
+
+    renderAppAt("/register");
+
+    const countryButton = screen.getByRole("button", { name: /country code/i });
+    expect(countryButton).toHaveTextContent("PH");
+    expect(countryButton).toHaveTextContent("+63");
+
+    const phoneInput = screen.getByLabelText(/contact number/i);
+    await user.type(phoneInput, "09171234567");
+    expect(phoneInput).toHaveValue("917-123-4567");
+
+    await user.click(countryButton);
+    await user.click(screen.getByRole("option", { name: /singapore/i }));
+
+    expect(countryButton).toHaveTextContent("SG");
+    expect(countryButton).toHaveTextContent("+65");
+    expect(phoneInput).toHaveValue("9171-2345");
   });
 });

@@ -1,3 +1,5 @@
+import type { WorkSchedule } from '@/types/schedule'
+
 export type AttendanceSession =
   | 'morning_in'
   | 'morning_out'
@@ -25,4 +27,9 @@ export interface ScanResult {
   recorded_time: string | null
   work_date: string | null
   scan_id: number | null
+}
+
+export interface ScannerBootstrap {
+  active_schedule: WorkSchedule | null
+  recent_scans: ScanResult[]
 }

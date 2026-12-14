@@ -56,7 +56,7 @@ class AppServiceProvider extends ServiceProvider
             ], 429, $headers);
 
             return [
-                Limit::perMinutes(15, 3)->by($email.'|'.$ip)->response($tooManyResponse),
+                Limit::perMinutes(15, 5)->by($email.'|'.$ip)->response($tooManyResponse),
                 Limit::perHour(10)->by('register-ip:'.$ip)->response($tooManyResponse),
             ];
         });

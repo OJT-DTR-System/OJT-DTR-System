@@ -69,6 +69,7 @@ class ScheduleService
                 'morning_in_opens' => $this->normalizeTime((string) $data['morning_in_opens']),
                 'morning_in_late_after' => $this->normalizeTime((string) $data['morning_in_late_after']),
                 'morning_out_opens' => $this->normalizeTime((string) $data['morning_out_opens']),
+                'morning_out_closes' => $this->normalizeTime((string) $data['morning_out_closes']),
                 'afternoon_in_opens' => $this->normalizeTime((string) $data['afternoon_in_opens']),
                 'afternoon_in_late_after' => $this->normalizeTime((string) $data['afternoon_in_late_after']),
                 'afternoon_out_opens' => $this->normalizeTime((string) $data['afternoon_out_opens']),

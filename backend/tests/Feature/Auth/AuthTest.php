@@ -167,7 +167,7 @@ it('rate limits login attempts per email and IP address', function (): void {
 });
 
 it('rate limits registration attempts per email and IP address', function (): void {
-    for ($i = 0; $i < 3; $i++) {
+    for ($i = 0; $i < 5; $i++) {
         $this->postJson('/api/v1/auth/register', [
             'email' => 'spammer@example.com',
         ])->assertUnprocessable();

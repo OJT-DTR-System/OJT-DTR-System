@@ -17,6 +17,7 @@ import { AdminDashboardPage } from "@/features/admin/dashboard/AdminDashboardPag
 import { AttendancePage } from "@/features/admin/attendance/AttendancePage";
 import { AuditLogsPage } from "@/features/admin/audit/AuditLogsPage";
 import { HolidaysPage } from "@/features/admin/holidays/HolidaysPage";
+import { IdTemplateEditorPage } from "@/features/admin/idcards/IdTemplateEditorPage";
 import { InternDetailPage } from "@/features/admin/interns/InternDetailPage";
 import { InternIdCardPage } from "@/features/admin/interns/InternIdCardPage";
 import { InternsPage } from "@/features/admin/interns/InternsPage";
@@ -98,6 +99,7 @@ export const appRoutes: RouteObject[] = [
         element: <ProtectedRoute allowedRole="admin" />,
         children: [
           { path: "scanner", element: <ScannerPage /> },
+          { path: "id-template", element: <IdTemplateEditorPage /> },
           {
             element: <AppShell navItems={ADMIN_NAV_ITEMS} />,
             children: [

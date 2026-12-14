@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import { useContext, useEffect, useState } from "react";
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { NavLink, matchPath, useLocation, useNavigate } from "react-router-dom";
 import dswdHorizontalLogo from "@/assets/dswd-ojt-dtr-horizontal-logo.svg";
@@ -16,6 +17,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { scannerBootstrapQueryOptions } from "@/lib/api/endpoints/scanner";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
@@ -184,9 +186,17 @@ function SidebarContent({
   onToggleCollapse?: () => void;
 }) {
   const { pathname } = useLocation();
+  const queryClient = useContext(QueryClientContext);
   const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>(
     {},
   );
+
+  /* Prefetch scanner bootstrap data on hover/focus so opening QR Scanner renders instantly */
+  const handlePrefetchRoute = (to: string) => {
+    if (to === "/admin/scanner" && queryClient) {
+      void queryClient.prefetchQuery(scannerBootstrapQueryOptions());
+    }
+  };
 
   /* Toggles a single nav group while preserving auto-open for active routes */
   const toggleGroup = (label: string, currentlyOpen: boolean) => {
@@ -224,7 +234,7 @@ function SidebarContent({
         >
           {!collapsed && (
             <div className="flex min-w-0 items-center gap-1.5">
-              <p className="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              <p className="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-blue-800">
                 Navigation Menu
               </p>
             </div>
@@ -273,6 +283,8 @@ function SidebarContent({
                 to={item.to}
                 end={item.end}
                 onClick={onNavigate}
+                onMouseEnter={() => handlePrefetchRoute(item.to)}
+                onFocus={() => handlePrefetchRoute(item.to)}
                 title={collapsed ? item.label : undefined}
                 aria-label={collapsed ? item.label : undefined}
                 className={({ isActive }) =>

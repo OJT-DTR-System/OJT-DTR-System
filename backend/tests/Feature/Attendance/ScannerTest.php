@@ -41,7 +41,8 @@ function createScannerSchedule(User $admin, array $overrides = []): WorkSchedule
         'morning_in_opens' => '07:00:00',
         'morning_in_late_after' => '08:00:00',
         'morning_out_opens' => '12:00:00',
-        'afternoon_in_opens' => '13:00:00',
+        'morning_out_closes' => '12:20:00',
+        'afternoon_in_opens' => '12:55:00',
         'afternoon_in_late_after' => '13:00:00',
         'afternoon_out_opens' => '17:00:00',
         'day_closes' => '20:00:00',
@@ -300,4 +301,55 @@ it('assigns late-night Asia/Manila scans to the correct Manila work date while s
         ->assertJsonPath('data.session', 'morning_in');
 
     expect(AttendanceDay::query()->where('intern_profile_id', $intern->id)->count())->toBe(2);
+});
+
+it('returns today\'s non-voided QR scans newest-first for the scanner log panel', function (): void {
+    $admin = createScannerAdmin();
+    createScannerSchedule($admin);
+    [, $intern, $qr] = createInternWithQr($admin);
+
+    Sanctum::actingAs($admin);
+
+    // Record a scan yesterday (must be excluded).
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-11 07:50:00', 'Asia/Manila'));
+    $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])->assertOk();
+
+    // Record two scans today (Dec 14): morning_in then morning_out.
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 07:55:00', 'Asia/Manila'));
+    $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])->assertOk();
+
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 12:05:00', 'Asia/Manila'));
+    $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])->assertOk();
+
+    $response = $this->getJson('/api/v1/admin/scanner/recent')
+        ->assertOk()
+        ->assertJsonCount(2, 'data');
+
+    expect($response->json('data.0.session'))->toBe('morning_out')
+        ->and($response->json('data.1.session'))->toBe('morning_in')
+        ->and($response->json('data.0.work_date'))->toBe('2026-12-14');
+});
+
+it('returns active schedule and today\'s recent scans in one bootstrap payload', function (): void {
+    $admin = createScannerAdmin();
+    $schedule = createScannerSchedule($admin);
+    [$internUser, , $qr] = createInternWithQr($admin);
+
+    // Non-admin callers are blocked.
+    $this->getJson('/api/v1/admin/scanner/bootstrap')->assertUnauthorized();
+    Sanctum::actingAs($internUser);
+    $this->getJson('/api/v1/admin/scanner/bootstrap')->assertForbidden();
+
+    Sanctum::actingAs($admin);
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 07:55:00', 'Asia/Manila'));
+    $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])->assertOk();
+
+    $response = $this->getJson('/api/v1/admin/scanner/bootstrap')
+        ->assertOk()
+        ->assertJsonPath('data.active_schedule.id', $schedule->id)
+        ->assertJsonPath('data.active_schedule.name', $schedule->name)
+        ->assertJsonCount(1, 'data.recent_scans');
+
+    expect($response->json('data.recent_scans.0.session'))->toBe('morning_in')
+        ->and($response->json('data.recent_scans.0.work_date'))->toBe('2026-12-14');
 });

@@ -1,42 +1,37 @@
 import type { CameraDevice } from "html5-qrcode";
 import {
-  AlertTriangle,
   ArrowLeft,
-  CheckCircle2,
-  Clock,
   Keyboard,
   QrCode,
-  RotateCcw,
-  ShieldAlert,
   Volume2,
   VolumeX,
   WifiOff,
-  XCircle,
 } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
 } from "react";
 import { Link } from "react-router-dom";
-import { LoadingWave } from "@/components/Loader/LoadingAnimation";
 import { ApiError } from "@/lib/api/errors";
-import { scannerApi } from "@/lib/api/endpoints/scanner";
-import { schedulesApi } from "@/lib/api/endpoints/schedules";
+import {
+  scannerApi,
+  scannerBootstrapQueryOptions,
+} from "@/lib/api/endpoints/scanner";
 import type { ScanResult, ScanResultState } from "@/types/scanner";
 import type { WorkSchedule } from "@/types/schedule";
 import { QrCameraScanner } from "./components/QrCameraScanner";
+import {
+  ScanStatusModal,
+  type KioskStatus,
+} from "./components/ScanStatusModal";
 import { playScanFeedbackTone, type FeedbackTone } from "./utils/feedbackAudio";
 
 const AUTO_RESET_MS = 4000;
-
-type KioskStatus =
-  | { kind: "ready" }
-  | { kind: "processing" }
-  | { kind: "result"; result: ScanResult }
-  | { kind: "network_error"; message: string };
 
 interface RecentScanEntry {
   id: string;
@@ -145,6 +140,7 @@ function getDisplaySessionStatus(
     parseTimeToSeconds(schedule.morning_in_late_after) +
     schedule.grace_minutes * 60;
   const amOutOpens = parseTimeToSeconds(schedule.morning_out_opens);
+  const amOutCloses = parseTimeToSeconds(schedule.morning_out_closes);
   const pmInOpens = parseTimeToSeconds(schedule.afternoon_in_opens);
   const pmInDeadline =
     parseTimeToSeconds(schedule.afternoon_in_late_after) +
@@ -157,8 +153,11 @@ function getDisplaySessionStatus(
       ? { label: "AM Time In • Late", tone: "late" }
       : { label: "AM Time In", tone: "open" };
   }
-  if (nowSec >= amOutOpens && nowSec < pmInOpens) {
+  if (nowSec >= amOutOpens && nowSec < amOutCloses) {
     return { label: "AM Time Out", tone: "out" };
+  }
+  if (nowSec >= amOutCloses && nowSec < pmInOpens) {
+    return { label: "Lunch Break", tone: "closed" };
   }
   if (nowSec >= pmInOpens && nowSec < pmOutOpens) {
     return nowSec > pmInDeadline
@@ -184,6 +183,23 @@ function toneForResultState(state: ScanResultState): FeedbackTone {
   return "error";
 }
 
+function toRecentScanEntry(result: ScanResult): RecentScanEntry {
+  return {
+    id:
+      result.scan_id !== null
+        ? `scan-${result.scan_id}`
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    state: result.state,
+    internName: result.intern_name,
+    internCode: result.intern_code,
+    sessionLabel: result.session_label,
+    action: result.action,
+    recordedTime: result.recorded_time ?? formatManilaTimestamp(new Date()),
+    isLate: Boolean(result.is_late),
+    message: result.message,
+  };
+}
+
 export interface ScannerPageProps {
   /** Override auto-reset duration in milliseconds (useful for tests). */
   autoResetMs?: number;
@@ -195,42 +211,40 @@ export function ScannerPage({
   autoResetMs = AUTO_RESET_MS,
   disableCamera = false,
 }: ScannerPageProps) {
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<KioskStatus>({ kind: "ready" });
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== "undefined" ? navigator.onLine : true,
   );
   const [manualToken, setManualToken] = useState("");
-  const [recentScans, setRecentScans] = useState<RecentScanEntry[]>([]);
+  const [localScans, setLocalScans] = useState<RecentScanEntry[]>([]);
   const [cameras, setCameras] = useState<CameraDevice[]>([]);
   const [selectedCameraId, setSelectedCameraId] = useState("");
-  const [activeSchedule, setActiveSchedule] = useState<WorkSchedule | null>(
-    null,
-  );
+  const [isCountdownPaused, setIsCountdownPaused] = useState(false);
 
   const resetTimerRef = useRef<number | null>(null);
+  const resetDeadlineRef = useRef<number | null>(null);
+  const remainingResetMsRef = useRef<number>(autoResetMs);
   const isBusyRef = useRef(false);
 
-  /* Load active work schedule once for live top-center session window indicator */
-  useEffect(() => {
-    let cancelled = false;
-    schedulesApi
-      .list({ per_page: 25 })
-      .then((res) => {
-        if (cancelled) return;
-        const current =
-          res.data.find((s) => s.id === res.current_schedule_id) ??
-          res.data[0] ??
-          null;
-        setActiveSchedule(current);
-      })
-      .catch(() => {
-        // Non-blocking: scanner still works via backend even if schedule preview fails to load.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  /* Load active schedule and today's QR scans in one cached bootstrap request */
+  const { data: bootstrapData } = useQuery(scannerBootstrapQueryOptions());
+  const activeSchedule = bootstrapData?.active_schedule ?? null;
+
+  /* Merge live session scans ahead of cached server scans without duplicate rows */
+  const recentScans = useMemo(() => {
+    const serverEntries = (bootstrapData?.recent_scans ?? []).map(
+      toRecentScanEntry,
+    );
+    if (localScans.length === 0) return serverEntries.slice(0, 30);
+
+    const seen = new Set(localScans.map((entry) => entry.id));
+    return [
+      ...localScans,
+      ...serverEntries.filter((entry) => !seen.has(entry.id)),
+    ].slice(0, 30);
+  }, [bootstrapData?.recent_scans, localScans]);
 
   /* Browser online/offline status listener per Decision D8 */
   useEffect(() => {
@@ -249,25 +263,70 @@ export function ScannerPage({
       window.clearTimeout(resetTimerRef.current);
       resetTimerRef.current = null;
     }
+    resetDeadlineRef.current = null;
   }, []);
 
   const resetToReady = useCallback(() => {
     clearResetTimer();
+    remainingResetMsRef.current = autoResetMs;
+    setIsCountdownPaused(false);
     isBusyRef.current = false;
     setStatus({ kind: "ready" });
-  }, [clearResetTimer]);
+  }, [autoResetMs, clearResetTimer]);
 
   useEffect(() => {
     return () => clearResetTimer();
   }, [clearResetTimer]);
 
-  const scheduleAutoReset = useCallback(() => {
+  /* Start or resume the auto-reset timeout while tracking remaining time for hover pause */
+  const scheduleAutoReset = useCallback(
+    (durationMs = autoResetMs) => {
+      clearResetTimer();
+      remainingResetMsRef.current = durationMs;
+      resetDeadlineRef.current = Date.now() + durationMs;
+      resetTimerRef.current = window.setTimeout(() => {
+        resetToReady();
+      }, durationMs);
+    },
+    [autoResetMs, clearResetTimer, resetToReady],
+  );
+
+  /* Pause auto-reset countdown while pointer hovers over result modal */
+  const pauseAutoReset = useCallback(() => {
+    if (resetTimerRef.current === null || resetDeadlineRef.current === null) {
+      return;
+    }
+    const remaining = Math.max(0, resetDeadlineRef.current - Date.now());
     clearResetTimer();
-    resetTimerRef.current = window.setTimeout(() => {
-      isBusyRef.current = false;
-      setStatus({ kind: "ready" });
-    }, autoResetMs);
-  }, [autoResetMs, clearResetTimer]);
+    remainingResetMsRef.current = remaining;
+    setIsCountdownPaused(true);
+  }, [clearResetTimer]);
+
+  /* Resume auto-reset countdown with remaining duration when pointer leaves modal */
+  const resumeAutoReset = useCallback(() => {
+    if (!isCountdownPaused) return;
+    setIsCountdownPaused(false);
+    scheduleAutoReset(Math.max(250, remainingResetMsRef.current));
+  }, [isCountdownPaused, scheduleAutoReset]);
+
+  /* Allow Esc / Space / Enter to dismiss result or error modal immediately */
+  useEffect(() => {
+    if (status.kind !== "result" && status.kind !== "network_error") return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === "Escape" ||
+        event.key === "Enter" ||
+        event.key === " "
+      ) {
+        event.preventDefault();
+        resetToReady();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [resetToReady, status.kind]);
 
   /* Submit scanned QR token to backend single-source-of-truth endpoint */
   const handleScanToken = useCallback(
@@ -287,21 +346,31 @@ export function ScannerPage({
           playScanFeedbackTone(toneForResultState(result.state));
         }
 
-        setRecentScans((prev) => [
-          {
-            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            state: result.state,
-            internName: result.intern_name,
-            internCode: result.intern_code,
-            sessionLabel: result.session_label,
-            action: result.action,
-            recordedTime:
-              result.recorded_time ?? formatManilaTimestamp(new Date()),
-            isLate: Boolean(result.is_late),
-            message: result.message,
-          },
-          ...prev.slice(0, 29),
-        ]);
+        // Do not clutter the Attendance Logs panel with duplicate scan attempts.
+        if (result.state !== "duplicate") {
+          setLocalScans((prev) => [
+            toRecentScanEntry(result),
+            ...prev.slice(0, 29),
+          ]);
+
+          // Keep the shared bootstrap cache warm so navigating away and back is instant.
+          if (result.state === "success") {
+            queryClient.setQueryData(
+              scannerBootstrapQueryOptions().queryKey,
+              (prev) => {
+                if (!prev) return prev;
+                const deduped = prev.recent_scans.filter(
+                  (item) =>
+                    result.scan_id === null || item.scan_id !== result.scan_id,
+                );
+                return {
+                  ...prev,
+                  recent_scans: [result, ...deduped].slice(0, 30),
+                };
+              },
+            );
+          }
+        }
       } catch (err) {
         const message =
           err instanceof ApiError
@@ -316,7 +385,7 @@ export function ScannerPage({
         scheduleAutoReset();
       }
     },
-    [clearResetTimer, scheduleAutoReset, soundEnabled],
+    [clearResetTimer, queryClient, scheduleAutoReset, soundEnabled],
   );
 
   const handleManualSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -555,9 +624,29 @@ export function ScannerPage({
 
       {/* Center modal overlay for processing / result / network error */}
       {status.kind !== "ready" && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#051029]/75 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm">
-            <ScanStatusModal status={status} onReset={resetToReady} />
+        <div
+          data-testid="scanner-modal-backdrop"
+          onClick={status.kind !== "processing" ? resetToReady : undefined}
+          className={`absolute inset-0 z-30 flex items-center justify-center bg-[#051029]/75 p-4 backdrop-blur-xs ${
+            status.kind !== "processing" ? "cursor-pointer" : ""
+          }`}
+        >
+          <div
+            className="w-full max-w-sm cursor-default"
+            onClick={(event) => event.stopPropagation()}
+            onMouseEnter={
+              status.kind !== "processing" ? pauseAutoReset : undefined
+            }
+            onMouseLeave={
+              status.kind !== "processing" ? resumeAutoReset : undefined
+            }
+          >
+            <ScanStatusModal
+              status={status}
+              autoResetMs={autoResetMs}
+              isPaused={isCountdownPaused}
+              onReset={resetToReady}
+            />
           </div>
         </div>
       )}
@@ -630,201 +719,6 @@ function ManilaDate() {
     <span className="hidden pl-1.5 text-xs font-medium text-[#9BB5DF] sm:inline">
       {dateLabel}
     </span>
-  );
-}
-
-/* High-contrast floating kiosk modal for processing, scan outcomes, and network errors */
-function ScanStatusModal({
-  status,
-  onReset,
-}: {
-  status: Exclude<KioskStatus, { kind: "ready" }>;
-  onReset: () => void;
-}) {
-  if (status.kind === "processing") {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        data-testid="scanner-status-panel"
-        data-state="processing"
-        className="animate-in fade-in zoom-in-95 flex flex-col items-center justify-center rounded-2xl border border-border bg-white p-6 text-center shadow-xl duration-150"
-      >
-        <LoadingWave />
-        <h2 className="mt-3.5 text-base font-semibold text-foreground">
-          Validating QR Code...
-        </h2>
-      </div>
-    );
-  }
-
-  if (status.kind === "network_error") {
-    return (
-      <div
-        role="alert"
-        data-testid="scanner-status-panel"
-        data-state="network_error"
-        className="animate-in fade-in zoom-in-95 flex flex-col items-center justify-center rounded-2xl border border-red-300 bg-red-50 p-6 text-center shadow-xl duration-150"
-      >
-        <div className="flex size-12 items-center justify-center rounded-full bg-red-600 text-white">
-          <WifiOff className="size-6" />
-        </div>
-        <h2 className="mt-3.5 text-lg font-bold text-red-800">
-          Server Unreachable
-        </h2>
-        <p className="mt-1 text-xs text-red-700">{status.message}</p>
-        <button
-          type="button"
-          onClick={onReset}
-          className="mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-100"
-        >
-          <RotateCcw className="size-3.5" />
-          Return to Ready
-        </button>
-      </div>
-    );
-  }
-
-  const { result } = status;
-  const styleMap: Record<
-    ScanResultState,
-    {
-      container: string;
-      iconWrap: string;
-      title: string;
-      subtitle: string;
-      icon: typeof CheckCircle2;
-    }
-  > = {
-    success: {
-      container: "border-emerald-300 bg-emerald-50",
-      iconWrap: "bg-emerald-600 text-white",
-      title: "text-emerald-900",
-      subtitle: "text-emerald-700",
-      icon: CheckCircle2,
-    },
-    duplicate: {
-      container: "border-amber-300 bg-amber-50",
-      iconWrap: "bg-amber-500 text-white",
-      title: "text-amber-900",
-      subtitle: "text-amber-800",
-      icon: AlertTriangle,
-    },
-    invalid_time: {
-      container: "border-amber-300 bg-amber-50",
-      iconWrap: "bg-amber-500 text-white",
-      title: "text-amber-900",
-      subtitle: "text-amber-800",
-      icon: Clock,
-    },
-    completed: {
-      container: "border-blue-300 bg-blue-50",
-      iconWrap: "bg-blue-600 text-white",
-      title: "text-blue-900",
-      subtitle: "text-blue-800",
-      icon: CheckCircle2,
-    },
-    invalid_qr: {
-      container: "border-red-300 bg-red-50",
-      iconWrap: "bg-red-600 text-white",
-      title: "text-red-900",
-      subtitle: "text-red-700",
-      icon: XCircle,
-    },
-    not_approved: {
-      container: "border-red-300 bg-red-50",
-      iconWrap: "bg-red-600 text-white",
-      title: "text-red-900",
-      subtitle: "text-red-700",
-      icon: ShieldAlert,
-    },
-  };
-
-  const visual = styleMap[result.state];
-  const Icon = visual.icon;
-
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      data-testid="scanner-status-panel"
-      data-state={result.state}
-      className={`animate-in fade-in zoom-in-95 flex flex-col items-center justify-center rounded-2xl border p-6 text-center shadow-xl duration-150 ${visual.container}`}
-    >
-      <div
-        className={`flex size-12 items-center justify-center rounded-full ${visual.iconWrap}`}
-      >
-        <Icon className="size-6" />
-      </div>
-
-      <h2 className={`mt-3.5 text-lg font-bold ${visual.title}`}>
-        {result.message}
-      </h2>
-
-      {result.intern_name && (
-        <div className="mt-1.5">
-          <p className="text-base font-semibold text-foreground">
-            {result.intern_name}
-          </p>
-          {result.intern_code && (
-            <p className="text-xs font-medium text-muted-foreground">
-              {result.intern_code}
-            </p>
-          )}
-        </div>
-      )}
-
-      {result.state === "success" && (
-        <div className="mt-3.5 grid w-full grid-cols-3 gap-2 rounded-lg border border-emerald-200 bg-white/95 p-2.5 text-left text-xs">
-          <div>
-            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              Action
-            </p>
-            <p className="mt-0.5 font-semibold text-foreground">
-              {result.action ?? "—"}
-            </p>
-          </div>
-          <div>
-            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              Session
-            </p>
-            <p className="mt-0.5 font-semibold text-foreground">
-              {result.session_label ?? "—"}
-            </p>
-          </div>
-          <div>
-            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              Time
-            </p>
-            <p className="mt-0.5 font-semibold tabular-nums text-foreground">
-              {result.recorded_time ?? "—"}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {result.state === "success" && result.is_late && (
-        <span className="mt-2.5 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-300">
-          <AlertTriangle className="size-3.5" />
-          Marked Late
-        </span>
-      )}
-
-      {result.state === "duplicate" && result.session_label && (
-        <p className={`mt-1.5 text-xs font-medium ${visual.subtitle}`}>
-          {result.session_label} already recorded today.
-        </p>
-      )}
-
-      <button
-        type="button"
-        onClick={onReset}
-        className="mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-white px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-      >
-        <RotateCcw className="size-3.5" />
-        Scan Next Now
-      </button>
-    </div>
   );
 }
 

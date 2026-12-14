@@ -26,6 +26,7 @@ class WorkScheduleResource extends JsonResource
             'morning_in_opens' => substr($this->morning_in_opens, 0, 5),
             'morning_in_late_after' => substr($this->morning_in_late_after, 0, 5),
             'morning_out_opens' => substr($this->morning_out_opens, 0, 5),
+            'morning_out_closes' => substr($this->morning_out_closes, 0, 5),
             'afternoon_in_opens' => substr($this->afternoon_in_opens, 0, 5),
             'afternoon_in_late_after' => substr($this->afternoon_in_late_after, 0, 5),
             'afternoon_out_opens' => substr($this->afternoon_out_opens, 0, 5),

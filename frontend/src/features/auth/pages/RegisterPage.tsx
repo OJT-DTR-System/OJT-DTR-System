@@ -10,12 +10,18 @@ import {
   UserPlus,
 } from "lucide-react";
 import { Fragment, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
 import dswdLogo from "@/assets/dswd-ojt-dtr-horizontal-logo.svg";
 import registerIllustration from "@/assets/images/register-illustration.svg";
 import { LoadingAnimation } from "@/components/Loader/LoadingAnimation";
 import { Button } from "@/components/ui/button";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import {
+  COURSE_OPTIONS,
+  SCHOOL_OPTIONS,
+} from "@/features/auth/data/academicOptions";
 import { PendingApproval } from "@/features/auth/pages/PendingApproval";
 import {
   registerSchema,
@@ -75,6 +81,7 @@ export function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const {
+    control,
     register,
     handleSubmit,
     setError,
@@ -388,12 +395,22 @@ export function RegisterPage() {
                     <label htmlFor="school" className={labelClass}>
                       School / University
                     </label>
-                    <input
-                      id="school"
-                      placeholder="University of Cebu"
-                      aria-invalid={Boolean(errors.school)}
-                      className={inputClass}
-                      {...register("school")}
+                    <Controller
+                      name="school"
+                      control={control}
+                      render={({ field }) => (
+                        <SearchableSelect
+                          id="school"
+                          options={SCHOOL_OPTIONS}
+                          value={field.value}
+                          onChange={field.onChange}
+                          onBlur={field.onBlur}
+                          placeholder="Search or select school..."
+                          otherPlaceholder="Enter your school / university"
+                          invalid={Boolean(errors.school)}
+                          inputClassName={inputClass}
+                        />
+                      )}
                     />
                     {errors.school && (
                       <p className={errorClass}>{errors.school.message}</p>
@@ -405,12 +422,22 @@ export function RegisterPage() {
                       <label htmlFor="course" className={labelClass}>
                         Course / Program
                       </label>
-                      <input
-                        id="course"
-                        placeholder="BS Information Technology"
-                        aria-invalid={Boolean(errors.course)}
-                        className={inputClass}
-                        {...register("course")}
+                      <Controller
+                        name="course"
+                        control={control}
+                        render={({ field }) => (
+                          <SearchableSelect
+                            id="course"
+                            options={COURSE_OPTIONS}
+                            value={field.value}
+                            onChange={field.onChange}
+                            onBlur={field.onBlur}
+                            placeholder="Search or select course..."
+                            otherPlaceholder="Enter your course / program"
+                            invalid={Boolean(errors.course)}
+                            inputClassName={inputClass}
+                          />
+                        )}
                       />
                       {errors.course && (
                         <p className={errorClass}>{errors.course.message}</p>
@@ -424,14 +451,18 @@ export function RegisterPage() {
                           (opt.)
                         </span>
                       </label>
-                      <input
-                        id="contact_number"
-                        type="tel"
-                        autoComplete="tel"
-                        placeholder="09XXXXXXXXX"
-                        aria-invalid={Boolean(errors.contact_number)}
-                        className={`${inputClass} tabular-nums`}
-                        {...register("contact_number")}
+                      <Controller
+                        name="contact_number"
+                        control={control}
+                        render={({ field }) => (
+                          <PhoneInput
+                            id="contact_number"
+                            value={field.value ?? ""}
+                            onChange={field.onChange}
+                            onBlur={field.onBlur}
+                            invalid={Boolean(errors.contact_number)}
+                          />
+                        )}
                       />
                       {errors.contact_number && (
                         <p className={errorClass}>

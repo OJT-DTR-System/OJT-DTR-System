@@ -30,14 +30,16 @@ class SessionResolver
         $date = $localTime->toDateString();
         $amInOpens = $this->parseWindowTime($date, $schedule->morning_in_opens);
         $amOutOpens = $this->parseWindowTime($date, $schedule->morning_out_opens);
+        $amOutCloses = $this->parseWindowTime($date, $schedule->morning_out_closes);
         $pmInOpens = $this->parseWindowTime($date, $schedule->afternoon_in_opens);
         $pmOutOpens = $this->parseWindowTime($date, $schedule->afternoon_out_opens);
         $dayCloses = $this->parseWindowTime($date, $schedule->day_closes);
 
-        // Each window opens at *_opens (inclusive) and closes when the next opens (exclusive); day_closes is inclusive.
+        // Each window opens at *_opens (inclusive) and closes at its end boundary (exclusive); day_closes is inclusive.
+        // Any gap between morning_out_closes and afternoon_in_opens is a closed lunch break.
         $session = match (true) {
             $localTime->greaterThanOrEqualTo($amInOpens) && $localTime->lessThan($amOutOpens) => AttendanceSession::MorningIn,
-            $localTime->greaterThanOrEqualTo($amOutOpens) && $localTime->lessThan($pmInOpens) => AttendanceSession::MorningOut,
+            $localTime->greaterThanOrEqualTo($amOutOpens) && $localTime->lessThan($amOutCloses) => AttendanceSession::MorningOut,
             $localTime->greaterThanOrEqualTo($pmInOpens) && $localTime->lessThan($pmOutOpens) => AttendanceSession::AfternoonIn,
             $localTime->greaterThanOrEqualTo($pmOutOpens) && $localTime->lessThanOrEqualTo($dayCloses) => AttendanceSession::AfternoonOut,
             default => null,

@@ -1,9 +1,11 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ADMIN_NAV_ITEMS } from "@/components/layout/navItems";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { scannerApi } from "@/lib/api/endpoints/scanner";
 
 /* Renders Sidebar inside a memory router with admin route stubs */
 function renderSidebar(initialPath = "/admin") {
@@ -82,5 +84,32 @@ describe("Sidebar", () => {
     await user.click(schedulesItem);
 
     expect(screen.getByText("Schedules View")).toBeInTheDocument();
+  });
+
+  it("prefetches scanner bootstrap data when hovering the QR Scanner link", async () => {
+    const user = userEvent.setup();
+    const bootstrapSpy = vi.spyOn(scannerApi, "bootstrap").mockResolvedValueOnce({
+      active_schedule: null,
+      recent_scans: [],
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/admin"]}>
+          <Sidebar
+            items={ADMIN_NAV_ITEMS}
+            mobileOpen={false}
+            onCloseMobile={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await user.hover(screen.getByRole("link", { name: "QR Scanner" }));
+    expect(bootstrapSpy).toHaveBeenCalledTimes(1);
+    bootstrapSpy.mockRestore();
   });
 });

@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\Admin\ArrangementController;
 use App\Http\Controllers\Api\V1\Admin\AttendanceController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\HolidayController;
+use App\Http\Controllers\Api\V1\Admin\IdTemplateController;
 use App\Http\Controllers\Api\V1\Admin\InternController;
 use App\Http\Controllers\Api\V1\Admin\QrCodeController;
 use App\Http\Controllers\Api\V1\Admin\RegistrationController;
@@ -28,7 +29,9 @@ Route::prefix('admin')
         Route::post('/interns/{intern}/qr/replace', [QrCodeController::class, 'replace']);
         Route::post('/interns/{intern}/qr/revoke', [QrCodeController::class, 'revoke']);
 
+        Route::get('/scanner/bootstrap', [ScannerController::class, 'bootstrap']);
         Route::post('/scanner/scan', [ScannerController::class, 'scan']);
+        Route::get('/scanner/recent', [ScannerController::class, 'recent']);
 
         Route::get('/attendance', [AttendanceController::class, 'index']);
         Route::get('/attendance/missing', [AttendanceController::class, 'missing']);
@@ -50,6 +53,14 @@ Route::prefix('admin')
         Route::post('/holidays/candidates/{candidate}/dismiss', [HolidayController::class, 'dismissCandidate']);
         Route::patch('/holidays/{holiday}', [HolidayController::class, 'update']);
         Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy']);
+
+        // ID card template customization, logo upload, and preview data.
+        Route::get('/id-template', [IdTemplateController::class, 'show']);
+        Route::put('/id-template', [IdTemplateController::class, 'update']);
+        Route::post('/id-template/logo', [IdTemplateController::class, 'uploadLogo']);
+        Route::delete('/id-template/logo', [IdTemplateController::class, 'removeLogo']);
+        Route::post('/id-template/reset', [IdTemplateController::class, 'reset']);
+        Route::get('/id-template/preview', [IdTemplateController::class, 'preview']);
 
         // Append-only audit log: read-only endpoint only (no update or delete routes).
         Route::get('/audit-logs', [AuditLogController::class, 'index']);

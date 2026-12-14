@@ -27,6 +27,7 @@ class StoreScheduleRequest extends FormRequest
             'morning_in_opens' => ['required', 'date_format:H:i'],
             'morning_in_late_after' => ['required', 'date_format:H:i'],
             'morning_out_opens' => ['required', 'date_format:H:i'],
+            'morning_out_closes' => ['required', 'date_format:H:i'],
             'afternoon_in_opens' => ['required', 'date_format:H:i'],
             'afternoon_in_late_after' => ['required', 'date_format:H:i'],
             'afternoon_out_opens' => ['required', 'date_format:H:i'],
@@ -54,6 +55,7 @@ class StoreScheduleRequest extends FormRequest
                 $morningInOpens = (string) $this->input('morning_in_opens');
                 $morningInLateAfter = (string) $this->input('morning_in_late_after');
                 $morningOutOpens = (string) $this->input('morning_out_opens');
+                $morningOutCloses = (string) $this->input('morning_out_closes');
                 $afternoonInOpens = (string) $this->input('afternoon_in_opens');
                 $afternoonInLateAfter = (string) $this->input('afternoon_in_late_after');
                 $afternoonOutOpens = (string) $this->input('afternoon_out_opens');
@@ -67,8 +69,12 @@ class StoreScheduleRequest extends FormRequest
                     $validator->errors()->add('morning_out_opens', 'Morning time-out must open after the morning late deadline.');
                 }
 
-                if ($afternoonInOpens < $morningOutOpens) {
-                    $validator->errors()->add('afternoon_in_opens', 'Afternoon time-in must open on or after morning time-out.');
+                if ($morningOutCloses <= $morningOutOpens) {
+                    $validator->errors()->add('morning_out_closes', 'Morning time-out close must be after morning time-out opens.');
+                }
+
+                if ($afternoonInOpens < $morningOutCloses) {
+                    $validator->errors()->add('afternoon_in_opens', 'Afternoon time-in must open on or after morning time-out closes.');
                 }
 
                 if ($afternoonInLateAfter < $afternoonInOpens) {

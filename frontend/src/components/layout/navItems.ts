@@ -53,6 +53,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     children: [
       { label: 'All Interns', to: '/admin/interns' },
       { label: 'Registrations', to: '/admin/registrations' },
+      { label: 'ID Template', to: '/admin/id-template' },
     ],
   },
   {

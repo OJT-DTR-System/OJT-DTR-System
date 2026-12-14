@@ -14,7 +14,19 @@ export const registerSchema = z
     last_name: z.string().trim().min(1, 'Last name is required.').max(100),
     school: z.string().trim().min(1, 'School is required.').max(255),
     course: z.string().trim().min(1, 'Course is required.').max(255),
-    contact_number: z.string().trim().max(30).optional(),
+    contact_number: z
+      .string()
+      .trim()
+      .max(30)
+      .refine(
+        (val) => {
+          if (!val) return true;
+          const localPart = val.replace(/^\+\d+\s*/, "");
+          return localPart.replace(/\D/g, "").length >= 7;
+        },
+        { message: 'Enter a valid contact number.' },
+      )
+      .optional(),
     required_hours: z
       .number({ message: 'Required OJT hours must be a whole number.' })
       .int('Required OJT hours must be a whole number.')

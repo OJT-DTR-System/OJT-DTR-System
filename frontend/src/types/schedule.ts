@@ -10,6 +10,7 @@ export interface WorkSchedule {
   morning_in_opens: string
   morning_in_late_after: string
   morning_out_opens: string
+  morning_out_closes: string
   afternoon_in_opens: string
   afternoon_in_late_after: string
   afternoon_out_opens: string
@@ -36,6 +37,7 @@ export interface CreateSchedulePayload {
   morning_in_opens: string
   morning_in_late_after: string
   morning_out_opens: string
+  morning_out_closes: string
   afternoon_in_opens: string
   afternoon_in_late_after: string
   afternoon_out_opens: string

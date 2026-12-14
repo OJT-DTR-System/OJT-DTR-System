@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
@@ -8,85 +8,92 @@ import {
   RefreshCw,
   ShieldAlert,
   X,
-} from 'lucide-react'
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ConfirmDialog } from '@/components/common/ConfirmDialog'
-import { EmptyState } from '@/components/common/EmptyState'
-import { InternIdCardPreview } from '@/components/common/InternIdCardPreview'
-import { StatusBadge } from '@/components/common/StatusBadge'
-import { PageHeader } from '@/components/layout/PageHeader'
-import { Button } from '@/components/ui/button'
-import { qrApi } from '@/lib/api/endpoints/qr'
-import { ApiError } from '@/lib/api/errors'
-import { formatManilaDateTime } from '@/lib/date/manila'
+} from "lucide-react";
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { EmptyState } from "@/components/common/EmptyState";
+import { InternIdCardPreview } from "@/components/common/InternIdCardPreview";
+import { StatusBadge } from "@/components/common/StatusBadge";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Button } from "@/components/ui/button";
+import { idTemplateApi } from "@/lib/api/endpoints/idTemplate";
+import { qrApi } from "@/lib/api/endpoints/qr";
+import { ApiError } from "@/lib/api/errors";
+import { formatManilaDateTime } from "@/lib/date/manila";
 
-type DialogMode = 'generate' | 'replace' | 'revoke' | null
+type DialogMode = "generate" | "replace" | "revoke" | null;
 
 /* Admin ID card preview and QR lifecycle management (generate, replace, revoke, print) */
 export function InternIdCardPage() {
-  const { id } = useParams<{ id: string }>()
-  const internId = Number(id)
-  const isValidId = Number.isInteger(internId) && internId > 0
-  const queryClient = useQueryClient()
+  const { id } = useParams<{ id: string }>();
+  const internId = Number(id);
+  const isValidId = Number.isInteger(internId) && internId > 0;
+  const queryClient = useQueryClient();
 
-  const [notice, setNotice] = useState<string | null>(null)
-  const [dialogMode, setDialogMode] = useState<DialogMode>(null)
-  const [reason, setReason] = useState('')
-  const [dialogError, setDialogError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dialogMode, setDialogMode] = useState<DialogMode>(null);
+  const [reason, setReason] = useState("");
+  const [dialogError, setDialogError] = useState<string | null>(null);
 
   const idCardQuery = useQuery({
-    queryKey: ['admin', 'interns', internId, 'id-card'],
+    queryKey: ["admin", "interns", internId, "id-card"],
     queryFn: () => qrApi.getAdminIdCard(internId),
     enabled: isValidId,
-  })
+  });
+
+  const templateQuery = useQuery({
+    queryKey: ["admin", "id-template"],
+    queryFn: () => idTemplateApi.get(),
+    retry: false,
+  });
 
   const replaceMutation = useMutation({
     mutationFn: (mutationReason: string) =>
       qrApi.replaceQr(internId, { reason: mutationReason }),
     onSuccess: () => {
       void queryClient.invalidateQueries({
-        queryKey: ['admin', 'interns', internId, 'id-card'],
-      })
-      const wasGenerate = dialogMode === 'generate'
-      setDialogMode(null)
-      setReason('')
-      setDialogError(null)
+        queryKey: ["admin", "interns", internId, "id-card"],
+      });
+      const wasGenerate = dialogMode === "generate";
+      setDialogMode(null);
+      setReason("");
+      setDialogError(null);
       setNotice(
         wasGenerate
-          ? 'A new active QR code has been issued for this intern.'
-          : 'The previous QR code was revoked and a replacement QR code has been issued.',
-      )
+          ? "A new active QR code has been issued for this intern."
+          : "The previous QR code was revoked and a replacement QR code has been issued.",
+      );
     },
     onError: (err) => {
       setDialogError(
         err instanceof ApiError
           ? err.message
-          : 'Failed to issue a replacement QR code.',
-      )
+          : "Failed to issue a replacement QR code.",
+      );
     },
-  })
+  });
 
   const revokeMutation = useMutation({
     mutationFn: (mutationReason: string) =>
       qrApi.revokeQr(internId, { reason: mutationReason }),
     onSuccess: () => {
       void queryClient.invalidateQueries({
-        queryKey: ['admin', 'interns', internId, 'id-card'],
-      })
-      setDialogMode(null)
-      setReason('')
-      setDialogError(null)
-      setNotice('The active QR code has been revoked.')
+        queryKey: ["admin", "interns", internId, "id-card"],
+      });
+      setDialogMode(null);
+      setReason("");
+      setDialogError(null);
+      setNotice("The active QR code has been revoked.");
     },
     onError: (err) => {
       setDialogError(
         err instanceof ApiError
           ? err.message
-          : 'Failed to revoke the active QR code.',
-      )
+          : "Failed to revoke the active QR code.",
+      );
     },
-  })
+  });
 
   if (!isValidId) {
     return (
@@ -106,7 +113,7 @@ export function InternIdCardPage() {
           }
         />
       </div>
-    )
+    );
   }
 
   if (idCardQuery.isPending) {
@@ -119,7 +126,7 @@ export function InternIdCardPage() {
           <div className="h-72 animate-pulse rounded-xl border border-border bg-card" />
         </div>
       </div>
-    )
+    );
   }
 
   if (idCardQuery.isError || !idCardQuery.data) {
@@ -140,7 +147,7 @@ export function InternIdCardPage() {
             description={
               idCardQuery.error instanceof ApiError
                 ? idCardQuery.error.message
-                : 'The intern ID card data could not be retrieved.'
+                : "The intern ID card data could not be retrieved."
             }
             action={
               <Button
@@ -155,19 +162,19 @@ export function InternIdCardPage() {
           />
         </div>
       </div>
-    )
+    );
   }
 
-  const card = idCardQuery.data
-  const activeQr = card.qr_code?.is_active ? card.qr_code : null
-  const isAccountActive = card.account_status === 'active'
-  const isMutating = replaceMutation.isPending || revokeMutation.isPending
+  const card = idCardQuery.data;
+  const activeQr = card.qr_code?.is_active ? card.qr_code : null;
+  const isAccountActive = card.account_status === "active";
+  const isMutating = replaceMutation.isPending || revokeMutation.isPending;
 
   const openDialog = (mode: Exclude<DialogMode, null>) => {
-    setDialogError(null)
-    setReason('')
-    setDialogMode(mode)
-  }
+    setDialogError(null);
+    setReason("");
+    setDialogMode(mode);
+  };
 
   return (
     <div className="space-y-6">
@@ -184,7 +191,9 @@ export function InternIdCardPage() {
           title="Intern ID Card & QR"
           description={
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium text-foreground">{card.full_name}</span>
+              <span className="font-medium text-foreground">
+                {card.full_name}
+              </span>
               {card.intern_code && (
                 <span className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-muted-foreground">
                   {card.intern_code}
@@ -194,15 +203,23 @@ export function InternIdCardPage() {
             </div>
           }
           actions={
-            <Button
-              type="button"
-              size="sm"
-              disabled={!activeQr}
-              onClick={() => window.print()}
-            >
-              <Printer className="size-3.5" />
-              Print ID Card
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/admin/id-template"
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-white px-3 text-xs font-medium text-foreground transition-colors hover:bg-slate-50"
+              >
+                Customize Template
+              </Link>
+              <Button
+                type="button"
+                size="sm"
+                disabled={!activeQr}
+                onClick={() => window.print()}
+              >
+                <Printer className="size-3.5" />
+                Print ID Card
+              </Button>
+            </div>
           }
         />
       </div>
@@ -227,10 +244,16 @@ export function InternIdCardPage() {
         </div>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[360px_1fr]">
-        {/* Printable ID card preview */}
-        <div className="flex justify-center lg:justify-start">
-          <InternIdCardPreview card={card} printable />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(320px,auto)_1fr]">
+        {/* Printable ID card preview styled by the active ID template */}
+        <div className="flex justify-center overflow-x-auto lg:justify-start">
+          <InternIdCardPreview
+            card={card}
+            template={templateQuery.data?.settings}
+            customLogoUrl={templateQuery.data?.custom_logo_url ?? null}
+            printable
+            physicalSize
+          />
         </div>
 
         {/* QR status and lifecycle controls */}
@@ -263,13 +286,13 @@ export function InternIdCardPage() {
             <div className="flex items-center justify-between gap-2 py-3">
               <dt className="text-muted-foreground">Issued at (Asia/Manila)</dt>
               <dd className="tabular-nums text-foreground">
-                {activeQr ? formatManilaDateTime(activeQr.issued_at) : '—'}
+                {activeQr ? formatManilaDateTime(activeQr.issued_at) : "—"}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2 py-3">
               <dt className="text-muted-foreground">Issued by</dt>
               <dd className="text-foreground">
-                {activeQr?.issued_by?.name ?? '—'}
+                {activeQr?.issued_by?.name ?? "—"}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2 py-3">
@@ -295,7 +318,7 @@ export function InternIdCardPage() {
                   variant="outline"
                   size="sm"
                   className="text-destructive hover:border-rose-200 hover:bg-rose-50 hover:text-destructive"
-                  onClick={() => openDialog('revoke')}
+                  onClick={() => openDialog("revoke")}
                 >
                   <ShieldAlert className="size-3.5" />
                   Revoke QR
@@ -304,7 +327,7 @@ export function InternIdCardPage() {
                   type="button"
                   size="sm"
                   disabled={!isAccountActive}
-                  onClick={() => openDialog('replace')}
+                  onClick={() => openDialog("replace")}
                 >
                   <RefreshCw className="size-3.5" />
                   Replace QR
@@ -315,7 +338,7 @@ export function InternIdCardPage() {
                 type="button"
                 size="sm"
                 disabled={!isAccountActive}
-                onClick={() => openDialog('generate')}
+                onClick={() => openDialog("generate")}
               >
                 <QrCode className="size-3.5" />
                 Generate QR
@@ -328,34 +351,34 @@ export function InternIdCardPage() {
       <ConfirmDialog
         open={dialogMode !== null}
         title={
-          dialogMode === 'revoke'
-            ? 'Revoke active QR code'
-            : dialogMode === 'replace'
-              ? 'Replace active QR code'
-              : 'Generate new QR code'
+          dialogMode === "revoke"
+            ? "Revoke active QR code"
+            : dialogMode === "replace"
+              ? "Replace active QR code"
+              : "Generate new QR code"
         }
-        variant={dialogMode === 'revoke' ? 'destructive' : 'default'}
+        variant={dialogMode === "revoke" ? "destructive" : "default"}
         description={
-          dialogMode === 'revoke' ? (
+          dialogMode === "revoke" ? (
             <>
-              Revoking disables the current QR code for{' '}
+              Revoking disables the current QR code for{" "}
               <span className="font-medium text-foreground">
                 {card.full_name}
-              </span>{' '}
+              </span>{" "}
               immediately. They will not be able to scan attendance until a new
               QR is issued.
             </>
-          ) : dialogMode === 'replace' ? (
+          ) : dialogMode === "replace" ? (
             <>
-              Issuing a replacement revokes the previous QR code for{' '}
+              Issuing a replacement revokes the previous QR code for{" "}
               <span className="font-medium text-foreground">
                 {card.full_name}
-              </span>{' '}
+              </span>{" "}
               immediately and generates a new scannable pass.
             </>
           ) : (
             <>
-              Issue a new active QR attendance pass for{' '}
+              Issue a new active QR attendance pass for{" "}
               <span className="font-medium text-foreground">
                 {card.full_name}
               </span>
@@ -364,46 +387,46 @@ export function InternIdCardPage() {
           )
         }
         confirmLabel={
-          dialogMode === 'revoke'
-            ? 'Revoke QR'
-            : dialogMode === 'replace'
-              ? 'Replace QR'
-              : 'Generate QR'
+          dialogMode === "revoke"
+            ? "Revoke QR"
+            : dialogMode === "replace"
+              ? "Replace QR"
+              : "Generate QR"
         }
         isPending={isMutating}
         error={dialogError}
         reason={{
           label:
-            dialogMode === 'revoke'
-              ? 'Reason for revocation'
-              : dialogMode === 'replace'
-                ? 'Reason for replacement'
-                : 'Audit note for QR issuance',
+            dialogMode === "revoke"
+              ? "Reason for revocation"
+              : dialogMode === "replace"
+                ? "Reason for replacement"
+                : "Audit note for QR issuance",
           placeholder:
-            dialogMode === 'revoke'
-              ? 'e.g., ID reported lost or stolen...'
-              : dialogMode === 'replace'
-                ? 'e.g., Lost ID card, damaged print...'
-                : 'e.g., Initial QR generation for ID printing...',
+            dialogMode === "revoke"
+              ? "e.g., ID reported lost or stolen..."
+              : dialogMode === "replace"
+                ? "e.g., Lost ID card, damaged print..."
+                : "e.g., Initial QR generation for ID printing...",
           value: reason,
           onChange: setReason,
           required: true,
           minLength: 5,
         }}
         onCancel={() => {
-          setDialogMode(null)
-          setReason('')
-          setDialogError(null)
+          setDialogMode(null);
+          setReason("");
+          setDialogError(null);
         }}
         onConfirm={() => {
-          const trimmed = reason.trim()
-          if (dialogMode === 'revoke') {
-            revokeMutation.mutate(trimmed)
-          } else if (dialogMode === 'replace' || dialogMode === 'generate') {
-            replaceMutation.mutate(trimmed)
+          const trimmed = reason.trim();
+          if (dialogMode === "revoke") {
+            revokeMutation.mutate(trimmed);
+          } else if (dialogMode === "replace" || dialogMode === "generate") {
+            replaceMutation.mutate(trimmed);
           }
         }}
       />
     </div>
-  )
+  );
 }
