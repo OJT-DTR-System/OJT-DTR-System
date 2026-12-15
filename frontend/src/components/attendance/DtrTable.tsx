@@ -1,7 +1,11 @@
 import { CalendarClock } from 'lucide-react'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatManilaDate, formatManilaWeekday } from '@/lib/date/manila'
+import {
+  formatDurationMinutes,
+  formatManilaDate,
+  formatManilaWeekday,
+} from '@/lib/date/manila'
 import { cn } from '@/lib/utils'
 import type { DtrRecord, DtrScanSlot, TodayDisplayStatus } from '@/types/attendance'
 import type { AttendanceArrangementType } from '@/types/schedule'
@@ -12,32 +16,32 @@ const DTR_STATUS_STYLES: Record<
 > = {
   present: {
     label: 'Present',
-    pill: 'bg-[color-mix(in_srgb,var(--status-success)_10%,white)] text-[color-mix(in_srgb,var(--status-success)_75%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-success)_28%,transparent)]',
+    pill: 'bg-[color-mix(in_srgb,var(--status-success)_10%,var(--card))] text-[color-mix(in_srgb,var(--status-success)_75%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-success)_28%,transparent)]',
     dot: 'bg-[var(--status-success)]',
   },
   late: {
     label: 'Late',
-    pill: 'bg-[color-mix(in_srgb,var(--status-warning)_12%,white)] text-[color-mix(in_srgb,var(--status-warning)_52%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-warning)_32%,transparent)]',
+    pill: 'bg-[color-mix(in_srgb,var(--status-warning)_12%,var(--card))] text-[color-mix(in_srgb,var(--status-warning)_52%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-warning)_32%,transparent)]',
     dot: 'bg-[var(--status-warning)]',
   },
   incomplete: {
     label: 'Incomplete',
-    pill: 'bg-[color-mix(in_srgb,var(--status-warning)_12%,white)] text-[color-mix(in_srgb,var(--status-warning)_48%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-warning)_32%,transparent)]',
+    pill: 'bg-[color-mix(in_srgb,var(--status-warning)_12%,var(--card))] text-[color-mix(in_srgb,var(--status-warning)_48%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-warning)_32%,transparent)]',
     dot: 'bg-[color-mix(in_srgb,var(--status-warning)_82%,var(--status-danger))]',
   },
   absent: {
     label: 'Absent',
-    pill: 'bg-[color-mix(in_srgb,var(--status-danger)_9%,white)] text-[color-mix(in_srgb,var(--status-danger)_82%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-danger)_28%,transparent)]',
+    pill: 'bg-[color-mix(in_srgb,var(--status-danger)_9%,var(--card))] text-[color-mix(in_srgb,var(--status-danger)_82%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-danger)_28%,transparent)]',
     dot: 'bg-[var(--status-danger)]',
   },
   holiday: {
     label: 'Holiday',
-    pill: 'bg-[color-mix(in_srgb,var(--status-holiday)_8%,white)] text-[color-mix(in_srgb,var(--status-holiday)_82%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-holiday)_26%,transparent)]',
+    pill: 'bg-[color-mix(in_srgb,var(--status-holiday)_8%,var(--card))] text-[color-mix(in_srgb,var(--status-holiday)_82%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-holiday)_26%,transparent)]',
     dot: 'bg-[var(--status-holiday)]',
   },
   in_progress: {
     label: 'In Progress',
-    pill: 'bg-[color-mix(in_srgb,var(--status-info)_9%,white)] text-[color-mix(in_srgb,var(--status-info)_80%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-info)_26%,transparent)]',
+    pill: 'bg-[color-mix(in_srgb,var(--status-info)_9%,var(--card))] text-[color-mix(in_srgb,var(--status-info)_80%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-info)_26%,transparent)]',
     dot: 'bg-[var(--status-info)]',
   },
   not_started: {
@@ -52,18 +56,23 @@ const DTR_STATUS_STYLES: Record<
   },
 }
 
+const METHOD_LABELS: Record<'manual' | 'correction', string> = {
+  manual: 'Manual',
+  correction: 'Correction',
+}
+
 export const ARRANGEMENT_LABELS: Record<AttendanceArrangementType, string> = {
   full_day: 'Full Day',
   morning_only: 'Morning Only',
   afternoon_only: 'Afternoon Only',
 }
 
-/* Shared compact Late indicator pill for DTR slots and recent activity items */
+/* Shared compact Late indicator pill for DTR slots */
 export function LateBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--status-warning)_36%,transparent)] bg-[color-mix(in_srgb,var(--status-warning)_14%,white)] px-1.5 py-0.5 text-[11px] font-semibold leading-none text-[color-mix(in_srgb,var(--status-warning)_48%,var(--dswd-navy))]',
+        'inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--status-warning)_36%,transparent)] bg-[color-mix(in_srgb,var(--status-warning)_14%,var(--card))] px-1.5 py-0.5 text-xs font-semibold leading-none text-[color-mix(in_srgb,var(--status-warning)_48%,var(--dswd-navy))]',
         className,
       )}
     >
@@ -131,10 +140,25 @@ function ScanSlotCell({
     )
   }
 
+  const displayTime = slot.credited_time ?? slot.recorded_time
+
   return (
-    <span className="inline-flex items-center gap-1.5 tabular-nums text-foreground">
-      <span>{slot.recorded_time}</span>
+    <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums text-foreground">
+      <span className="whitespace-nowrap">{displayTime}</span>
       {slot.is_late && <LateBadge />}
+      {slot.is_late_out_scan && (
+        <span
+          title={`Scanned late at ${slot.recorded_time}; counted until ${displayTime}. Request an admin edit only if needed.`}
+          className="inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--status-warning)_36%,transparent)] bg-[color-mix(in_srgb,var(--status-warning)_14%,var(--card))] px-1.5 py-0.5 text-xs font-semibold leading-none text-[color-mix(in_srgb,var(--status-warning)_48%,var(--dswd-navy))]"
+        >
+          Late Out ({slot.recorded_time})
+        </span>
+      )}
+      {slot.method !== 'qr' && (
+        <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium leading-none text-foreground">
+          {METHOD_LABELS[slot.method]}
+        </span>
+      )}
     </span>
   )
 }
@@ -276,6 +300,12 @@ export function DtrTable({
               const excludePm = isSlotExcluded(record.arrangement, 'pm')
               const hasUncreditedHours =
                 !record.counts_toward_hours && record.rendered_minutes > 0
+              const creditedDuration = formatDurationMinutes(
+                record.credited_minutes,
+              )
+              const renderedDuration = formatDurationMinutes(
+                record.rendered_minutes,
+              )
 
               return (
                 <tr
@@ -292,12 +322,12 @@ export function DtrTable({
                       )}
                     </div>
                     {record.is_holiday && record.holiday_name && (
-                      <div className="mt-0.5 text-[11px] font-medium text-[var(--status-holiday)]">
+                      <div className="mt-0.5 text-xs font-medium text-[var(--status-holiday)]">
                         {record.holiday_name}
                       </div>
                     )}
                     {record.arrangement !== 'full_day' && (
-                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                      <div className="mt-0.5 text-xs text-muted-foreground">
                         {ARRANGEMENT_LABELS[record.arrangement]}
                       </div>
                     )}
@@ -327,12 +357,15 @@ export function DtrTable({
                     />
                   </td>
                   <td className="py-3 pl-3 pr-6 text-right align-top">
-                    <div className="font-medium tabular-nums text-foreground">
-                      {record.credited_hours.toFixed(2)} hrs
+                    <div
+                      aria-label={creditedDuration.accessible}
+                      className="font-medium tabular-nums text-foreground"
+                    >
+                      {creditedDuration.short}
                     </div>
                     {hasUncreditedHours && (
-                      <div className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
-                        {record.rendered_hours.toFixed(2)}h uncredited
+                      <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                        {renderedDuration.short} uncredited
                       </div>
                     )}
                   </td>
@@ -356,6 +389,12 @@ export function DtrTable({
           const excludePm = isSlotExcluded(record.arrangement, 'pm')
           const hasUncreditedHours =
             !record.counts_toward_hours && record.rendered_minutes > 0
+          const creditedDuration = formatDurationMinutes(
+            record.credited_minutes,
+          )
+          const renderedDuration = formatDurationMinutes(
+            record.rendered_minutes,
+          )
 
           return (
             <article
@@ -373,12 +412,12 @@ export function DtrTable({
                     )}
                   </div>
                   {record.is_holiday && record.holiday_name && (
-                    <div className="mt-0.5 text-[11px] font-medium text-[var(--status-holiday)]">
+                    <div className="mt-0.5 text-xs font-medium text-[var(--status-holiday)]">
                       {record.holiday_name}
                     </div>
                   )}
                   {record.arrangement !== 'full_day' && (
-                    <div className="mt-0.5 text-[11px] text-muted-foreground">
+                    <div className="mt-0.5 text-xs text-muted-foreground">
                       {ARRANGEMENT_LABELS[record.arrangement]}
                     </div>
                   )}
@@ -390,7 +429,7 @@ export function DtrTable({
 
               <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
-                  <div className="text-[11px] text-muted-foreground">AM In</div>
+                  <div className="text-xs text-muted-foreground">AM In</div>
                   <div className="mt-0.5">
                     <ScanSlotCell
                       slot={record.morning_in}
@@ -399,7 +438,7 @@ export function DtrTable({
                   </div>
                 </div>
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     AM Out
                   </div>
                   <div className="mt-0.5">
@@ -410,7 +449,7 @@ export function DtrTable({
                   </div>
                 </div>
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
-                  <div className="text-[11px] text-muted-foreground">PM In</div>
+                  <div className="text-xs text-muted-foreground">PM In</div>
                   <div className="mt-0.5">
                     <ScanSlotCell
                       slot={record.afternoon_in}
@@ -419,7 +458,7 @@ export function DtrTable({
                   </div>
                 </div>
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     PM Out
                   </div>
                   <div className="mt-0.5">
@@ -434,12 +473,15 @@ export function DtrTable({
               <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-2.5 text-xs">
                 <span className="text-muted-foreground">Credited Hours</span>
                 <div className="text-right">
-                  <span className="font-semibold tabular-nums text-foreground">
-                    {record.credited_hours.toFixed(2)} hrs
+                  <span
+                    aria-label={creditedDuration.accessible}
+                    className="font-semibold tabular-nums text-foreground"
+                  >
+                    {creditedDuration.short}
                   </span>
                   {hasUncreditedHours && (
-                    <span className="ml-1.5 text-[11px] tabular-nums text-muted-foreground">
-                      ({record.rendered_hours.toFixed(2)}h uncredited)
+                    <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">
+                      ({renderedDuration.short} uncredited)
                     </span>
                   )}
                 </div>

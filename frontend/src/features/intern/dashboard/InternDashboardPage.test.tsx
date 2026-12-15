@@ -127,7 +127,7 @@ const dashboardPayload: InternDashboardData = {
         recorded_at: '2026-12-15T17:00:00+08:00',
         recorded_time: '5:00 PM',
         is_late: false,
-        method: 'qr',
+        method: 'manual',
       },
     },
   ],
@@ -188,7 +188,7 @@ describe('InternDashboardPage', () => {
     clearAuthToken()
   })
 
-  it('displays OJT progress, today status and sessions with Late indicator, recent activity, and latest records', async () => {
+  it('displays OJT progress, today status and sessions with Late indicator, and full-width latest records with method badges', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString()
       if (url.endsWith('/auth/me')) return jsonResponse({ data: activeIntern })
@@ -201,9 +201,9 @@ describe('InternDashboardPage', () => {
     renderDashboard()
 
     expect(await screen.findByText('My OJT Dashboard')).toBeInTheDocument()
-    expect(screen.getByText('96.00 hrs')).toBeInTheDocument()
-    expect(screen.getByText('384.00 hrs')).toBeInTheDocument()
-    expect(screen.getByText('480.00 hrs')).toBeInTheDocument()
+    expect(screen.getByText('96h')).toBeInTheDocument()
+    expect(screen.getByText('384h')).toBeInTheDocument()
+    expect(screen.getByText('480h')).toBeInTheDocument()
     expect(screen.getByText('20.0%')).toBeInTheDocument()
     expect(screen.getByText('Ongoing')).toBeInTheDocument()
 
@@ -212,17 +212,15 @@ describe('InternDashboardPage', () => {
     expect(screen.getByText('12:05 PM')).toBeInTheDocument()
     expect(screen.getAllByText('Late').length).toBeGreaterThan(0)
 
-    expect(screen.getByText('Morning Out')).toBeInTheDocument()
-    expect(screen.getByText('Morning In')).toBeInTheDocument()
-    expect(screen.getByText('8:12:00 AM')).toBeInTheDocument()
-    expect(screen.getByText('12:05:00 PM')).toBeInTheDocument()
-
-    expect(screen.getAllByText('8.00 hrs').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Recent Activity')).not.toBeInTheDocument()
+    expect(screen.getByText('Latest Records')).toBeInTheDocument()
+    expect(screen.getAllByText('8h').length).toBeGreaterThan(0)
     expect(screen.getAllByText('7:55 AM').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Manual').length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByRole('button', { name: '50%' }))
     expect(screen.getByText('50% target')).toBeInTheDocument()
-    expect(screen.getByText('144.0h left')).toBeInTheDocument()
+    expect(screen.getByText('144h left')).toBeInTheDocument()
   })
 
   it('renders error state and retries loading when dashboard request fails', async () => {
@@ -250,5 +248,42 @@ describe('InternDashboardPage', () => {
 
     expect(await screen.findByText('My OJT Dashboard')).toBeInTheDocument()
     expect(attempts).toBe(2)
+  })
+
+  it('formats fractional OJT minutes into compact hours and minutes with accessible labels', async () => {
+    const fractionalPayload: InternDashboardData = {
+      ...dashboardPayload,
+      progress: {
+        ...dashboardPayload.progress,
+        required_minutes: 30000,
+        completed_minutes: 96,
+        remaining_minutes: 29904,
+        required_hours: 500,
+        completed_hours: 1.6,
+        remaining_hours: 498.4,
+        progress_percent: 0.32,
+      },
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.endsWith('/auth/me')) return jsonResponse({ data: activeIntern })
+      if (url.endsWith('/intern/me/dashboard')) {
+        return jsonResponse({ data: fractionalPayload })
+      }
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderDashboard()
+
+    expect(await screen.findByText('500h')).toBeInTheDocument()
+    expect(screen.getByText('498h 24m')).toHaveAttribute(
+      'aria-label',
+      '498 hours 24 minutes',
+    )
+    expect(screen.getByText('1h 36m')).toHaveAttribute(
+      'aria-label',
+      '1 hour 36 minutes',
+    )
   })
 })

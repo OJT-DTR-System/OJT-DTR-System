@@ -107,18 +107,30 @@ export function InternDailyViewDialog({
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-muted-foreground">{label}</div>
                       {slot ? (
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-semibold text-foreground">
-                            {slot.recorded_time}
-                          </span>
-                          {slot.is_late && (
-                            <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">
-                              Late
+                        <div className="mt-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-semibold text-foreground">
+                              {slot.credited_time ?? slot.recorded_time}
+                            </span>
+                            {slot.is_late && (
+                              <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">
+                                Late
+                              </Badge>
+                            )}
+                            {slot.is_late_out_scan && (
+                              <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">
+                                Late Out Scan
+                              </Badge>
+                            )}
+                            <Badge variant="outline" className="text-[10px] uppercase">
+                              {slot.method}
                             </Badge>
+                          </div>
+                          {slot.credited_time && slot.credited_time !== slot.recorded_time && (
+                            <div className="text-[11px] text-muted-foreground">
+                              Scanned at {slot.recorded_time}
+                            </div>
                           )}
-                          <Badge variant="outline" className="text-[10px] uppercase">
-                            {slot.method}
-                          </Badge>
                         </div>
                       ) : (
                         <div className="mt-1 text-xs text-muted-foreground">Not recorded</div>

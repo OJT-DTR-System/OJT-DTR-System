@@ -185,7 +185,7 @@ describe('InternDtrPage', () => {
     ).toBeInTheDocument()
 
     expect(await screen.findByText('Present: 1')).toBeInTheDocument()
-    expect(screen.getAllByText('8.00 hrs').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('8h').length).toBeGreaterThan(0)
     expect(screen.getByText('Holiday: 1')).toBeInTheDocument()
     expect(screen.getByTestId('dtr-mobile-cards')).toBeInTheDocument()
 

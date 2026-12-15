@@ -105,11 +105,21 @@ function ScanSlotCell({ slot }: { slot: AdminScanSlot | null }) {
     return <span className="text-muted-foreground">—</span>
   }
 
+  const displayTime = slot.credited_time ?? slot.recorded_time
+
   return (
     <div className="inline-flex flex-col">
-      <span className="font-medium text-foreground">{slot.recorded_time}</span>
+      <span className="font-medium text-foreground">{displayTime}</span>
       {slot.is_late && (
         <span className="text-[10px] font-semibold text-amber-700 uppercase">Late</span>
+      )}
+      {slot.is_late_out_scan && (
+        <span
+          title={`Scanned late at ${slot.recorded_time}; counted until ${displayTime}`}
+          className="text-[10px] font-semibold text-amber-700"
+        >
+          Late Out ({slot.recorded_time})
+        </span>
       )}
     </div>
   )

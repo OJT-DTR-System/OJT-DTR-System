@@ -239,8 +239,15 @@ export function ScanStatusModal({
               Time
             </p>
             <p className="mt-0.5 font-semibold tabular-nums text-foreground">
-              {result.recorded_time ?? "—"}
+              {result.credited_time ?? result.recorded_time ?? "—"}
             </p>
+            {result.credited_at &&
+              result.recorded_at &&
+              result.credited_at !== result.recorded_at && (
+                <p className="text-[10px] tabular-nums text-muted-foreground">
+                  Scanned {result.recorded_time}
+                </p>
+              )}
           </div>
         </div>
       )}
@@ -250,6 +257,22 @@ export function ScanStatusModal({
           <AlertTriangle className="size-3.5" />
           Marked Late
         </span>
+      )}
+
+      {result.state === "success" && result.is_late_out_scan && (
+        <div
+          data-testid="late-out-notice"
+          className="mt-2.5 w-full rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-xs text-amber-900"
+        >
+          <p className="flex items-center gap-1.5 font-semibold">
+            <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
+            Late Morning Time-Out Scan
+          </p>
+          <p className="mt-0.5 text-[11px] text-amber-800">
+            Counted until {result.credited_time ?? "12:00 PM"} (scanned{" "}
+            {result.recorded_time}). Scan again to Time In for the afternoon.
+          </p>
+        </div>
       )}
 
       {result.state === "duplicate" && result.session_label && (

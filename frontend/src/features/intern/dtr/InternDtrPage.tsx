@@ -7,7 +7,11 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { ApiError } from '@/lib/api/errors'
-import { formatManilaDate, getManilaTodayIso } from '@/lib/date/manila'
+import {
+  formatDurationMinutes,
+  formatManilaDate,
+  getManilaTodayIso,
+} from '@/lib/date/manila'
 import { cn } from '@/lib/utils'
 
 const MAX_RANGE_DAYS = 366
@@ -92,6 +96,9 @@ export function InternDtrPage() {
 
   const summary = dtrQuery.data?.summary
   const records = dtrQuery.data?.records ?? []
+  const totalCreditedDuration = summary
+    ? formatDurationMinutes(summary.total_credited_minutes)
+    : null
 
   /* Derive active preset and printable month from either explicit filter or server default period */
   const todayIso = getManilaTodayIso()
@@ -318,8 +325,11 @@ export function InternDtrPage() {
                 <div className="text-xs text-muted-foreground">
                   Total Credited Hours
                 </div>
-                <div className="mt-0.5 text-lg font-bold tabular-nums text-foreground">
-                  {summary.total_credited_hours.toFixed(2)} hrs
+                <div
+                  aria-label={totalCreditedDuration?.accessible}
+                  className="mt-0.5 text-lg font-bold tabular-nums text-foreground"
+                >
+                  {totalCreditedDuration?.short}
                 </div>
               </div>
             </div>

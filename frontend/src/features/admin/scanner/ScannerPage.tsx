@@ -41,7 +41,9 @@ interface RecentScanEntry {
   sessionLabel: string | null;
   action: string | null;
   recordedTime: string | null;
+  creditedTime: string | null;
   isLate: boolean;
+  isLateOutScan: boolean;
   message: string;
 }
 
@@ -148,6 +150,9 @@ function getDisplaySessionStatus(
   const pmOutOpens = parseTimeToSeconds(schedule.afternoon_out_opens);
   const dayCloses = parseTimeToSeconds(schedule.day_closes);
 
+  if (nowSec < amInOpens) {
+    return { label: "AM Time In • Early", tone: "open" };
+  }
   if (nowSec >= amInOpens && nowSec < amOutOpens) {
     return nowSec > amInDeadline
       ? { label: "AM Time In • Late", tone: "late" }
@@ -157,7 +162,7 @@ function getDisplaySessionStatus(
     return { label: "AM Time Out", tone: "out" };
   }
   if (nowSec >= amOutCloses && nowSec < pmInOpens) {
-    return { label: "Lunch Break", tone: "closed" };
+    return { label: "Lunch Break • AM Out Only", tone: "out" };
   }
   if (nowSec >= pmInOpens && nowSec < pmOutOpens) {
     return nowSec > pmInDeadline
@@ -195,7 +200,9 @@ function toRecentScanEntry(result: ScanResult): RecentScanEntry {
     sessionLabel: result.session_label,
     action: result.action,
     recordedTime: result.recorded_time ?? formatManilaTimestamp(new Date()),
+    creditedTime: result.credited_time ?? null,
     isLate: Boolean(result.is_late),
+    isLateOutScan: Boolean(result.is_late_out_scan),
     message: result.message,
   };
 }
@@ -587,14 +594,14 @@ export function ScannerPage({
                       <p className="min-w-0 truncate text-xs font-semibold text-white">
                         {entry.internName ?? "Unrecognized QR"}
                       </p>
-                      {entry.recordedTime && (
+                      {(entry.creditedTime ?? entry.recordedTime) && (
                         <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-[#D2E2FA]">
-                          {entry.recordedTime}
+                          {entry.creditedTime ?? entry.recordedTime}
                         </span>
                       )}
                     </div>
 
-                    {/* Bottom line: session (+ Late pill) or error message + status pill */}
+                    {/* Bottom line: session (+ Late / Late Out pill) or error message + status pill */}
                     <div className="mt-1.5 flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-1.5">
                         <p className="min-w-0 truncate text-[11px] text-[#C5D8F6]">
@@ -607,6 +614,18 @@ export function ScannerPage({
                         {entry.state === "success" && entry.isLate && (
                           <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
                             Late
+                          </span>
+                        )}
+                        {entry.state === "success" && entry.isLateOutScan && (
+                          <span
+                            title={
+                              entry.recordedTime
+                                ? `Scanned late at ${entry.recordedTime}`
+                                : undefined
+                            }
+                            className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"
+                          >
+                            Late Out
                           </span>
                         )}
                       </div>

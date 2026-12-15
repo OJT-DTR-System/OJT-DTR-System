@@ -26,6 +26,9 @@ export interface DtrScanSlot {
   id: number
   recorded_at: string
   recorded_time: string
+  credited_at?: string
+  credited_time?: string
+  is_late_out_scan?: boolean
   is_late: boolean
   method: ScanMethod
 }
@@ -81,6 +84,9 @@ export interface RecentActivityItem {
   action: string
   recorded_at: string
   recorded_time: string
+  credited_at?: string
+  credited_time?: string
+  is_late_out_scan?: boolean
   is_late: boolean
   method: ScanMethod
 }
@@ -135,6 +141,9 @@ export interface AdminScanSlot {
   recorded_at: string
   recorded_time: string
   recorded_time_24: string
+  credited_at?: string
+  credited_time?: string
+  is_late_out_scan?: boolean
   is_late: boolean
   method: ScanMethod
   reason: string | null

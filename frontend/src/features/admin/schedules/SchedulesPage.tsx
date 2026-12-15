@@ -30,10 +30,12 @@ interface ScheduleFormState {
   morning_out_opens: string
   morning_out_closes: string
   afternoon_in_opens: string
+  afternoon_start: string
   afternoon_in_late_after: string
   afternoon_out_opens: string
   day_closes: string
   grace_minutes: string
+  min_scan_gap_minutes: string
   required_hours_per_day: string
   max_hours_per_day: string
   reason: string
@@ -58,11 +60,13 @@ function buildInitialForm(base?: WorkSchedule): ScheduleFormState {
     morning_in_late_after: base?.morning_in_late_after ?? '08:00',
     morning_out_opens: base?.morning_out_opens ?? '12:00',
     morning_out_closes: base?.morning_out_closes ?? '12:20',
-    afternoon_in_opens: base?.afternoon_in_opens ?? '12:55',
+    afternoon_in_opens: base?.afternoon_in_opens ?? '12:45',
+    afternoon_start: base?.afternoon_start ?? '13:00',
     afternoon_in_late_after: base?.afternoon_in_late_after ?? '13:15',
     afternoon_out_opens: base?.afternoon_out_opens ?? '18:00',
     day_closes: base?.day_closes ?? '19:00',
     grace_minutes: String(base?.grace_minutes ?? 0),
+    min_scan_gap_minutes: String(base?.min_scan_gap_minutes ?? 10),
     required_hours_per_day: String(
       base ? Number((base.required_minutes_per_day / 60).toFixed(2)) : 10,
     ),
@@ -169,10 +173,12 @@ export function SchedulesPage() {
       morning_out_opens: form.morning_out_opens,
       morning_out_closes: form.morning_out_closes,
       afternoon_in_opens: form.afternoon_in_opens,
+      afternoon_start: form.afternoon_start,
       afternoon_in_late_after: form.afternoon_in_late_after,
       afternoon_out_opens: form.afternoon_out_opens,
       day_closes: form.day_closes,
       grace_minutes: Number(form.grace_minutes) || 0,
+      min_scan_gap_minutes: Number(form.min_scan_gap_minutes) || 0,
       required_minutes_per_day: requiredMinutes,
       max_minutes_per_day: maxMinutes,
       reason: form.reason.trim() || null,
@@ -236,7 +242,8 @@ export function SchedulesPage() {
               Working days: {formatWorkingDays(activeSchedule.working_days)} · Required:{' '}
               {formatMinutesAsHours(activeSchedule.required_minutes_per_day)} · Daily Cap:{' '}
               {formatMinutesAsHours(activeSchedule.max_minutes_per_day)} · Grace:{' '}
-              {activeSchedule.grace_minutes} min
+              {activeSchedule.grace_minutes} min · Scan Gap:{' '}
+              {activeSchedule.min_scan_gap_minutes ?? 10} min
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -256,7 +263,8 @@ export function SchedulesPage() {
               <div className="rounded-lg border border-border bg-muted/30 p-3">
                 <p className="text-xs font-medium text-muted-foreground">Afternoon Time In</p>
                 <p className="mt-1 font-semibold text-foreground">
-                  {activeSchedule.afternoon_in_opens} (late after{' '}
+                  Opens {activeSchedule.afternoon_in_opens} · Starts{' '}
+                  {activeSchedule.afternoon_start ?? '13:00'} (late after{' '}
                   {activeSchedule.afternoon_in_late_after})
                 </p>
               </div>
@@ -374,7 +382,7 @@ export function SchedulesPage() {
                     htmlFor="morning-in-opens"
                     className="mb-1 block text-xs font-medium text-muted-foreground"
                   >
-                    Morning In Opens
+                    Morning Start (Credits From)
                   </label>
                   <input
                     id="morning-in-opens"
@@ -410,7 +418,7 @@ export function SchedulesPage() {
                     htmlFor="morning-out-opens"
                     className="mb-1 block text-xs font-medium text-muted-foreground"
                   >
-                    Morning Out Opens
+                    Lunch Start (AM Out Cutoff)
                   </label>
                   <input
                     id="morning-out-opens"
@@ -428,7 +436,7 @@ export function SchedulesPage() {
                     htmlFor="morning-out-closes"
                     className="mb-1 block text-xs font-medium text-muted-foreground"
                   >
-                    Morning Out Closes
+                    Normal Morning Out Until
                   </label>
                   <input
                     id="morning-out-closes"
@@ -455,6 +463,24 @@ export function SchedulesPage() {
                     value={form.afternoon_in_opens}
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, afternoon_in_opens: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="afternoon-start"
+                    className="mb-1 block text-xs font-medium text-muted-foreground"
+                  >
+                    Afternoon Start (Credits From)
+                  </label>
+                  <input
+                    id="afternoon-start"
+                    type="time"
+                    required
+                    value={form.afternoon_start}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, afternoon_start: e.target.value }))
                     }
                     className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
                   />
@@ -527,6 +553,26 @@ export function SchedulesPage() {
                     value={form.grace_minutes}
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, grace_minutes: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="min-scan-gap-minutes"
+                    className="mb-1 block text-xs font-medium text-muted-foreground"
+                  >
+                    Min Scan Gap (In → Out, min)
+                  </label>
+                  <input
+                    id="min-scan-gap-minutes"
+                    type="number"
+                    min={0}
+                    max={60}
+                    required
+                    value={form.min_scan_gap_minutes}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, min_scan_gap_minutes: e.target.value }))
                     }
                     className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
                   />

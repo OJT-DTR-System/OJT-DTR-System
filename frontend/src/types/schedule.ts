@@ -12,10 +12,12 @@ export interface WorkSchedule {
   morning_out_opens: string
   morning_out_closes: string
   afternoon_in_opens: string
+  afternoon_start?: string
   afternoon_in_late_after: string
   afternoon_out_opens: string
   day_closes: string
   grace_minutes: number
+  min_scan_gap_minutes?: number
   required_minutes_per_day: number
   max_minutes_per_day: number | null
   created_by: number
@@ -39,10 +41,12 @@ export interface CreateSchedulePayload {
   morning_out_opens: string
   morning_out_closes: string
   afternoon_in_opens: string
+  afternoon_start?: string
   afternoon_in_late_after: string
   afternoon_out_opens: string
   day_closes: string
   grace_minutes: number
+  min_scan_gap_minutes?: number
   required_minutes_per_day: number
   max_minutes_per_day: number | null
   reason?: string | null

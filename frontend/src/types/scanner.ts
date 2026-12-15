@@ -25,6 +25,9 @@ export interface ScanResult {
   is_late: boolean | null
   recorded_at: string | null
   recorded_time: string | null
+  credited_at?: string | null
+  credited_time?: string | null
+  is_late_out_scan?: boolean
   work_date: string | null
   scan_id: number | null
 }

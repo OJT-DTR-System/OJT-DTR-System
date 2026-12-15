@@ -52,3 +52,36 @@ export function formatManilaWeekday(value: string | null | undefined): string {
 export function getManilaTodayIso(): string {
   return manilaIsoFormatter.format(new Date())
 }
+
+/* Format backend-provided minute totals into compact "Xh Ym" text and full screen-reader label */
+export function formatDurationMinutes(totalMinutes: number): {
+  short: string
+  accessible: string
+} {
+  const safe = Math.max(0, Math.round(totalMinutes))
+  if (safe === 0) {
+    return { short: '0h', accessible: '0 hours' }
+  }
+
+  const hours = Math.floor(safe / 60)
+  const minutes = safe % 60
+
+  if (hours === 0) {
+    return {
+      short: `${minutes}m`,
+      accessible: `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`,
+    }
+  }
+
+  if (minutes === 0) {
+    return {
+      short: `${hours}h`,
+      accessible: `${hours} ${hours === 1 ? 'hour' : 'hours'}`,
+    }
+  }
+
+  return {
+    short: `${hours}h ${minutes}m`,
+    accessible: `${hours} ${hours === 1 ? 'hour' : 'hours'} ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`,
+  }
+}
