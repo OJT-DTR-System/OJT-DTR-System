@@ -6,19 +6,24 @@ namespace App\Services\Attendance;
 
 use App\Enums\AttendanceArrangement;
 use App\Enums\AttendanceSession;
+use App\Models\AttendanceScan;
 use App\Models\WorkSchedule;
 use Carbon\CarbonImmutable;
 
 class SessionResolver
 {
     /**
-     * Resolve the eligible attendance session for an Asia/Manila timestamp,
-     * schedule version, and intern arrangement. Returns null outside valid windows.
+     * Resolve the next eligible attendance session strictly in sequence
+     * (Morning In -> Morning Out -> Afternoon In -> Afternoon Out) for an Asia/Manila timestamp,
+     * schedule version, intern arrangement, and existing effective scans.
+     *
+     * @param  array<string, AttendanceScan>  $effectiveScans
      */
     public function resolve(
         CarbonImmutable $manilaTime,
         WorkSchedule $schedule,
         AttendanceArrangement $arrangement = AttendanceArrangement::FullDay,
+        array $effectiveScans = [],
     ): ?AttendanceSession {
         $localTime = $manilaTime->setTimezone('Asia/Manila');
 
@@ -28,33 +33,61 @@ class SessionResolver
         }
 
         $date = $localTime->toDateString();
-        $amInOpens = $this->parseWindowTime($date, $schedule->morning_in_opens);
-        $amOutOpens = $this->parseWindowTime($date, $schedule->morning_out_opens);
-        $amOutCloses = $this->parseWindowTime($date, $schedule->morning_out_closes);
-        $pmInOpens = $this->parseWindowTime($date, $schedule->afternoon_in_opens);
-        $pmOutOpens = $this->parseWindowTime($date, $schedule->afternoon_out_opens);
+        $lunchStart = $this->parseWindowTime($date, $schedule->morning_out_opens);
+        $afternoonInOpens = $this->parseWindowTime($date, $schedule->afternoon_in_opens);
         $dayCloses = $this->parseWindowTime($date, $schedule->day_closes);
 
-        // Each window opens at *_opens (inclusive) and closes at its end boundary (exclusive); day_closes is inclusive.
-        // Any gap between morning_out_closes and afternoon_in_opens is a closed lunch break.
-        $session = match (true) {
-            $localTime->greaterThanOrEqualTo($amInOpens) && $localTime->lessThan($amOutOpens) => AttendanceSession::MorningIn,
-            $localTime->greaterThanOrEqualTo($amOutOpens) && $localTime->lessThan($amOutCloses) => AttendanceSession::MorningOut,
-            $localTime->greaterThanOrEqualTo($pmInOpens) && $localTime->lessThan($pmOutOpens) => AttendanceSession::AfternoonIn,
-            $localTime->greaterThanOrEqualTo($pmOutOpens) && $localTime->lessThanOrEqualTo($dayCloses) => AttendanceSession::AfternoonOut,
-            default => null,
+        // Reject scans strictly after day_closes.
+        if ($localTime->greaterThan($dayCloses)) {
+            return null;
+        }
+
+        // Morning-absent exception for Full Day: if no morning scan exists at or after lunch start,
+        // morning stays blank (absent) and scans at or after afternoon_in_opens fill afternoon slots.
+        $hasMorningIn = isset($effectiveScans[AttendanceSession::MorningIn->value]);
+        $hasMorningOut = isset($effectiveScans[AttendanceSession::MorningOut->value]);
+
+        if ($arrangement === AttendanceArrangement::FullDay && ! $hasMorningIn && ! $hasMorningOut) {
+            if ($localTime->lessThan($lunchStart)) {
+                return AttendanceSession::MorningIn;
+            }
+
+            if ($localTime->lessThan($afternoonInOpens)) {
+                return null;
+            }
+
+            if (! isset($effectiveScans[AttendanceSession::AfternoonIn->value])) {
+                return AttendanceSession::AfternoonIn;
+            }
+
+            if (! isset($effectiveScans[AttendanceSession::AfternoonOut->value])) {
+                return AttendanceSession::AfternoonOut;
+            }
+
+            return null;
+        }
+
+        // Pick the first missing session in required sequence for the intern's arrangement.
+        $nextSession = null;
+        foreach (AttendanceSession::requiredForArrangement($arrangement) as $required) {
+            if (! isset($effectiveScans[$required->value])) {
+                $nextSession = $required;
+                break;
+            }
+        }
+
+        if ($nextSession === null) {
+            return null;
+        }
+
+        // Enforce time gates for opening Morning In (before lunch) and Afternoon In (at or after afternoon_in_opens).
+        // Morning Out and Afternoon Out are always eligible up to day_closes (in-to-out cooldown handled by ScanService).
+        return match ($nextSession) {
+            AttendanceSession::MorningIn => $localTime->lessThan($lunchStart) ? AttendanceSession::MorningIn : null,
+            AttendanceSession::MorningOut => AttendanceSession::MorningOut,
+            AttendanceSession::AfternoonIn => $localTime->greaterThanOrEqualTo($afternoonInOpens) ? AttendanceSession::AfternoonIn : null,
+            AttendanceSession::AfternoonOut => AttendanceSession::AfternoonOut,
         };
-
-        if ($session === null) {
-            return null;
-        }
-
-        // Enforce per-date arrangement (Full Day, Morning Only, Afternoon Only).
-        if (! in_array($session, AttendanceSession::requiredForArrangement($arrangement), true)) {
-            return null;
-        }
-
-        return $session;
     }
 
     /**

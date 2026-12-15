@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Reports;
 
+use App\Services\Attendance\InternDtrService;
 use Carbon\CarbonImmutable;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\FromArray;
@@ -70,12 +71,11 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
             $isHoliday = (bool) $entry['is_holiday'];
             $status = (string) $entry['status'];
 
-            $remarks = match (true) {
-                $isHoliday => 'HOLIDAY',
-                $status === 'incomplete' => 'Incomplete',
-                $status === 'absent' => 'Absent',
-                default => '',
-            };
+            $remarks = InternDtrService::formatPrintableRemarks(
+                $isHoliday,
+                $status,
+                (int) $entry['rendered_minutes'],
+            );
 
             $rows[] = [
                 $date->toDateString(),
@@ -141,11 +141,12 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
      */
     private function formatTime(?array $slot): string
     {
-        if ($slot === null || ! isset($slot['recorded_at'])) {
+        $timestamp = $slot['credited_at'] ?? $slot['recorded_at'] ?? null;
+        if ($slot === null || $timestamp === null) {
             return '';
         }
 
-        return CarbonImmutable::parse((string) $slot['recorded_at'])
+        return CarbonImmutable::parse((string) $timestamp)
             ->setTimezone('Asia/Manila')
             ->format('h:i a');
     }

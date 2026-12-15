@@ -17,9 +17,9 @@ work task by task.
 | 2     | Registration approval and intern records | High     | 1                |
 | 3     | Schedules, arrangements, and audit base  | Medium   | 0, D4            |
 | 4     | QR generation and ID card                | High     | 2, D6            |
+| 7     | Intern dashboard and DTR view            | High     | 6                |
 | 5     | QR scanner and attendance validation     | High     | 3, 4, D2, D3, D8 |
 | 6     | Daily records and OJT hours              | High     | 5                |
-| 7     | Intern dashboard and DTR view            | High     | 6                |
 | 8     | Admin attendance management              | Medium   | 5, 6             |
 | 9     | Holidays                                 | Medium   | 3, D5            |
 | 10    | ID template editor                       | Medium   | 4, D7            |
@@ -367,6 +367,23 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 2. Print view for a single intern card and a sheet of multiple cards. (finished)
 
 **Approval gate 10.**
+-->
+
+---
+
+<!--
+## Change Request — Sequential Scan Resolution & Credited Times (finished)
+
+**Objective:** Resolve QR scans strictly in order (`AM In → AM Out → PM In → PM Out`), derive credited display/calculation times (`7:00 AM`, `12:00 PM`, `1:00 PM`) from immutable raw timestamps, add double-scan protection (`10 min` In→Out / `5 sec` AM Out→PM In), and show an informational Late Out indicator when Morning Out is scanned after `morning_out_closes`.
+
+### Tasks
+
+1. Update `01-PROJECT-CONTEXT.md` and `03-IMPLEMENTATION-PLAN.md` with sequential scan and credited time rules. (finished)
+2. Add migration for `work_schedules.afternoon_start` (`13:00:00`) and `work_schedules.min_scan_gap_minutes` (`10`), update `ScheduleSeeder`, `WorkSchedule`, `StoreScheduleRequest`, `WorkScheduleResource`, and recalculate existing attendance days/progress. (finished)
+3. Implement `CreditedTimeResolver`, rewrite `SessionResolver` for sequential resolution, update `RenderedHoursCalculator` and `ScanService` (10-min / 5-sec scan gaps + Late Out indicator). (finished)
+4. Update API resources and services (`ScanResultResource`, `AdminAttendanceDayResource`, `InternDtrService`, `DtrReportService`, `DtrInternSheet`) to expose credited times, raw times, and Late Out indicator (clean credited times on PDF/Excel exports). (finished)
+5. Update frontend (`ScannerPage`, `ScanStatusModal`, `DtrTable`, `InternDailyViewDialog`, `SchedulesPage`, TS types) with Late Out indicator and updated schedule fields. (finished)
+6. Add and update Pest unit/feature tests and Vitest tests; run full backend + frontend test suites and Pint. (finished)
 -->
 
 ---

@@ -180,7 +180,11 @@ class DtrReportService
 
             $isHoliday = (bool) $entry['is_holiday'];
             $status = (string) $entry['status'];
-            $remarks = $this->resolveRemarks($isHoliday, $status);
+            $remarks = InternDtrService::formatPrintableRemarks(
+                $isHoliday,
+                $status,
+                (int) $entry['rendered_minutes'],
+            );
 
             $byMonth[$monthKey]['records'][$dayNumber] = [
                 'am_in' => $this->formatPrintableTime($entry['morning_in']),
@@ -195,26 +199,6 @@ class DtrReportService
         }
 
         return array_values($byMonth);
-    }
-
-    /**
-     * Resolve the printable Remarks label for a day (HOLIDAY stamp on active holidays).
-     */
-    private function resolveRemarks(bool $isHoliday, string $status): string
-    {
-        if ($isHoliday) {
-            return 'HOLIDAY';
-        }
-
-        if ($status === 'incomplete') {
-            return 'Incomplete';
-        }
-
-        if ($status === 'absent') {
-            return 'Absent';
-        }
-
-        return '';
     }
 
     /**
@@ -242,11 +226,12 @@ class DtrReportService
      */
     private function formatPrintableTime(?array $slot): string
     {
-        if ($slot === null || ! isset($slot['recorded_at'])) {
+        $timestamp = $slot['credited_at'] ?? $slot['recorded_at'] ?? null;
+        if ($slot === null || $timestamp === null) {
             return '';
         }
 
-        return CarbonImmutable::parse((string) $slot['recorded_at'])
+        return CarbonImmutable::parse((string) $timestamp)
             ->setTimezone('Asia/Manila')
             ->format('h:i a');
     }

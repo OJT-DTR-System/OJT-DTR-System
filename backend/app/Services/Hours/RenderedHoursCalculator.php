@@ -9,15 +9,22 @@ use App\Enums\AttendanceSession;
 use App\Models\AttendanceDay;
 use App\Models\AttendanceScan;
 use App\Models\WorkSchedule;
+use App\Services\Attendance\CreditedTimeResolver;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 class RenderedHoursCalculator
 {
+    public function __construct(
+        private readonly CreditedTimeResolver $creditedTimeResolver = new CreditedTimeResolver,
+    ) {}
+
     /**
      * Calculate valid rendered minutes for a day's scans under a schedule and arrangement.
      *
-     * Morning and afternoon blocks are summed independently so lunch breaks are never bridged,
-     * and the daily total is capped at max_minutes_per_day (D3).
+     * Uses credited timestamps (early AM In -> morning_in_opens, late AM Out -> morning_out_opens,
+     * early PM In -> afternoon_start) so lunch breaks are never counted, morning and afternoon
+     * blocks stay independent, and the daily total is capped at max_minutes_per_day (D3).
      *
      * @param  iterable<int|string, AttendanceScan>  $scans
      */
@@ -34,8 +41,8 @@ class RenderedHoursCalculator
             && isset($effective[AttendanceSession::MorningIn->value], $effective[AttendanceSession::MorningOut->value])
         ) {
             $morningMinutes = $this->wholeMinutesBetween(
-                $effective[AttendanceSession::MorningIn->value]->recorded_at,
-                $effective[AttendanceSession::MorningOut->value]->recorded_at,
+                $this->creditedTimeResolver->credit($effective[AttendanceSession::MorningIn->value], $schedule),
+                $this->creditedTimeResolver->credit($effective[AttendanceSession::MorningOut->value], $schedule),
             );
         }
 
@@ -45,8 +52,8 @@ class RenderedHoursCalculator
             && isset($effective[AttendanceSession::AfternoonIn->value], $effective[AttendanceSession::AfternoonOut->value])
         ) {
             $afternoonMinutes = $this->wholeMinutesBetween(
-                $effective[AttendanceSession::AfternoonIn->value]->recorded_at,
-                $effective[AttendanceSession::AfternoonOut->value]->recorded_at,
+                $this->creditedTimeResolver->credit($effective[AttendanceSession::AfternoonIn->value], $schedule),
+                $this->creditedTimeResolver->credit($effective[AttendanceSession::AfternoonOut->value], $schedule),
             );
         }
 
@@ -61,11 +68,14 @@ class RenderedHoursCalculator
     }
 
     /**
-     * Floor whole minutes elapsed between two timestamps; clamps negative spans to zero.
+     * Calculate whole minutes between two timestamps at DTR minute resolution (seconds floored to :00);
+     * clamps negative spans to zero.
      */
     private function wholeMinutesBetween(CarbonInterface $in, CarbonInterface $out): int
     {
-        $diffSeconds = $out->getTimestamp() - $in->getTimestamp();
+        $inMinute = CarbonImmutable::instance($in)->startOfMinute();
+        $outMinute = CarbonImmutable::instance($out)->startOfMinute();
+        $diffSeconds = $outMinute->getTimestamp() - $inMinute->getTimestamp();
 
         return $diffSeconds > 0 ? intdiv($diffSeconds, 60) : 0;
     }

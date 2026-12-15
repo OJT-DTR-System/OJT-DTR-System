@@ -29,6 +29,7 @@ class InternDtrService
     public function __construct(
         private readonly OjtProgressService $ojtProgressService,
         private readonly ScheduleService $scheduleService,
+        private readonly CreditedTimeResolver $creditedTimeResolver = new CreditedTimeResolver,
     ) {}
 
     /**
@@ -104,7 +105,7 @@ class InternDtrService
 
         // Fetch latest 10 recorded days to build both recent_records (5) and recent_activity (10 scans).
         $recentDays = AttendanceDay::query()
-            ->with(['scans' => fn ($query) => $query->orderBy('id')])
+            ->with(['scans' => fn ($query) => $query->orderBy('id'), 'workSchedule'])
             ->where('intern_profile_id', $intern->id)
             ->orderByDesc('work_date')
             ->orderByDesc('id')
@@ -130,8 +131,15 @@ class InternDtrService
         $activityItems = [];
         foreach ($recentDays as $day) {
             $dateStr = $day->work_date->toDateString();
+            $daySchedule = $day->relationLoaded('workSchedule') ? $day->workSchedule : null;
             foreach ($day->effectiveScans() as $scan) {
-                $recordedAtManila = $scan->recorded_at->setTimezone('Asia/Manila');
+                $recordedAtManila = CarbonImmutable::instance($scan->recorded_at)->setTimezone('Asia/Manila');
+                $creditedAtManila = $daySchedule !== null
+                    ? $this->creditedTimeResolver->credit($scan, $daySchedule)
+                    : $recordedAtManila;
+                $isLateOutScan = $daySchedule !== null
+                    && $this->creditedTimeResolver->isLateOutScan($scan, $daySchedule);
+
                 $activityItems[] = [
                     'timestamp' => $recordedAtManila->getTimestamp(),
                     'id' => $scan->id,
@@ -141,6 +149,9 @@ class InternDtrService
                     'action' => $scan->scan_type->actionLabel(),
                     'recorded_at' => $recordedAtManila->toIso8601String(),
                     'recorded_time' => $recordedAtManila->format('g:i:s A'),
+                    'credited_at' => $creditedAtManila->toIso8601String(),
+                    'credited_time' => $creditedAtManila->format('g:i A'),
+                    'is_late_out_scan' => $isLateOutScan,
                     'is_late' => $scan->is_late,
                     'method' => $scan->method->value,
                 ];
@@ -243,7 +254,7 @@ class InternDtrService
 
         // Batch-fetch days, holidays, arrangements, and schedules in 4 queries (zero N+1).
         $daysByDate = AttendanceDay::query()
-            ->with(['scans' => fn ($query) => $query->orderBy('id')])
+            ->with(['scans' => fn ($query) => $query->orderBy('id'), 'workSchedule'])
             ->where('intern_profile_id', $intern->id)
             ->whereDate('work_date', '>=', $fromStr)
             ->whereDate('work_date', '<=', $toStr)
@@ -387,14 +398,19 @@ class InternDtrService
         $recordsByDay = [];
         foreach ($dtr['records'] as $entry) {
             $dayNumber = (int) substr((string) $entry['work_date'], 8, 2);
+            $isHoliday = (bool) $entry['is_holiday'];
 
             $recordsByDay[$dayNumber] = [
                 'am_in' => $this->formatPrintableTime($entry['morning_in']),
                 'am_out' => $this->formatPrintableTime($entry['morning_out']),
                 'pm_in' => $this->formatPrintableTime($entry['afternoon_in']),
                 'pm_out' => $this->formatPrintableTime($entry['afternoon_out']),
-                'remarks' => $entry['is_holiday'] ? 'HOLIDAY' : '',
-                'is_holiday' => (bool) $entry['is_holiday'],
+                'remarks' => self::formatPrintableRemarks(
+                    $isHoliday,
+                    (string) $entry['status'],
+                    (int) $entry['rendered_minutes'],
+                ),
+                'is_holiday' => $isHoliday,
             ];
         }
 
@@ -403,6 +419,46 @@ class InternDtrService
             'name' => $this->formatPrintableName($user, $intern),
             'records' => $recordsByDay,
         ];
+    }
+
+    /**
+     * Format the printable DTR Remarks column: HOLIDAY stamp, Absent note, or daily total hours/minutes
+     * (e.g. "10h", "9h 50m", "1h 35m"; blank when an incomplete day has 0 completed pair minutes).
+     */
+    public static function formatPrintableRemarks(bool $isHoliday, string $status, int $renderedMinutes): string
+    {
+        if ($isHoliday) {
+            return 'HOLIDAY';
+        }
+
+        if ($status === 'absent') {
+            return 'Absent';
+        }
+
+        return self::formatCompactDuration($renderedMinutes);
+    }
+
+    /**
+     * Format whole minutes into compact printable duration (e.g. 600 -> "10h", 590 -> "9h 50m", 45 -> "45m").
+     */
+    private static function formatCompactDuration(int $minutes): string
+    {
+        if ($minutes <= 0) {
+            return '';
+        }
+
+        $hours = intdiv($minutes, 60);
+        $mins = $minutes % 60;
+
+        if ($hours > 0 && $mins > 0) {
+            return "{$hours}h {$mins}m";
+        }
+
+        if ($hours > 0) {
+            return "{$hours}h";
+        }
+
+        return "{$mins}m";
     }
 
     /**
@@ -430,11 +486,12 @@ class InternDtrService
      */
     private function formatPrintableTime(?array $slot): string
     {
-        if ($slot === null || ! isset($slot['recorded_at'])) {
+        $timestamp = $slot['credited_at'] ?? $slot['recorded_at'] ?? null;
+        if ($slot === null || $timestamp === null) {
             return '';
         }
 
-        return CarbonImmutable::parse((string) $slot['recorded_at'])
+        return CarbonImmutable::parse((string) $timestamp)
             ->setTimezone('Asia/Manila')
             ->format('h:i a');
     }
@@ -529,6 +586,7 @@ class InternDtrService
         ?string $displayStatus = null,
     ): array {
         $effectiveScans = $day !== null ? $day->effectiveScans() : [];
+        $schedule = $day !== null && $day->relationLoaded('workSchedule') ? $day->workSchedule : null;
         $countsTowardHours = ! $holidays->contains(fn (Holiday $h): bool => ! $h->counts_toward_hours);
         $renderedMinutes = $day?->rendered_minutes ?? 0;
         $creditedMinutes = $countsTowardHours ? $renderedMinutes : 0;
@@ -546,10 +604,10 @@ class InternDtrService
             'holiday_name' => $primaryHoliday?->name,
             'holiday_type' => $primaryHoliday?->type->value,
             'counts_toward_hours' => $countsTowardHours,
-            'morning_in' => $this->formatScanSlot($effectiveScans[AttendanceSession::MorningIn->value] ?? null),
-            'morning_out' => $this->formatScanSlot($effectiveScans[AttendanceSession::MorningOut->value] ?? null),
-            'afternoon_in' => $this->formatScanSlot($effectiveScans[AttendanceSession::AfternoonIn->value] ?? null),
-            'afternoon_out' => $this->formatScanSlot($effectiveScans[AttendanceSession::AfternoonOut->value] ?? null),
+            'morning_in' => $this->formatScanSlot($effectiveScans[AttendanceSession::MorningIn->value] ?? null, $schedule),
+            'morning_out' => $this->formatScanSlot($effectiveScans[AttendanceSession::MorningOut->value] ?? null, $schedule),
+            'afternoon_in' => $this->formatScanSlot($effectiveScans[AttendanceSession::AfternoonIn->value] ?? null, $schedule),
+            'afternoon_out' => $this->formatScanSlot($effectiveScans[AttendanceSession::AfternoonOut->value] ?? null, $schedule),
         ];
 
         if ($displayStatus !== null) {
@@ -564,18 +622,26 @@ class InternDtrService
      *
      * @return array<string, mixed>|null
      */
-    private function formatScanSlot(?AttendanceScan $scan): ?array
+    private function formatScanSlot(?AttendanceScan $scan, ?WorkSchedule $schedule): ?array
     {
         if ($scan === null) {
             return null;
         }
 
-        $recordedAt = $scan->recorded_at->setTimezone('Asia/Manila');
+        $recordedAt = CarbonImmutable::instance($scan->recorded_at)->setTimezone('Asia/Manila');
+        $creditedAt = $schedule !== null
+            ? $this->creditedTimeResolver->credit($scan, $schedule)
+            : $recordedAt;
+        $isLateOutScan = $schedule !== null
+            && $this->creditedTimeResolver->isLateOutScan($scan, $schedule);
 
         return [
             'id' => $scan->id,
             'recorded_at' => $recordedAt->toIso8601String(),
             'recorded_time' => $recordedAt->format('g:i A'),
+            'credited_at' => $creditedAt->toIso8601String(),
+            'credited_time' => $creditedAt->format('g:i A'),
+            'is_late_out_scan' => $isLateOutScan,
             'is_late' => $scan->is_late,
             'method' => $scan->method->value,
         ];

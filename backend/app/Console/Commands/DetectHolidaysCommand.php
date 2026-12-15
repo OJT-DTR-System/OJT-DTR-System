@@ -17,7 +17,7 @@ class DetectHolidaysCommand extends Command
     {
         $yearOptions = array_filter(
             (array) $this->option('year'),
-            static fn($value): bool => is_numeric($value),
+            static fn ($value): bool => is_numeric($value),
         );
 
         $years = $yearOptions !== []

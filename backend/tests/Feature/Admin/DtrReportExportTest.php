@@ -234,11 +234,12 @@ it('builds report totals matching Phase 6 calculator, stamps HOLIDAY from active
     $progress = $progressService->recalculate($internA);
     expect($progress->completedMinutes - 480)->toBe($report['summary']['total_credited_minutes']);
 
-    // Monthly printable records stamp HOLIDAY on active holidays (25 & 30), Incomplete on 15, nothing on disabled holiday 8.
+    // Monthly printable records stamp HOLIDAY on active holidays (25 & 30), daily total hours on 14 & 15 (no Incomplete text), nothing on disabled holiday 8.
     $decRecords = $report['months'][0]['records'];
+    expect($decRecords[14]['remarks'])->toBe('8h');
     expect($decRecords[25]['remarks'])->toBe('HOLIDAY');
     expect($decRecords[30]['remarks'])->toBe('HOLIDAY');
-    expect($decRecords[15]['remarks'])->toBe('Incomplete');
+    expect($decRecords[15]['remarks'])->toBe('4h');
     expect($decRecords[8]['remarks'] ?? '')->not->toBe('HOLIDAY');
 
     // Excel sheet rows contain HOLIDAY stamp, totals, and signature fields.

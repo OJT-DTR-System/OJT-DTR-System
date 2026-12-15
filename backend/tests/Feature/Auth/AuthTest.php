@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\AccountStatus;
 use App\Enums\OjtStatus;
 use App\Enums\UserRole;
+use App\Models\AuditLog;
 use App\Models\InternProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -201,8 +202,8 @@ it('writes audit logs for failed and succeeded admin logins and includes securit
         'password' => 'AdminPass123!',
     ])->assertOk();
 
-    expect(\App\Models\AuditLog::query()->where('action', 'auth.admin_login_failed')->where('subject_id', $admin->id)->exists())->toBeTrue();
-    expect(\App\Models\AuditLog::query()->where('action', 'auth.admin_login_succeeded')->where('subject_id', $admin->id)->exists())->toBeTrue();
+    expect(AuditLog::query()->where('action', 'auth.admin_login_failed')->where('subject_id', $admin->id)->exists())->toBeTrue();
+    expect(AuditLog::query()->where('action', 'auth.admin_login_succeeded')->where('subject_id', $admin->id)->exists())->toBeTrue();
 });
 
 it('expires sanctum tokens after the configured expiration window', function (): void {

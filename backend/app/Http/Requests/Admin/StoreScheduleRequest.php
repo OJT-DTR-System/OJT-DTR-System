@@ -29,10 +29,12 @@ class StoreScheduleRequest extends FormRequest
             'morning_out_opens' => ['required', 'date_format:H:i'],
             'morning_out_closes' => ['required', 'date_format:H:i'],
             'afternoon_in_opens' => ['required', 'date_format:H:i'],
+            'afternoon_start' => ['sometimes', 'required', 'date_format:H:i'],
             'afternoon_in_late_after' => ['required', 'date_format:H:i'],
             'afternoon_out_opens' => ['required', 'date_format:H:i'],
             'day_closes' => ['required', 'date_format:H:i'],
             'grace_minutes' => ['required', 'integer', 'min:0', 'max:120'],
+            'min_scan_gap_minutes' => ['sometimes', 'required', 'integer', 'min:0', 'max:60'],
             'required_minutes_per_day' => ['required', 'integer', 'min:60', 'max:1440'],
             'max_minutes_per_day' => ['nullable', 'integer', 'min:60', 'max:1440', 'gte:required_minutes_per_day'],
             'reason' => ['nullable', 'string', 'max:500'],
@@ -57,28 +59,33 @@ class StoreScheduleRequest extends FormRequest
                 $morningOutOpens = (string) $this->input('morning_out_opens');
                 $morningOutCloses = (string) $this->input('morning_out_closes');
                 $afternoonInOpens = (string) $this->input('afternoon_in_opens');
+                $afternoonStart = (string) ($this->input('afternoon_start') ?? $afternoonInOpens);
                 $afternoonInLateAfter = (string) $this->input('afternoon_in_late_after');
                 $afternoonOutOpens = (string) $this->input('afternoon_out_opens');
                 $dayCloses = (string) $this->input('day_closes');
 
                 if ($morningInLateAfter < $morningInOpens) {
-                    $validator->errors()->add('morning_in_late_after', 'Morning late deadline must be on or after morning time-in open.');
+                    $validator->errors()->add('morning_in_late_after', 'Morning late deadline must be on or after morning start.');
                 }
 
                 if ($morningOutOpens <= $morningInLateAfter) {
-                    $validator->errors()->add('morning_out_opens', 'Morning time-out must open after the morning late deadline.');
+                    $validator->errors()->add('morning_out_opens', 'Lunch start must be after the morning late deadline.');
                 }
 
                 if ($morningOutCloses <= $morningOutOpens) {
-                    $validator->errors()->add('morning_out_closes', 'Morning time-out close must be after morning time-out opens.');
+                    $validator->errors()->add('morning_out_closes', 'Normal morning time-out end must be after lunch start.');
                 }
 
                 if ($afternoonInOpens < $morningOutCloses) {
-                    $validator->errors()->add('afternoon_in_opens', 'Afternoon time-in must open on or after morning time-out closes.');
+                    $validator->errors()->add('afternoon_in_opens', 'Afternoon time-in must open on or after normal morning time-out ends.');
                 }
 
-                if ($afternoonInLateAfter < $afternoonInOpens) {
-                    $validator->errors()->add('afternoon_in_late_after', 'Afternoon late deadline must be on or after afternoon time-in open.');
+                if ($afternoonStart < $afternoonInOpens) {
+                    $validator->errors()->add('afternoon_start', 'Afternoon start must be on or after afternoon time-in opens.');
+                }
+
+                if ($afternoonInLateAfter < $afternoonStart) {
+                    $validator->errors()->add('afternoon_in_late_after', 'Afternoon late deadline must be on or after afternoon start.');
                 }
 
                 if ($afternoonOutOpens <= $afternoonInLateAfter) {

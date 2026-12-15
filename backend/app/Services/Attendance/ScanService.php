@@ -26,9 +26,16 @@ use Illuminate\Support\Facades\DB;
 
 class ScanService
 {
+    /**
+     * Minimum seconds between Morning Out and Afternoon In so a single camera flash
+     * cannot fire twice, while still allowing immediate afternoon scan after missed AM Out.
+     */
+    private const int INTER_SESSION_COOLDOWN_SECONDS = 5;
+
     public function __construct(
         private readonly ScheduleService $scheduleService,
         private readonly SessionResolver $sessionResolver,
+        private readonly CreditedTimeResolver $creditedTimeResolver,
         private readonly LateCalculator $lateCalculator,
         private readonly DaySummaryService $daySummaryService,
         private readonly OjtProgressService $ojtProgressService,
@@ -131,7 +138,7 @@ class ScanService
             $effectiveScans = $day !== null ? $day->effectiveScans() : [];
 
             // Check whether all required sessions for today's arrangement are already complete.
-            if ($this->allRequiredRecorded($requiredSessions, $effectiveScans)) {
+            if ($this->allRequiredRecorded($arrangement, $requiredSessions, $effectiveScans)) {
                 return new ScanResult(
                     state: ScanResultState::Completed,
                     internName: $displayName,
@@ -141,13 +148,26 @@ class ScanService
                 );
             }
 
-            // Determine eligible session for current Manila time, schedule, and arrangement.
-            $session = $this->sessionResolver->resolve($manilaNow, $schedule, $arrangement);
+            // Determine next eligible session in sequence for current Manila time, schedule, arrangement, and scans.
+            $session = $this->sessionResolver->resolve($manilaNow, $schedule, $arrangement, $effectiveScans);
             if ($session === null) {
                 return new ScanResult(
                     state: ScanResultState::InvalidTime,
                     internName: $displayName,
                     internCode: $intern->intern_code,
+                    recordedAt: $manilaNow,
+                    workDate: $workDate,
+                );
+            }
+
+            // Enforce minimum cooldown after the preceding scan to block accidental double scans.
+            $blockedBySession = $this->blockedByRecentSession($manilaNow, $session, $schedule, $effectiveScans);
+            if ($blockedBySession !== null) {
+                return new ScanResult(
+                    state: ScanResultState::Duplicate,
+                    internName: $displayName,
+                    internCode: $intern->intern_code,
+                    session: $blockedBySession,
                     recordedAt: $manilaNow,
                     workDate: $workDate,
                 );
@@ -166,6 +186,8 @@ class ScanService
             }
 
             $isLate = $this->lateCalculator->isLate($manilaNow, $schedule, $session);
+            $creditedAt = $this->creditedTimeResolver->creditTimestamp($manilaNow, $session, $schedule);
+            $isLateOutScan = $this->creditedTimeResolver->isLateOutTimestamp($manilaNow, $session, $schedule, ScanMethod::Qr);
 
             if ($day === null) {
                 $day = AttendanceDay::create([
@@ -214,6 +236,8 @@ class ScanService
                 session: $session,
                 isLate: $isLate,
                 recordedAt: $manilaNow,
+                creditedAt: $creditedAt,
+                isLateOutScan: $isLateOutScan,
                 workDate: $workDate,
                 scanId: $scan->id,
             );
@@ -251,7 +275,8 @@ class ScanService
             ->select('attendance_scans.*')
             ->join('attendance_days', 'attendance_days.id', '=', 'attendance_scans.attendance_day_id')
             ->with([
-                'attendanceDay:id,intern_profile_id,work_date',
+                'attendanceDay:id,intern_profile_id,work_date,work_schedule_id',
+                'attendanceDay.workSchedule',
                 'attendanceDay.internProfile:id,user_id,first_name,last_name,intern_code',
                 'attendanceDay.internProfile.user:id,name',
             ])
@@ -266,10 +291,18 @@ class ScanService
 
         return $scans->map(function (AttendanceScan $scan) use ($workDate): ScanResult {
             $intern = $scan->attendanceDay?->internProfile;
+            $schedule = $scan->attendanceDay?->workSchedule;
             $displayName = trim(implode(' ', array_filter([$intern?->first_name, $intern?->last_name])));
             if ($displayName === '') {
                 $displayName = $intern?->user?->name ?? 'Unknown Intern';
             }
+
+            $recordedAt = CarbonImmutable::instance($scan->recorded_at)->setTimezone('Asia/Manila');
+            $creditedAt = $schedule !== null
+                ? $this->creditedTimeResolver->credit($scan, $schedule)
+                : $recordedAt;
+            $isLateOutScan = $schedule !== null
+                && $this->creditedTimeResolver->isLateOutScan($scan, $schedule);
 
             return new ScanResult(
                 state: ScanResultState::Success,
@@ -277,7 +310,9 @@ class ScanService
                 internCode: $intern?->intern_code,
                 session: $scan->scan_type,
                 isLate: $scan->is_late,
-                recordedAt: CarbonImmutable::instance($scan->recorded_at)->setTimezone('Asia/Manila'),
+                recordedAt: $recordedAt,
+                creditedAt: $creditedAt,
+                isLateOutScan: $isLateOutScan,
                 workDate: $workDate,
                 scanId: $scan->id,
             );
@@ -285,13 +320,62 @@ class ScanService
     }
 
     /**
+     * Return the preceding already-recorded session if the elapsed time since it is shorter
+     * than the allowed cooldown, or null when the scan may proceed.
+     *
+     * Uses min_scan_gap_minutes for In -> Out of the same half-day, and 5 seconds for AM Out -> PM In.
+     *
+     * @param  array<string, AttendanceScan>  $effectiveScans
+     */
+    private function blockedByRecentSession(
+        CarbonImmutable $manilaNow,
+        AttendanceSession $nextSession,
+        WorkSchedule $schedule,
+        array $effectiveScans,
+    ): ?AttendanceSession {
+        $inToOutGapSeconds = max(0, (int) ($schedule->min_scan_gap_minutes ?? 10)) * 60;
+
+        [$previousSession, $minGapSeconds] = match ($nextSession) {
+            AttendanceSession::MorningOut => [AttendanceSession::MorningIn, $inToOutGapSeconds],
+            AttendanceSession::AfternoonOut => [AttendanceSession::AfternoonIn, $inToOutGapSeconds],
+            AttendanceSession::AfternoonIn => [AttendanceSession::MorningOut, self::INTER_SESSION_COOLDOWN_SECONDS],
+            AttendanceSession::MorningIn => [null, 0],
+        };
+
+        if ($previousSession === null || ! isset($effectiveScans[$previousSession->value])) {
+            return null;
+        }
+
+        $previousRecordedAt = CarbonImmutable::instance($effectiveScans[$previousSession->value]->recorded_at);
+        $elapsedSeconds = $manilaNow->getTimestamp() - $previousRecordedAt->getTimestamp();
+
+        return $elapsedSeconds < $minGapSeconds ? $previousSession : null;
+    }
+
+    /**
      * Check whether every required session for the arrangement has an effective scan.
+     *
+     * For a Full Day intern absent all morning, recording both Afternoon In and Afternoon Out
+     * also completes the day.
      *
      * @param  list<AttendanceSession>  $requiredSessions
      * @param  array<string, AttendanceScan>  $effectiveScans
      */
-    private function allRequiredRecorded(array $requiredSessions, array $effectiveScans): bool
-    {
+    private function allRequiredRecorded(
+        AttendanceArrangementEnum $arrangement,
+        array $requiredSessions,
+        array $effectiveScans,
+    ): bool {
+        if (
+            $arrangement === AttendanceArrangementEnum::FullDay
+            && ! isset($effectiveScans[AttendanceSession::MorningIn->value])
+            && ! isset($effectiveScans[AttendanceSession::MorningOut->value])
+            && isset($effectiveScans[AttendanceSession::AfternoonIn->value])
+            && isset($effectiveScans[AttendanceSession::AfternoonOut->value])
+        ) {
+            return true;
+        }
+
         foreach ($requiredSessions as $required) {
             if (! isset($effectiveScans[$required->value])) {
                 return false;

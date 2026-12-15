@@ -17,6 +17,8 @@ final readonly class ScanResult
         public ?AttendanceSession $session = null,
         public ?bool $isLate = null,
         public ?CarbonImmutable $recordedAt = null,
+        public ?CarbonImmutable $creditedAt = null,
+        public bool $isLateOutScan = false,
         public ?string $workDate = null,
         public ?int $scanId = null,
     ) {}

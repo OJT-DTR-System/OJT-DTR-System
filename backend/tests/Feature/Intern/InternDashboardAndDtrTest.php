@@ -16,6 +16,7 @@ use App\Models\InternProfile;
 use App\Models\QrCode;
 use App\Models\User;
 use App\Models\WorkSchedule;
+use App\Services\Attendance\DaySummaryService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -343,6 +344,44 @@ it('renders the printable OJT-DTR Blade template for the authenticated intern mo
     recordDayWithScans($internA, $schedule, $admin, '2026-12-14', AttendanceStatus::Present, 480);
     recordDayWithScans($internB, $schedule, $admin, '2026-12-15', AttendanceStatus::Present, 480);
 
+    // Incomplete day with 10:25:31 AM -> 12:01:35 PM (credited 12:00 PM) + unpaired 01:01:10 PM = 95m (1h 35m, no Incomplete label).
+    $incompleteDay = AttendanceDay::create([
+        'intern_profile_id' => $internA->id,
+        'work_date' => '2026-12-16',
+        'work_schedule_id' => $schedule->id,
+        'arrangement' => AttendanceArrangementEnum::FullDay,
+        'status' => AttendanceStatus::Incomplete,
+        'rendered_minutes' => 0,
+    ]);
+    AttendanceScan::create([
+        'attendance_day_id' => $incompleteDay->id,
+        'scan_type' => AttendanceSession::MorningIn,
+        'recorded_at' => CarbonImmutable::parse('2026-12-16 10:25:31', 'Asia/Manila')->utc(),
+        'method' => ScanMethod::Qr,
+        'is_late' => true,
+        'recorded_by' => $admin->id,
+    ]);
+    AttendanceScan::create([
+        'attendance_day_id' => $incompleteDay->id,
+        'scan_type' => AttendanceSession::MorningOut,
+        'recorded_at' => CarbonImmutable::parse('2026-12-16 12:01:35', 'Asia/Manila')->utc(),
+        'method' => ScanMethod::Qr,
+        'is_late' => false,
+        'recorded_by' => $admin->id,
+    ]);
+    AttendanceScan::create([
+        'attendance_day_id' => $incompleteDay->id,
+        'scan_type' => AttendanceSession::AfternoonIn,
+        'recorded_at' => CarbonImmutable::parse('2026-12-16 13:01:10', 'Asia/Manila')->utc(),
+        'method' => ScanMethod::Qr,
+        'is_late' => false,
+        'recorded_by' => $admin->id,
+    ]);
+    app(DaySummaryService::class)->recalculate($incompleteDay);
+
+    // 0-minute incomplete day (07:55:57 AM only) must render blank remarks, never "Incomplete".
+    recordDayWithScans($internA, $schedule, $admin, '2026-12-17', AttendanceStatus::Incomplete, 0, includeMorningOnly: true);
+
     Holiday::create([
         'name' => 'Rizal Day',
         'holiday_date' => '2026-12-30',
@@ -373,8 +412,13 @@ it('renders the printable OJT-DTR Blade template for the authenticated intern mo
         ->assertSee('SANTIAGO, RYAN A.')
         ->assertSee('Dec. 1, 2026 to Dec. 31, 2026')
         ->assertSee('08:00 am')
+        ->assertSee('10:25 am')
         ->assertSee('12:00 pm')
         ->assertSee('01:00 pm')
+        ->assertSee('01:01 pm')
         ->assertSee('05:00 pm')
+        ->assertSee('8h')
+        ->assertSee('1h 35m')
+        ->assertDontSee('Incomplete')
         ->assertSee('HOLIDAY');
 });

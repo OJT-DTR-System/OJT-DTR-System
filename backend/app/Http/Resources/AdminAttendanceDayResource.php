@@ -7,6 +7,8 @@ namespace App\Http\Resources;
 use App\Enums\AttendanceSession;
 use App\Models\AttendanceDay;
 use App\Models\AttendanceScan;
+use App\Models\WorkSchedule;
+use App\Services\Attendance\CreditedTimeResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -24,6 +26,8 @@ class AdminAttendanceDayResource extends JsonResource
         $effectiveScans = $this->relationLoaded('scans')
             ? $this->effectiveScans()
             : [];
+        $schedule = $this->relationLoaded('workSchedule') ? $this->workSchedule : null;
+        $creditedTimeResolver = new CreditedTimeResolver;
 
         return [
             'id' => $this->id,
@@ -49,10 +53,10 @@ class AdminAttendanceDayResource extends JsonResource
                     'course' => $this->internProfile->course,
                 ];
             }),
-            'morning_in' => $this->whenLoaded('scans', fn (): ?array => $this->formatSlot($effectiveScans[AttendanceSession::MorningIn->value] ?? null)),
-            'morning_out' => $this->whenLoaded('scans', fn (): ?array => $this->formatSlot($effectiveScans[AttendanceSession::MorningOut->value] ?? null)),
-            'afternoon_in' => $this->whenLoaded('scans', fn (): ?array => $this->formatSlot($effectiveScans[AttendanceSession::AfternoonIn->value] ?? null)),
-            'afternoon_out' => $this->whenLoaded('scans', fn (): ?array => $this->formatSlot($effectiveScans[AttendanceSession::AfternoonOut->value] ?? null)),
+            'morning_in' => $this->whenLoaded('scans', fn (): ?array => $this->formatSlot($effectiveScans[AttendanceSession::MorningIn->value] ?? null, $schedule, $creditedTimeResolver)),
+            'morning_out' => $this->whenLoaded('scans', fn (): ?array => $this->formatSlot($effectiveScans[AttendanceSession::MorningOut->value] ?? null, $schedule, $creditedTimeResolver)),
+            'afternoon_in' => $this->whenLoaded('scans', fn (): ?array => $this->formatSlot($effectiveScans[AttendanceSession::AfternoonIn->value] ?? null, $schedule, $creditedTimeResolver)),
+            'afternoon_out' => $this->whenLoaded('scans', fn (): ?array => $this->formatSlot($effectiveScans[AttendanceSession::AfternoonOut->value] ?? null, $schedule, $creditedTimeResolver)),
             'scans' => $this->whenLoaded('scans', function (): array {
                 return $this->scans
                     ->sortBy('id')
@@ -68,19 +72,27 @@ class AdminAttendanceDayResource extends JsonResource
      *
      * @return array<string, mixed>|null
      */
-    private function formatSlot(?AttendanceScan $scan): ?array
-    {
+    private function formatSlot(
+        ?AttendanceScan $scan,
+        ?WorkSchedule $schedule,
+        CreditedTimeResolver $creditedTimeResolver,
+    ): ?array {
         if ($scan === null) {
             return null;
         }
 
         $manila = CarbonImmutable::instance($scan->recorded_at)->setTimezone('Asia/Manila');
+        $credited = $schedule !== null ? $creditedTimeResolver->credit($scan, $schedule) : $manila;
+        $isLateOutScan = $schedule !== null && $creditedTimeResolver->isLateOutScan($scan, $schedule);
 
         return [
             'id' => $scan->id,
             'recorded_at' => $manila->toIso8601String(),
             'recorded_time' => $manila->format('g:i A'),
             'recorded_time_24' => $manila->format('H:i'),
+            'credited_at' => $credited->toIso8601String(),
+            'credited_time' => $credited->format('g:i A'),
+            'is_late_out_scan' => $isLateOutScan,
             'is_late' => $scan->is_late,
             'method' => $scan->method->value,
             'reason' => $scan->reason,

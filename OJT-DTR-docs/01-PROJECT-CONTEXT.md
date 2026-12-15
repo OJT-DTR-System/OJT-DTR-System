@@ -126,21 +126,31 @@ or Time Out manually.** The backend decides the action.
 
 ### Sessions
 
-Four attendance events per full day:
+Four attendance events per full day, recorded **in strict sequence** (no blank gaps between morning/afternoon pairs):
 
 1. Morning Time In
 2. Morning Time Out
 3. Afternoon Time In
 4. Afternoon Time Out
 
+**Sequential resolution & credited time rules:**
+- Each scan fills the **next empty session** for the intern's date arrangement (`Morning In → Morning Out → Afternoon In → Afternoon Out`).
+- **Morning-absent exception:** If Morning In is blank and the first scan is at or after `afternoon_in_opens` (default `12:45 PM`), morning stays blank (absent) and the scan records **Afternoon Time In**.
+- **Credited vs. recorded time:** The raw scan timestamp (`recorded_at`) is always stored unchanged in UTC for auditability. Display and hour calculations derive the credited time from the date's schedule:
+  - **Morning Time In** before `morning_in_opens` (default `7:00 AM`) → credited and shown as `7:00 AM`; late if after `morning_in_late_after` (default `8:00 AM`).
+  - **Morning Time Out** after `morning_out_opens` (default `12:00 PM`) → credited and shown as `12:00 PM` (never marked late). If a QR Morning Time Out is scanned after `morning_out_closes` (default `12:20 PM`), an informational **Late Out** indicator is displayed in the app UI (showing the real scan time) without blocking hours or requiring admin approval.
+  - **Afternoon Time In** opens at `afternoon_in_opens` (default `12:45 PM`); scans before `afternoon_start` (default `1:00 PM`) are credited and shown as `1:00 PM`; late if after `afternoon_in_late_after` (default `1:15 PM`).
+  - **Afternoon Time Out** is credited at actual time up to `day_closes` (default `7:00 PM`), with daily total capped at `max_minutes_per_day`.
+- **Double-scan protection:** Minimum `min_scan_gap_minutes` (default `10` min) between `In → Out` of the same half-day; `5` seconds between `Morning Out → Afternoon In` so an intern who forgot Morning Out can immediately scan Afternoon In right after.
+
 Example schedule (configurable, not hardcoded):
 
-| Session            | Example Schedule |
-| ------------------ | ---------------- |
-| Morning Time In    | 7:00–8:00 AM     |
-| Morning Time Out   | 12:00 PM         |
-| Afternoon Time In  | 1:00 PM          |
-| Afternoon Time Out | 6:00 PM          |
+| Session            | Example Schedule                                                |
+| ------------------ | --------------------------------------------------------------- |
+| Morning Time In    | Credits from 7:00 AM; late after 8:00 AM                        |
+| Morning Time Out   | Lunch cutoff 12:00 PM; normal out until 12:20 PM                |
+| Afternoon Time In  | Opens 12:45 PM; credits from 1:00 PM; late after 1:15 PM        |
+| Afternoon Time Out | Actual time up to 7:00 PM (daily cap 10h)                       |
 
 ### Validation checks (in order)
 
@@ -230,6 +240,7 @@ Interns only see their own records.
 
 - Only valid rendered hours count toward completion.
 - Lunch breaks are never counted.
+- Hours are computed from each scan's **credited time** (early AM In → `morning_in_opens`, late AM Out → `morning_out_opens`, early PM In → `afternoon_start`) while preserving raw `recorded_at` timestamps unchanged.
 - No double-counting of sessions.
 - Holidays do not automatically add hours.
 - Administrative corrections recalculate totals.
@@ -390,10 +401,10 @@ Do not add features outside this list without approval.
 1. Only approved interns can record attendance.
 2. Each intern has one active QR identifier.
 3. A QR scan records at most one valid attendance action.
-4. The action depends on the schedule and existing records for that date.
+4. The action follows the strict sequential order (`Morning In → Morning Out → Afternoon In → Afternoon Out`) based on the schedule, arrangement, and existing records for that date (skipping to Afternoon In only when Morning In is blank at or after `afternoon_in_opens`).
 5. A full working day has four attendance events.
 6. Half-day arrangements are controlled by the administrator.
-7. Rendered hours are calculated from actual timestamps.
+7. Rendered hours are calculated from credited timestamps derived from immutable raw scan timestamps and the date's schedule.
 8. Lunch breaks are never counted.
 9. Late attendance must be identified.
 10. Interns cannot modify attendance records.

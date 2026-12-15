@@ -127,16 +127,15 @@
         table.grid thead tr:last-child  { height: 3.76mm; }
         table.grid thead th { text-align: center; line-height: 1; }
         table.grid thead th.big { font-size: 9pt; }
-        table.grid thead th.rem { padding-right: 3.4mm; }
         table.grid thead th.grp { font-size: 7.1pt; }
         table.grid thead th.sub { font-size: 5.3pt; }
         table.grid thead th.sub:nth-child(1), table.grid thead th.grp:nth-child(2) { border-left-width: 0.6pt; }
 
         table.grid tbody tr { height: 5.23mm; }
-        table.grid tbody td { font-size: 7.2pt; line-height: 1; text-align: left; padding-left: 0.8mm; }
-        table.grid tbody td.date { font-size: 7.7pt; padding-left: 1.3mm; }
-        table.grid tbody td.rem { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-        table.grid tbody td.holiday-stamp { font-weight: bold; letter-spacing: 0.3pt; text-align: center; padding-left: 0; }
+        table.grid tbody td { font-size: 7.2pt; line-height: 1; text-align: center; padding: 0 0.4mm; }
+        table.grid tbody td.date { font-size: 7.7pt; text-align: left; padding: 0 0 0 1.3mm; }
+        table.grid tbody td.rem { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; }
+        table.grid tbody td.holiday-stamp { font-weight: bold; letter-spacing: 0.3pt; }
         table.grid tbody td:nth-child(2) { border-left-width: 0.6pt; }
         table.grid tbody tr:first-child td { border-top-width: 0.5pt; }
 

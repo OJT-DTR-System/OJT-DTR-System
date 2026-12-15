@@ -19,10 +19,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'morning_out_opens',
     'morning_out_closes',
     'afternoon_in_opens',
+    'afternoon_start',
     'afternoon_in_late_after',
     'afternoon_out_opens',
     'day_closes',
     'grace_minutes',
+    'min_scan_gap_minutes',
     'required_minutes_per_day',
     'max_minutes_per_day',
     'created_by',
@@ -37,6 +39,7 @@ class WorkSchedule extends Model
         return [
             'effective_from' => 'date',
             'grace_minutes' => 'integer',
+            'min_scan_gap_minutes' => 'integer',
             'required_minutes_per_day' => 'integer',
             'max_minutes_per_day' => 'integer',
         ];

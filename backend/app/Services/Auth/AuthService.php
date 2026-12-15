@@ -20,6 +20,7 @@ class AuthService
     public function __construct(
         private readonly AuditLogger $auditLogger,
     ) {}
+
     /**
      * @param  array<string, mixed>  $data
      */

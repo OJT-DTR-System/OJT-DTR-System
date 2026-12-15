@@ -198,8 +198,8 @@ it('returns invalid_time outside schedule windows and completed for morning-only
 
     Sanctum::actingAs($admin);
 
-    // Before schedule opens
-    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 06:30:00', 'Asia/Manila'));
+    // After day closes -> invalid_time
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 20:30:00', 'Asia/Manila'));
     $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])
         ->assertOk()
         ->assertJsonPath('data.state', 'invalid_time')
@@ -284,7 +284,7 @@ it('assigns late-night Asia/Manila scans to the correct Manila work date while s
         ->assertOk()
         ->assertJsonPath('data.state', 'success')
         ->assertJsonPath('data.work_date', '2026-12-14')
-        ->assertJsonPath('data.session', 'afternoon_out');
+        ->assertJsonPath('data.session', 'afternoon_in');
 
     $scan = AttendanceScan::query()->firstOrFail();
     expect($scan->attendanceDay->work_date->toDateString())->toBe('2026-12-14')
@@ -352,4 +352,77 @@ it('returns active schedule and today\'s recent scans in one bootstrap payload',
 
     expect($response->json('data.recent_scans.0.session'))->toBe('morning_in')
         ->and($response->json('data.recent_scans.0.work_date'))->toBe('2026-12-14');
+});
+
+it('handles forgotten morning out sequentially with late-out indicator and allows immediate afternoon_in after 5 seconds', function (): void {
+    $admin = createScannerAdmin();
+    createScannerSchedule($admin, [
+        'morning_in_opens' => '07:00:00',
+        'morning_in_late_after' => '08:00:00',
+        'morning_out_opens' => '12:00:00',
+        'morning_out_closes' => '12:20:00',
+        'afternoon_in_opens' => '12:45:00',
+        'afternoon_start' => '13:00:00',
+        'afternoon_in_late_after' => '13:15:00',
+        'afternoon_out_opens' => '18:00:00',
+        'day_closes' => '19:00:00',
+        'grace_minutes' => 0,
+        'min_scan_gap_minutes' => 10,
+    ]);
+    [, $intern, $qr] = createInternWithQr($admin);
+
+    Sanctum::actingAs($admin);
+
+    // 1) Early Morning In at 6:30 AM -> credited as 7:00 AM, not late.
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 06:30:00', 'Asia/Manila'));
+    $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])
+        ->assertOk()
+        ->assertJsonPath('data.state', 'success')
+        ->assertJsonPath('data.session', 'morning_in')
+        ->assertJsonPath('data.credited_time', '7:00 AM')
+        ->assertJsonPath('data.is_late', false)
+        ->assertJsonPath('data.is_late_out_scan', false);
+
+    // 2) Accidental double scan 2 minutes later -> blocked as duplicate citing already-recorded morning_in.
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 06:32:00', 'Asia/Manila'));
+    $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])
+        ->assertOk()
+        ->assertJsonPath('data.state', 'duplicate')
+        ->assertJsonPath('data.session', 'morning_in');
+
+    // 3) Forgot Morning Out, scans at 1:10 PM -> recorded as Morning Out, credited 12:00 PM, Late Out indicator true.
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 13:10:00', 'Asia/Manila'));
+    $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])
+        ->assertOk()
+        ->assertJsonPath('data.state', 'success')
+        ->assertJsonPath('data.session', 'morning_out')
+        ->assertJsonPath('data.credited_time', '12:00 PM')
+        ->assertJsonPath('data.is_late', false)
+        ->assertJsonPath('data.is_late_out_scan', true);
+
+    // 4) Camera double-flash 2 seconds later -> blocked as duplicate.
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 13:10:02', 'Asia/Manila'));
+    $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])
+        ->assertOk()
+        ->assertJsonPath('data.state', 'duplicate');
+
+    // 5) Intentional 2nd scan 5 seconds later -> recorded as Afternoon In at 1:10 PM, not late.
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 13:10:05', 'Asia/Manila'));
+    $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])
+        ->assertOk()
+        ->assertJsonPath('data.state', 'success')
+        ->assertJsonPath('data.session', 'afternoon_in')
+        ->assertJsonPath('data.credited_time', '1:10 PM')
+        ->assertJsonPath('data.is_late', false)
+        ->assertJsonPath('data.is_late_out_scan', false);
+
+    // 6) Afternoon Out at 6:00 PM -> 5h morning (7:00-12:00) + 4h50m afternoon (1:10-6:00) = 590m.
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 18:00:00', 'Asia/Manila'));
+    $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])
+        ->assertOk()
+        ->assertJsonPath('data.state', 'success')
+        ->assertJsonPath('data.session', 'afternoon_out');
+
+    $day = AttendanceDay::query()->where('intern_profile_id', $intern->id)->firstOrFail();
+    expect($day->rendered_minutes)->toBe(590);
 });

@@ -164,3 +164,64 @@ it('prevents double counting when duplicate session scans are present', function
 
     expect($calculator->calculate($scans, $schedule, AttendanceArrangement::FullDay))->toBe(480);
 });
+
+it('calculates hours using credited start and cutoff times (6:15 AM -> 7:00 AM, 1:10 PM AM Out -> 12:00 PM, 12:50 PM PM In -> 1:00 PM)', function (): void {
+    $calculator = new RenderedHoursCalculator;
+    $schedule = new WorkSchedule([
+        'name' => 'Default 10h',
+        'working_days' => '1,2,3,4',
+        'morning_in_opens' => '07:00:00',
+        'morning_in_late_after' => '08:00:00',
+        'morning_out_opens' => '12:00:00',
+        'morning_out_closes' => '12:20:00',
+        'afternoon_in_opens' => '12:45:00',
+        'afternoon_start' => '13:00:00',
+        'afternoon_in_late_after' => '13:15:00',
+        'afternoon_out_opens' => '18:00:00',
+        'day_closes' => '19:00:00',
+        'grace_minutes' => 0,
+        'min_scan_gap_minutes' => 10,
+        'required_minutes_per_day' => 600,
+        'max_minutes_per_day' => 600,
+    ]);
+
+    // Early AM In (6:15 -> 7:00), late AM Out (12:15 -> 12:00), early PM In (12:50 -> 1:00), PM Out (6:00) = 10h (600m).
+    $earlyNormal = [
+        makeScan(AttendanceSession::MorningIn, '2026-12-14 06:15:00', 1),
+        makeScan(AttendanceSession::MorningOut, '2026-12-14 12:15:00', 2),
+        makeScan(AttendanceSession::AfternoonIn, '2026-12-14 12:50:00', 3),
+        makeScan(AttendanceSession::AfternoonOut, '2026-12-14 18:00:00', 4),
+    ];
+
+    // Forgot AM Out, scanned at 1:10 PM (credited 12:00 -> 5h) + PM In 1:10 PM to 6:00 PM (4h50m = 290m) = 590m.
+    $forgotAmOut = [
+        makeScan(AttendanceSession::MorningIn, '2026-12-14 07:00:00', 1),
+        makeScan(AttendanceSession::MorningOut, '2026-12-14 13:10:00', 2),
+        makeScan(AttendanceSession::AfternoonIn, '2026-12-14 13:10:00', 3),
+        makeScan(AttendanceSession::AfternoonOut, '2026-12-14 18:00:00', 4),
+    ];
+
+    expect($calculator->calculate($earlyNormal, $schedule, AttendanceArrangement::FullDay))->toBe(600)
+        ->and($calculator->calculate($forgotAmOut, $schedule, AttendanceArrangement::FullDay))->toBe(590);
+});
+
+it('computes duration at minute resolution so non-zero scan seconds match displayed DTR times', function (): void {
+    $calculator = new RenderedHoursCalculator;
+    $schedule = makeHoursSchedule();
+
+    // 10:25:31 AM -> 12:01:35 PM (credited 12:00:00 PM) + unpaired 01:01:10 PM = 95 minutes (1h 35m), not 94m.
+    $partialWithSeconds = [
+        makeScan(AttendanceSession::MorningIn, '2026-12-14 10:25:31', 1),
+        makeScan(AttendanceSession::MorningOut, '2026-12-14 12:01:35', 2),
+        makeScan(AttendanceSession::AfternoonIn, '2026-12-14 13:01:10', 3),
+    ];
+
+    // 08:00:45 AM -> 12:00:10 PM (credited 12:00:00 PM) = 240 minutes (4h), not 239m.
+    $onTimeWithSeconds = [
+        makeScan(AttendanceSession::MorningIn, '2026-12-14 08:00:45', 1),
+        makeScan(AttendanceSession::MorningOut, '2026-12-14 12:00:10', 2),
+    ];
+
+    expect($calculator->calculate($partialWithSeconds, $schedule, AttendanceArrangement::FullDay))->toBe(95)
+        ->and($calculator->calculate($onTimeWithSeconds, $schedule, AttendanceArrangement::FullDay))->toBe(240);
+});

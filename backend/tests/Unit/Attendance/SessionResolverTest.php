@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\AttendanceArrangement;
 use App\Enums\AttendanceSession;
+use App\Models\AttendanceScan;
 use App\Models\WorkSchedule;
 use App\Services\Attendance\SessionResolver;
 use Carbon\CarbonImmutable;
@@ -17,51 +18,93 @@ function makeSchedule(array $overrides = []): WorkSchedule
         'morning_in_late_after' => '08:00:00',
         'morning_out_opens' => '12:00:00',
         'morning_out_closes' => '12:20:00',
-        'afternoon_in_opens' => '12:55:00',
-        'afternoon_in_late_after' => '13:00:00',
-        'afternoon_out_opens' => '17:00:00',
-        'day_closes' => '20:00:00',
-        'grace_minutes' => 15,
+        'afternoon_in_opens' => '12:45:00',
+        'afternoon_start' => '13:00:00',
+        'afternoon_in_late_after' => '13:15:00',
+        'afternoon_out_opens' => '18:00:00',
+        'day_closes' => '19:00:00',
+        'grace_minutes' => 0,
+        'min_scan_gap_minutes' => 10,
         'required_minutes_per_day' => 600,
         'max_minutes_per_day' => 600,
     ], $overrides));
 }
 
-it('resolves all four sessions on a normal full working day', function (): void {
+/**
+ * @param  list<AttendanceSession>  $sessions
+ * @return array<string, AttendanceScan>
+ */
+function makeEffectiveScans(array $sessions): array
+{
+    $effective = [];
+    foreach ($sessions as $session) {
+        $effective[$session->value] = new AttendanceScan(['scan_type' => $session]);
+    }
+
+    return $effective;
+}
+
+it('resolves all four sessions strictly in order on a normal full working day', function (): void {
     $resolver = new SessionResolver;
     $schedule = makeSchedule();
 
     // 2026-12-14 is a Monday (ISO weekday 1).
-    expect($resolver->resolve(CarbonImmutable::parse('2026-12-14 07:00:00', 'Asia/Manila'), $schedule))
+    expect($resolver->resolve(CarbonImmutable::parse('2026-12-14 06:00:00', 'Asia/Manila'), $schedule))
         ->toBe(AttendanceSession::MorningIn)
         ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 08:30:00', 'Asia/Manila'), $schedule))
         ->toBe(AttendanceSession::MorningIn)
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:00:00', 'Asia/Manila'), $schedule))
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:00:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, makeEffectiveScans([AttendanceSession::MorningIn])))
         ->toBe(AttendanceSession::MorningOut)
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 13:00:00', 'Asia/Manila'), $schedule))
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:50:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, makeEffectiveScans([AttendanceSession::MorningIn, AttendanceSession::MorningOut])))
         ->toBe(AttendanceSession::AfternoonIn)
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 17:00:00', 'Asia/Manila'), $schedule))
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 18:00:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, makeEffectiveScans([AttendanceSession::MorningIn, AttendanceSession::MorningOut, AttendanceSession::AfternoonIn])))
         ->toBe(AttendanceSession::AfternoonOut)
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 20:00:00', 'Asia/Manila'), $schedule))
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 19:00:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, makeEffectiveScans([AttendanceSession::MorningIn, AttendanceSession::MorningOut, AttendanceSession::AfternoonIn])))
         ->toBe(AttendanceSession::AfternoonOut);
 });
 
-it('returns null before first session, during lunch break, and after day closes', function (): void {
+it('resolves forgotten morning out at 1:15 PM or 5:00 PM as morning_out, and early out at 10:00 AM as morning_out', function (): void {
+    $resolver = new SessionResolver;
+    $schedule = makeSchedule();
+    $withAmIn = makeEffectiveScans([AttendanceSession::MorningIn]);
+
+    expect($resolver->resolve(CarbonImmutable::parse('2026-12-14 10:00:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, $withAmIn))
+        ->toBe(AttendanceSession::MorningOut)
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 13:15:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, $withAmIn))
+        ->toBe(AttendanceSession::MorningOut)
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 17:00:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, $withAmIn))
+        ->toBe(AttendanceSession::MorningOut);
+});
+
+it('blocks afternoon_in before afternoon_in_opens and rejects scans after day closes', function (): void {
+    $resolver = new SessionResolver;
+    $schedule = makeSchedule();
+    $withMorning = makeEffectiveScans([AttendanceSession::MorningIn, AttendanceSession::MorningOut]);
+
+    // Pre-lunch 12:01 PM and early-out follow-up 11:00 AM cannot record AfternoonIn before 12:45 PM.
+    expect($resolver->resolve(CarbonImmutable::parse('2026-12-14 11:00:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, $withMorning))
+        ->toBeNull()
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:01:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, $withMorning))
+        ->toBeNull()
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:44:59', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, $withMorning))
+        ->toBeNull()
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:45:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, $withMorning))
+        ->toBe(AttendanceSession::AfternoonIn)
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 19:00:01', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, $withMorning))
+        ->toBeNull();
+});
+
+it('allows morning-absent interns to record afternoon_in at or after afternoon_in_opens, then afternoon_out', function (): void {
     $resolver = new SessionResolver;
     $schedule = makeSchedule();
 
-    expect($resolver->resolve(CarbonImmutable::parse('2026-12-14 06:59:59', 'Asia/Manila'), $schedule))
+    // No AM scans: lunch gap (12:00-12:44) is closed; 12:45+ records AfternoonIn, then AfternoonOut.
+    expect($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:15:00', 'Asia/Manila'), $schedule))
         ->toBeNull()
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:19:59', 'Asia/Manila'), $schedule))
-        ->toBe(AttendanceSession::MorningOut)
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:20:00', 'Asia/Manila'), $schedule))
-        ->toBeNull()
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:54:59', 'Asia/Manila'), $schedule))
-        ->toBeNull()
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:55:00', 'Asia/Manila'), $schedule))
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:50:00', 'Asia/Manila'), $schedule))
         ->toBe(AttendanceSession::AfternoonIn)
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 20:00:01', 'Asia/Manila'), $schedule))
-        ->toBeNull();
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 18:00:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, makeEffectiveScans([AttendanceSession::AfternoonIn])))
+        ->toBe(AttendanceSession::AfternoonOut);
 });
 
 it('returns null on a non-working day', function (): void {
@@ -79,14 +122,14 @@ it('respects morning-only and afternoon-only arrangements', function (): void {
 
     expect($resolver->resolve(CarbonImmutable::parse('2026-12-14 07:30:00', 'Asia/Manila'), $schedule, AttendanceArrangement::MorningOnly))
         ->toBe(AttendanceSession::MorningIn)
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:05:00', 'Asia/Manila'), $schedule, AttendanceArrangement::MorningOnly))
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:05:00', 'Asia/Manila'), $schedule, AttendanceArrangement::MorningOnly, makeEffectiveScans([AttendanceSession::MorningIn])))
         ->toBe(AttendanceSession::MorningOut)
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 13:05:00', 'Asia/Manila'), $schedule, AttendanceArrangement::MorningOnly))
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 13:05:00', 'Asia/Manila'), $schedule, AttendanceArrangement::MorningOnly, makeEffectiveScans([AttendanceSession::MorningIn, AttendanceSession::MorningOut])))
         ->toBeNull()
         ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 07:30:00', 'Asia/Manila'), $schedule, AttendanceArrangement::AfternoonOnly))
         ->toBeNull()
         ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 13:05:00', 'Asia/Manila'), $schedule, AttendanceArrangement::AfternoonOnly))
         ->toBe(AttendanceSession::AfternoonIn)
-        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 17:30:00', 'Asia/Manila'), $schedule, AttendanceArrangement::AfternoonOnly))
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 17:30:00', 'Asia/Manila'), $schedule, AttendanceArrangement::AfternoonOnly, makeEffectiveScans([AttendanceSession::AfternoonIn])))
         ->toBe(AttendanceSession::AfternoonOut);
 });
