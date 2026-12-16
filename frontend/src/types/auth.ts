@@ -4,6 +4,12 @@ export type AccountStatus = 'pending' | 'active' | 'rejected' | 'disabled'
 
 export type OjtStatus = 'ongoing' | 'completed'
 
+export interface InternOfficeSummary {
+  id: number
+  name: string
+  is_active: boolean
+}
+
 export interface InternProfile {
   id: number
   intern_code: string | null
@@ -12,6 +18,9 @@ export interface InternProfile {
   middle_name: string | null
   school: string
   course: string
+  office_id?: number | null
+  office?: InternOfficeSummary | null
+  section_unit?: string | null
   contact_number: string | null
   photo_url?: string | null
   required_minutes: number
@@ -50,6 +59,7 @@ export interface RegisterPayload {
   middle_name?: string
   school: string
   course: string
+  office_id: number
   contact_number?: string
   photo: File
   required_hours: number

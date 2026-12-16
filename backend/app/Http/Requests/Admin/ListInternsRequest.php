@@ -28,6 +28,7 @@ class ListInternsRequest extends FormRequest
                 AccountStatus::Disabled->value,
             ])],
             'ojt_status' => ['nullable', 'string', Rule::enum(OjtStatus::class)],
+            'office_id' => ['nullable', 'integer', Rule::exists('offices', 'id')],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ];
     }

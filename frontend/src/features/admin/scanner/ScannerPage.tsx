@@ -11,7 +11,6 @@ import {
   ScanLine,
   ShieldAlert,
   ShieldCheck,
-  UserRound,
   WifiOff,
   XCircle,
 } from "lucide-react";
@@ -122,10 +121,7 @@ function getManilaGreeting(date: Date = new Date()): string {
 
 /* Extract up to two initials for the intern avatar placeholder */
 function getInternInitials(name: string): string {
-  const parts = name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
@@ -272,7 +268,7 @@ export function ScannerPage({
   const hashClaimToken = extractClaimToken(location.hash);
   const rawClaimToken = activeKioskToken
     ? null
-    : (kioskKey?.trim() || hashClaimToken);
+    : kioskKey?.trim() || hashClaimToken;
   const pendingClaimToken =
     rawClaimToken && rawClaimToken !== consumedClaimToken
       ? rawClaimToken
@@ -636,7 +632,10 @@ export function ScannerPage({
         playScanFeedbackTone(toneForResultState(result.state));
 
         if (result.state === "success" && result.is_late_out_scan) {
-          const initialSeconds = Math.max(1, Math.ceil(lateOutCooldownMs / 1000));
+          const initialSeconds = Math.max(
+            1,
+            Math.ceil(lateOutCooldownMs / 1000),
+          );
           setLateOutRemainingSeconds(initialSeconds);
           scheduleAutoReset(lateOutCooldownMs);
           lateOutTickRef.current = window.setInterval(() => {
@@ -908,7 +907,9 @@ export function ScannerPage({
               <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
                 <div className="inline-flex items-center gap-2 rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface)]/90 px-3.5 py-1.5 text-[var(--kiosk-text-bright)]">
                   <span className="size-2 animate-pulse rounded-full bg-[var(--status-success)]" />
-                  <span className="text-xs font-medium">Ready for Next Scan</span>
+                  <span className="text-xs font-medium">
+                    Ready for Next Scan
+                  </span>
                 </div>
               </div>
             )}
@@ -937,19 +938,53 @@ export function ScannerPage({
           data-state={panelDataState}
           className="relative flex min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-soft)]"
         >
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--kiosk-border)] px-4 py-3">
-            <h2 className="text-xs font-semibold tracking-wide text-white">
-              Intern Greeting
+          {/* Top verdict band: state-tinted header carrying the live scan verdict */}
+          <div
+            className={`flex shrink-0 items-center justify-center gap-2 border-b px-5 py-3.5 text-center transition-colors ${
+              status.kind === "processing"
+                ? "border-[var(--status-info)]/30 bg-[var(--status-info)]/10 text-sky-200"
+                : status.kind === "network_error"
+                  ? "border-[var(--status-danger)]/35 bg-[var(--status-danger)]/15 text-red-200"
+                  : status.kind === "result"
+                    ? status.result.state === "success"
+                      ? "border-[var(--status-success)]/30 bg-[var(--status-success)]/15 text-emerald-200"
+                      : status.result.state === "completed"
+                        ? "border-[var(--status-info)]/30 bg-[var(--status-info)]/15 text-sky-200"
+                        : status.result.state === "duplicate" ||
+                            status.result.state === "invalid_time"
+                          ? "border-[var(--status-warning)]/35 bg-[var(--status-warning)]/15 text-amber-200"
+                          : "border-[var(--status-danger)]/35 bg-[var(--status-danger)]/15 text-red-200"
+                    : "border-[var(--kiosk-border)] text-white"
+            }`}
+          >
+            {status.kind === "result" && (
+              <ResultStateIcon state={status.result.state} />
+            )}
+            {status.kind === "network_error" && (
+              <WifiOff
+                className="size-4 shrink-0 text-red-300"
+                aria-hidden="true"
+              />
+            )}
+            <h2 className="truncate text-sm font-semibold tracking-tight">
+              {status.kind === "ready"
+                ? "Attendance Status"
+                : status.kind === "processing"
+                  ? "Verifying QR Code..."
+                  : status.kind === "network_error"
+                    ? "Server Unreachable"
+                    : status.result.message}
             </h2>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-5 text-center">
+          {/* Scrollable panel body: identity + attendance receipt */}
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-6 text-center">
             {status.kind === "ready" && (
               <div className="flex max-w-xs flex-col items-center">
-                <div className="flex size-20 items-center justify-center rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface-elevated)] text-[var(--kiosk-text-muted)]">
-                  <QrCode className="size-9 opacity-80" aria-hidden="true" />
+                <div className="flex size-24 items-center justify-center rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface-elevated)] text-[var(--kiosk-text-muted)]">
+                  <QrCode className="size-10 opacity-80" aria-hidden="true" />
                 </div>
-                <h3 className="mt-4 text-base font-semibold text-white">
+                <h3 className="mt-5 text-lg font-semibold text-white">
                   Ready to Scan
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-[var(--kiosk-text-muted)]">
@@ -968,7 +1003,7 @@ export function ScannerPage({
               >
                 <LoadingWave />
                 <h3 className="mt-4 text-base font-semibold text-white">
-                  Verifying QR Code...
+                  Checking Attendance...
                 </h3>
                 <p className="mt-1.5 text-xs text-[var(--kiosk-text-muted)]">
                   Please hold still for a moment.
@@ -980,126 +1015,87 @@ export function ScannerPage({
               <div
                 key={`err-${scanSeq}`}
                 role="alert"
-                className="animate-in fade-in zoom-in-95 flex w-full max-w-xs flex-col items-center duration-150"
+                className="animate-in fade-in zoom-in-95 flex w-full flex-col items-center duration-150"
               >
-                <div className="flex size-20 items-center justify-center rounded-full border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/15 text-red-300">
-                  <WifiOff className="size-9" aria-hidden="true" />
+                <div className="flex size-24 items-center justify-center rounded-full border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/15 text-red-300">
+                  <WifiOff className="size-10" aria-hidden="true" />
                 </div>
-                <h3 className="mt-4 text-base font-bold text-red-200">
-                  Server Unreachable
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-[var(--kiosk-text-soft)]">
+                <p className="mt-5 text-sm leading-relaxed text-[var(--kiosk-text-soft)]">
                   {status.message}
                 </p>
-                <button
-                  type="button"
-                  onClick={resetToReady}
-                  className="mt-5 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kiosk-border-strong)] bg-white/10 px-4 text-xs font-medium text-white transition-colors hover:bg-white/15"
-                >
-                  <RotateCcw className="size-3.5" aria-hidden="true" />
-                  Return to Ready
-                </button>
               </div>
             )}
 
             {status.kind === "result" && status.result.intern_name && (
               <div
                 key={`res-${scanSeq}`}
-                role="status"
-                aria-live="polite"
-                className="animate-in fade-in zoom-in-95 flex w-full max-w-xs flex-col items-center duration-150"
+                role={
+                  status.result.state === "success" ||
+                  status.result.state === "completed"
+                    ? "status"
+                    : "alert"
+                }
+                aria-live={
+                  status.result.state === "success" ||
+                  status.result.state === "completed"
+                    ? "polite"
+                    : "assertive"
+                }
+                className="animate-in fade-in zoom-in-95 flex w-full flex-col items-center duration-150"
               >
-                {/* Intern photo with initials fallback */}
-                <div
-                  aria-label={`${status.result.intern_name} avatar`}
-                  className={`relative flex size-24 items-center justify-center rounded-full border-2 bg-gradient-to-br from-[var(--kiosk-avatar-from)] to-[var(--kiosk-avatar-to)] text-2xl font-bold tracking-wide text-white shadow-lg ${
-                    status.result.state === "success"
-                      ? "border-[var(--status-success)]/70"
-                      : status.result.state === "completed"
-                        ? "border-[var(--status-info)]/70"
-                        : status.result.state === "duplicate" ||
-                            status.result.state === "invalid_time"
-                          ? "border-[var(--status-warning)]/70"
-                          : "border-[var(--status-danger)]/70"
-                  }`}
-                >
-                  {status.result.photo_url ? (
-                    <img
-                      src={status.result.photo_url}
-                      alt={status.result.intern_name}
-                      className="size-full rounded-full object-cover"
-                    />
-                  ) : (
-                    <span>{getInternInitials(status.result.intern_name)}</span>
-                  )}
-                  <span className="absolute -right-0.5 -bottom-0.5 flex size-7 items-center justify-center rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface)] text-[var(--kiosk-text-muted)]">
-                    <UserRound className="size-3.5" aria-hidden="true" />
-                  </span>
-                </div>
+                {/* Large intern profile photo with instant initials fallback & semantic outcome badge */}
+                <InternScanAvatar
+                  name={status.result.intern_name}
+                  photoUrl={status.result.photo_url}
+                  state={status.result.state}
+                />
+
+                {/* Intern identity */}
+                <h3 className="mt-4 text-xl font-bold leading-snug tracking-tight text-white sm:text-2xl">
+                  {status.result.intern_name}
+                </h3>
 
                 {status.result.state === "success" && (
-                  <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                  <p className="mt-1 text-sm font-medium text-emerald-300">
                     {getManilaGreeting()}
                   </p>
                 )}
 
-                <h3
-                  className={`text-lg font-bold leading-snug text-white ${
-                    status.result.state === "success" ? "mt-1" : "mt-4"
-                  }`}
-                >
-                  {status.result.intern_name}
-                </h3>
-
-                {status.result.intern_code && (
-                  <p className="mt-0.5 font-mono text-[11px] text-[var(--kiosk-text-muted)]">
-                    {status.result.intern_code}
-                  </p>
+                {/* Status badges */}
+                {(status.result.state !== "success" ||
+                  status.result.is_late ||
+                  status.result.is_late_out_scan) && (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                    {status.result.state !== "success" && (
+                      <StatePill state={status.result.state} />
+                    )}
+                    {status.result.state === "success" &&
+                      status.result.is_late && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-warning)]/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-[var(--status-warning)]/35">
+                          <AlertTriangle
+                            className="size-3"
+                            aria-hidden="true"
+                          />
+                          Marked Late
+                        </span>
+                      )}
+                    {status.result.state === "success" &&
+                      status.result.is_late_out_scan && (
+                        <span className="rounded-full bg-[var(--status-warning)]/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-[var(--status-warning)]/35">
+                          Late Out
+                        </span>
+                      )}
+                  </div>
                 )}
 
-                {/* Status headline */}
-                <div className="mt-3 flex items-center justify-center gap-1.5">
-                  <ResultStateIcon state={status.result.state} />
-                  <p
-                    className={`text-sm font-semibold ${
-                      status.result.state === "success"
-                        ? "text-emerald-300"
-                        : status.result.state === "completed"
-                          ? "text-sky-300"
-                          : status.result.state === "duplicate" ||
-                              status.result.state === "invalid_time"
-                            ? "text-amber-300"
-                            : "text-red-300"
-                    }`}
-                  >
-                    {status.result.message}
-                  </p>
-                </div>
-
-                {/* Success action/session/time details */}
+                {/* Full-width 2-row attendance receipt */}
                 {status.result.state === "success" && (
-                  <div className="mt-3.5 grid w-full grid-cols-3 gap-2 rounded-lg border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-elevated)] p-3 text-left text-xs">
-                    <div>
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-[var(--kiosk-text-muted)]">
-                        Action
+                  <div className="mt-5 w-full overflow-hidden rounded-xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-elevated)]">
+                    <div className="px-4 py-3 text-center">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--kiosk-text-muted)]">
+                        Credited Time
                       </p>
-                      <p className="mt-0.5 font-semibold text-white">
-                        {status.result.action ?? "—"}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-[var(--kiosk-text-muted)]">
-                        Session
-                      </p>
-                      <p className="mt-0.5 font-semibold text-white">
-                        {status.result.session_label ?? "—"}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-[var(--kiosk-text-muted)]">
-                        Time
-                      </p>
-                      <p className="mt-0.5 font-semibold tabular-nums text-white">
+                      <p className="mt-0.5 text-2xl font-bold tabular-nums tracking-tight text-white">
                         {status.result.credited_time ??
                           status.result.recorded_time ??
                           "—"}
@@ -1108,10 +1104,28 @@ export function ScannerPage({
                         status.result.recorded_at &&
                         status.result.credited_at !==
                           status.result.recorded_at && (
-                          <p className="text-[10px] tabular-nums text-[var(--kiosk-text-muted)]">
+                          <p className="mt-0.5 text-xs tabular-nums text-[var(--kiosk-text-muted)]">
                             Scanned {status.result.recorded_time}
                           </p>
                         )}
+                    </div>
+                    <div className="grid grid-cols-2 divide-x divide-[var(--kiosk-border)] border-t border-[var(--kiosk-border)] text-left">
+                      <div className="px-4 py-2.5">
+                        <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--kiosk-text-muted)]">
+                          Action
+                        </p>
+                        <p className="mt-0.5 text-sm font-semibold text-white">
+                          {status.result.action ?? "—"}
+                        </p>
+                      </div>
+                      <div className="px-4 py-2.5">
+                        <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--kiosk-text-muted)]">
+                          Session
+                        </p>
+                        <p className="mt-0.5 text-sm font-semibold text-white">
+                          {status.result.session_label ?? "—"}
+                        </p>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1119,7 +1133,7 @@ export function ScannerPage({
                 {/* Duplicate cooldown guidance */}
                 {status.result.state === "duplicate" &&
                   status.result.session_label && (
-                    <p className="mt-2.5 rounded-lg border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 px-3 py-2 text-xs font-medium text-amber-200">
+                    <p className="mt-4 w-full rounded-xl border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 px-4 py-3 text-xs font-medium leading-relaxed text-amber-200">
                       {status.result.retry_after_seconds &&
                       status.result.retry_after_seconds > 0
                         ? `${status.result.session_label} already recorded. Please wait ${
@@ -1130,37 +1144,6 @@ export function ScannerPage({
                         : `${status.result.session_label} already recorded today.`}
                     </p>
                   )}
-
-                {/* Status badges */}
-                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
-                  {status.result.state !== "success" && (
-                    <StatePill state={status.result.state} />
-                  )}
-                  {status.result.state === "success" &&
-                    status.result.is_late && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-warning)]/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-[var(--status-warning)]/35">
-                        <AlertTriangle className="size-3" aria-hidden="true" />
-                        Marked Late
-                      </span>
-                    )}
-                  {status.result.state === "success" &&
-                    status.result.is_late_out_scan && (
-                      <span className="rounded-full bg-[var(--status-warning)]/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-[var(--status-warning)]/35">
-                        Late Out
-                      </span>
-                    )}
-                </div>
-
-                {!isLateOutModal && (
-                  <button
-                    type="button"
-                    onClick={resetToReady}
-                    className="mt-5 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kiosk-border-strong)] bg-white/10 px-4 text-xs font-medium text-white transition-colors hover:bg-white/15"
-                  >
-                    <RotateCcw className="size-3.5" aria-hidden="true" />
-                    Scan Next Now
-                  </button>
-                )}
               </div>
             )}
 
@@ -1168,28 +1151,34 @@ export function ScannerPage({
               <div
                 key={`anon-${scanSeq}`}
                 role="alert"
-                className="animate-in fade-in zoom-in-95 flex w-full max-w-xs flex-col items-center duration-150"
+                className="animate-in fade-in zoom-in-95 flex w-full flex-col items-center duration-150"
               >
-                <div className="flex size-20 items-center justify-center rounded-full border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/15 text-red-300">
-                  <XCircle className="size-9" aria-hidden="true" />
+                <div className="flex size-24 items-center justify-center rounded-full border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/15 text-red-300">
+                  <XCircle className="size-10" aria-hidden="true" />
                 </div>
-                <h3 className="mt-4 text-base font-bold text-red-200">
-                  {status.result.message}
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-[var(--kiosk-text-soft)]">
+                <p className="mt-5 text-sm leading-relaxed text-[var(--kiosk-text-soft)]">
                   Please present a valid, active DSWD OJT QR ID card.
                 </p>
-                <button
-                  type="button"
-                  onClick={resetToReady}
-                  className="mt-5 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kiosk-border-strong)] bg-white/10 px-4 text-xs font-medium text-white transition-colors hover:bg-white/15"
-                >
-                  <RotateCcw className="size-3.5" aria-hidden="true" />
-                  Scan Next Now
-                </button>
               </div>
             )}
           </div>
+
+          {/* Pinned footer action for normal results & errors */}
+          {(status.kind === "result" || status.kind === "network_error") &&
+            !isLateOutModal && (
+              <div className="shrink-0 border-t border-[var(--kiosk-border)] px-5 py-3.5">
+                <button
+                  type="button"
+                  onClick={resetToReady}
+                  className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--kiosk-border-strong)] bg-white/10 px-4 text-sm font-medium text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                >
+                  <RotateCcw className="size-4" aria-hidden="true" />
+                  {status.kind === "network_error"
+                    ? "Return to Ready"
+                    : "Scan Next Now"}
+                </button>
+              </div>
+            )}
 
           {/* Bottom auto-reset countdown bar on the right panel for normal results & errors */}
           {(status.kind === "result" || status.kind === "network_error") &&
@@ -1290,7 +1279,52 @@ function ManilaDate() {
   );
 }
 
+/* Intern avatar: renders initials immediately and fades in photo on load, falling back cleanly on error */
+function InternScanAvatar({
+  name,
+  photoUrl,
+  state,
+}: {
+  name: string;
+  photoUrl?: string | null;
+  state: ScanResultState;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const showImage = Boolean(photoUrl) && !failed;
 
+  return (
+    <div
+      role={showImage ? undefined : "img"}
+      aria-label={showImage ? undefined : `${name} avatar`}
+      className={`relative flex size-32 items-center justify-center rounded-full border-[3px] bg-gradient-to-br from-[var(--kiosk-avatar-from)] to-[var(--kiosk-avatar-to)] text-4xl font-bold tracking-wide text-white shadow-lg sm:size-36 ${
+        state === "success"
+          ? "border-[var(--status-success)]/80"
+          : state === "completed"
+            ? "border-[var(--status-info)]/80"
+            : state === "duplicate" || state === "invalid_time"
+              ? "border-[var(--status-warning)]/80"
+              : "border-[var(--status-danger)]/80"
+      }`}
+    >
+      <span aria-hidden={showImage}>{getInternInitials(name)}</span>
+      {showImage && (
+        <img
+          src={photoUrl!}
+          alt={name}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          className={`absolute inset-0 size-full rounded-full object-cover transition-opacity duration-150 ${
+            loaded ? "opacity-100" : "opacity-0"
+          }`}
+        />
+      )}
+      <span className="absolute right-0.5 bottom-0.5 z-10 flex size-9 items-center justify-center rounded-full border-2 border-[var(--kiosk-surface)] bg-[var(--kiosk-bg)] shadow-md">
+        <ResultStateIcon state={state} />
+      </span>
+    </div>
+  );
+}
 
 function ResultStateIcon({ state }: { state: ScanResultState }) {
   if (state === "success") {
@@ -1330,7 +1364,9 @@ function ResultStateIcon({ state }: { state: ScanResultState }) {
       />
     );
   }
-  return <XCircle className="size-4 shrink-0 text-red-400" aria-hidden="true" />;
+  return (
+    <XCircle className="size-4 shrink-0 text-red-400" aria-hidden="true" />
+  );
 }
 
 function StatePill({ state }: { state: ScanResultState }) {

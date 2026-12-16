@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
@@ -30,6 +31,7 @@ import {
   type RegisterFormValues,
 } from "@/features/auth/schemas";
 import { authApi } from "@/lib/api/endpoints/auth";
+import { officesApi } from "@/lib/api/endpoints/offices";
 import { ApiError } from "@/lib/api/errors";
 
 const inputClass =
@@ -114,6 +116,7 @@ const STEPS: StepDefinition[] = [
       "last_name",
       "school",
       "course",
+      "office_id",
       "contact_number",
     ],
   },
@@ -143,6 +146,12 @@ export function RegisterPage() {
   const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const hasChangedStepRef = useRef(false);
 
+  const officesQuery = useQuery({
+    queryKey: ["public", "offices"],
+    queryFn: () => officesApi.listPublic(),
+    staleTime: 5 * 60 * 1000,
+  });
+
   const {
     control,
     register,
@@ -159,6 +168,7 @@ export function RegisterPage() {
       last_name: "",
       school: "",
       course: "",
+      office_id: 0,
       contact_number: "",
       required_hours: 500,
       start_date: "",
@@ -642,6 +652,45 @@ export function RegisterPage() {
                     {errors.course && (
                       <p id="course-error" className={errorClass}>
                         {errors.course.message}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Assigned Office / Division */}
+                  <div>
+                    <label htmlFor="office_id" className={labelClass}>
+                      Assigned Office / Division
+                    </label>
+                    <select
+                      id="office_id"
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.office_id)}
+                      aria-describedby={
+                        errors.office_id ? "office_id-error" : undefined
+                      }
+                      disabled={officesQuery.isPending}
+                      className={`${inputClass} cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}
+                      {...register("office_id", { valueAsNumber: true })}
+                    >
+                      <option value={0}>
+                        {officesQuery.isPending
+                          ? "Loading offices..."
+                          : "Select assigned office / division..."}
+                      </option>
+                      {(officesQuery.data ?? []).map((office) => (
+                        <option key={office.id} value={office.id}>
+                          {office.name}
+                        </option>
+                      ))}
+                    </select>
+                    {officesQuery.isError && (
+                      <p className={errorClass}>
+                        Unable to load offices. Please refresh and try again.
+                      </p>
+                    )}
+                    {errors.office_id && (
+                      <p id="office_id-error" className={errorClass}>
+                        {errors.office_id.message}
                       </p>
                     )}
                   </div>

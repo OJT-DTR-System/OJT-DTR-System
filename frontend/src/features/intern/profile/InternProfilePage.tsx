@@ -1,12 +1,13 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, Check, Copy, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, Camera, Check, CheckCircle2, Copy, Loader2, RefreshCw, Upload } from "lucide-react";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { EmptyState } from "@/components/common/EmptyState";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InternLanyardIdCard } from "@/features/intern/profile/InternLanyardIdCard";
+import { internsApi } from "@/lib/api/endpoints/interns";
 import { qrApi } from "@/lib/api/endpoints/qr";
 import { ApiError } from "@/lib/api/errors";
 import { formatManilaDate, formatManilaDateTime } from "@/lib/date/manila";
@@ -14,14 +15,67 @@ import { cn } from "@/lib/utils";
 
 /* Intern profile page showing lanyard flip ID pass and structured OJT/profile details */
 export function InternProfilePage() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const profile = user?.intern_profile;
+  const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
+
+  /* Maintain object URL preview for selected profile photo and revoke on change/unmount */
+  useEffect(() => {
+    if (!selectedFile) {
+      setPhotoPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(selectedFile);
+    setPhotoPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedFile]);
 
   const qrQuery = useQuery({
     queryKey: ["intern", "me", "qr"],
     queryFn: () => qrApi.getInternOwnQr(),
   });
+
+  const uploadPhotoMutation = useMutation({
+    mutationFn: (file: File) => internsApi.uploadOwnPhoto(file),
+    onSuccess: async () => {
+      setSelectedFile(null);
+      setPhotoError(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      await Promise.all([
+        refreshUser(),
+        queryClient.invalidateQueries({ queryKey: ["intern", "me", "qr"] }),
+      ]);
+      setPhotoNotice("Profile photo uploaded. Contact an administrator if you need to replace it later.");
+    },
+    onError: (err) => {
+      setPhotoError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to upload photo right now. Please try again.",
+      );
+    },
+  });
+
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null;
+    setPhotoError(null);
+    if (!file) {
+      setSelectedFile(null);
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setSelectedFile(null);
+      setPhotoError("Photo must be 2 MB or smaller (JPG, PNG, or WebP).");
+      return;
+    }
+    setSelectedFile(file);
+  }
 
   async function handleCopyInternId(code: string) {
     try {
@@ -74,9 +128,114 @@ export function InternProfilePage() {
 
   const card = qrQuery.data;
   const activeQr = card.qr_code?.is_active ? card.qr_code : null;
+  const hasPhoto = Boolean(profile?.photo_url || card.photo_url);
 
   return (
     <div className="space-y-6">
+      {photoNotice && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs text-emerald-900"
+        >
+          <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+          <span>{photoNotice}</span>
+        </div>
+      )}
+
+      {/* One-time ID photo upload card shown only when intern has no photo yet */}
+      {!hasPhoto && (
+        <section
+          aria-labelledby="upload-photo-heading"
+          className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 shadow-surface"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              {/* Live object-cover preview matching registration */}
+              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-amber-300 bg-white">
+                {photoPreviewUrl ? (
+                  <img
+                    src={photoPreviewUrl}
+                    alt="Profile photo preview"
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <Camera className="size-6 text-amber-700/70" aria-hidden="true" />
+                )}
+              </div>
+
+              <div className="min-w-0 space-y-1">
+                <h2
+                  id="upload-photo-heading"
+                  className="text-sm font-semibold text-amber-950"
+                >
+                  Upload Your ID Photo
+                </h2>
+                <p className="text-xs leading-relaxed text-amber-900/90">
+                  JPG, PNG, or WebP, max 2 MB. Once uploaded, only an administrator can replace it.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleFileChange}
+                aria-label="Choose profile photo"
+                className="hidden"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={uploadPhotoMutation.isPending}
+                onClick={() => fileInputRef.current?.click()}
+                className="cursor-pointer bg-white disabled:cursor-not-allowed"
+              >
+                {photoPreviewUrl ? "Change photo" : "Choose photo"}
+              </Button>
+              {photoPreviewUrl && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={uploadPhotoMutation.isPending}
+                  onClick={() => {
+                    setSelectedFile(null);
+                    setPhotoError(null);
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                  className="cursor-pointer text-amber-950 hover:bg-amber-100 disabled:cursor-not-allowed"
+                >
+                  Remove
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                disabled={!selectedFile || uploadPhotoMutation.isPending}
+                onClick={() => selectedFile && uploadPhotoMutation.mutate(selectedFile)}
+                className="cursor-pointer disabled:cursor-not-allowed"
+              >
+                {uploadPhotoMutation.isPending ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Upload className="size-3.5" aria-hidden="true" />
+                )}
+                {uploadPhotoMutation.isPending ? "Uploading…" : "Upload Photo"}
+              </Button>
+            </div>
+          </div>
+
+          {photoError && (
+            <p role="alert" className="mt-2 text-xs font-medium text-destructive">
+              {photoError}
+            </p>
+          )}
+        </section>
+      )}
+
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
         {/* Structured Intern Details panel (left on desktop) */}
         <section

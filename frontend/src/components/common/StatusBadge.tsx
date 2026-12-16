@@ -1,7 +1,8 @@
 import { cn } from '@/lib/utils'
+import type { AdminAttendanceStatus } from '@/types/attendance'
 import type { AccountStatus, OjtStatus } from '@/types/auth'
 
-type BadgeStatus = AccountStatus | OjtStatus
+type BadgeStatus = AccountStatus | OjtStatus | AdminAttendanceStatus
 
 /* Token-backed status badge styles meeting WCAG AA contrast against soft semantic tints */
 const STATUS_STYLES: Record<
@@ -37,6 +38,26 @@ const STATUS_STYLES: Record<
     label: 'Completed',
     pill: 'bg-[var(--status-success)]/10 text-[color-mix(in_srgb,var(--status-success)_65%,var(--dswd-navy))] border-[var(--status-success)]/25',
     dot: 'bg-[var(--status-success)]',
+  },
+  present: {
+    label: 'Present',
+    pill: 'bg-[var(--status-success)]/10 text-[color-mix(in_srgb,var(--status-success)_65%,var(--dswd-navy))] border-[var(--status-success)]/25',
+    dot: 'bg-[var(--status-success)]',
+  },
+  late: {
+    label: 'Late',
+    pill: 'bg-[var(--status-warning)]/12 text-[color-mix(in_srgb,var(--status-warning)_55%,var(--dswd-navy))] border-[var(--status-warning)]/30',
+    dot: 'bg-[var(--status-warning)]',
+  },
+  incomplete: {
+    label: 'Incomplete',
+    pill: 'bg-[var(--status-info)]/10 text-[color-mix(in_srgb,var(--status-info)_75%,var(--dswd-navy))] border-[var(--status-info)]/25',
+    dot: 'bg-[var(--status-info)]',
+  },
+  absent: {
+    label: 'Absent',
+    pill: 'bg-[var(--status-danger)]/10 text-[color-mix(in_srgb,var(--status-danger)_75%,var(--dswd-navy))] border-[var(--status-danger)]/25',
+    dot: 'bg-[var(--status-danger)]',
   },
 }
 

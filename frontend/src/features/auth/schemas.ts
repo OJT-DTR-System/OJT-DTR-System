@@ -27,6 +27,10 @@ export const registerSchema = z
     last_name: z.string().trim().min(1, 'Last name is required.').max(100),
     school: z.string().trim().min(1, 'School is required.').max(255),
     course: z.string().trim().min(1, 'Course is required.').max(255),
+    office_id: z
+      .number({ message: 'Assigned office is required.' })
+      .int('Assigned office is required.')
+      .positive('Assigned office is required.'),
     contact_number: z
       .string()
       .trim()

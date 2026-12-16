@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\Intern\DashboardController;
 use App\Http\Controllers\Api\V1\Intern\DtrController;
+use App\Http\Controllers\Api\V1\Intern\PhotoController;
 use App\Http\Controllers\Api\V1\Intern\QrCodeController;
 use Illuminate\Support\Facades\Route;
 
@@ -14,4 +15,5 @@ Route::prefix('intern')
         Route::get('/me/dashboard', [DashboardController::class, 'show']);
         Route::get('/me/dtr', [DtrController::class, 'index']);
         Route::get('/me/dtr/print', [DtrController::class, 'print']);
+        Route::post('/me/photo', [PhotoController::class, 'store']);
     });

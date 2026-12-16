@@ -77,23 +77,23 @@ class ScannerKioskService
     }
 
     /**
-     * Mint a single-use claim token expiring at 11:59:59 PM Asia/Manila on the Nth day, replacing any prior kiosk link.
+     * Mint a single-use claim token expiring at 11:59:59 PM Asia/Manila on the Nth day (or no expiry when null), replacing any prior kiosk link.
      *
      * @return array{
      *     status: 'pending',
      *     created_at: CarbonImmutable,
-     *     expires_at: CarbonImmutable,
+     *     expires_at: ?CarbonImmutable,
      *     last_used_at: null,
      *     created_by_name: string,
      *     claim_token: string
      * }
      */
-    public function generateLink(User $admin, int $durationDays, ?string $ipAddress = null): array
+    public function generateLink(User $admin, ?int $durationDays, ?string $ipAddress = null): array
     {
-        $days = max(1, $durationDays);
+        $days = $durationDays !== null ? max(1, $durationDays) : null;
         $nowManila = CarbonImmutable::now(self::MANILA_TZ);
-        $expiresAtManila = $nowManila->addDays($days - 1)->endOfDay();
-        $expiresAtUtc = $expiresAtManila->utc();
+        $expiresAtManila = $days !== null ? $nowManila->addDays($days - 1)->endOfDay() : null;
+        $expiresAtUtc = $expiresAtManila?->utc();
 
         return DB::transaction(function () use ($admin, $days, $expiresAtManila, $expiresAtUtc, $ipAddress): array {
             $replacedCount = PersonalAccessToken::query()
@@ -113,7 +113,7 @@ class ScannerKioskService
                 oldValues: $replacedCount > 0 ? ['replaced_tokens' => $replacedCount] : null,
                 newValues: [
                     'duration_days' => $days,
-                    'expires_at' => $expiresAtManila->toIso8601String(),
+                    'expires_at' => $expiresAtManila?->toIso8601String(),
                 ],
                 ipAddress: $ipAddress,
             );
@@ -162,7 +162,7 @@ class ScannerKioskService
 
             $expiresAtUtc = $locked->expires_at
                 ? CarbonImmutable::instance($locked->expires_at)->utc()
-                : CarbonImmutable::now(self::MANILA_TZ)->endOfDay()->utc();
+                : null;
 
             PersonalAccessToken::query()
                 ->whereIn('name', [self::CLAIM_TOKEN_NAME, self::DEVICE_TOKEN_NAME])
@@ -174,7 +174,7 @@ class ScannerKioskService
                 $expiresAtUtc,
             );
 
-            $expiresAtManilaIso = $expiresAtUtc->setTimezone(self::MANILA_TZ)->toIso8601String();
+            $expiresAtManilaIso = $expiresAtUtc?->setTimezone(self::MANILA_TZ)->toIso8601String();
 
             $this->auditLogger->log(
                 actor: $admin,

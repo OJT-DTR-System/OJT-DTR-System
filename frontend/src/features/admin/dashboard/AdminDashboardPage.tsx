@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  Activity,
   ArrowUpRight,
   CalendarDays,
   CheckCircle2,
@@ -7,6 +8,7 @@ import {
   Clock,
   GraduationCap,
   ShieldCheck,
+  Sparkles,
   UserCheck,
   Users,
   type LucideIcon,
@@ -29,12 +31,11 @@ import {
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { internsApi } from "@/lib/api/endpoints/interns";
-import { registrationsApi } from "@/lib/api/endpoints/registrations";
+import { dashboardApi } from "@/lib/api/endpoints/dashboard";
 import { cn } from "@/lib/utils";
 import type { User } from "@/types/auth";
 
-/* Module-scoped formatter for today's Asia/Manila date badge */
+/* Module-scoped formatters anchored to Asia/Manila */
 const TODAY_MANILA_FORMATTER = new Intl.DateTimeFormat("en-PH", {
   timeZone: "Asia/Manila",
   weekday: "short",
@@ -43,6 +44,48 @@ const TODAY_MANILA_FORMATTER = new Intl.DateTimeFormat("en-PH", {
   year: "numeric",
 });
 
+const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat("en-PH", {
+  timeZone: "Asia/Manila",
+  month: "short",
+  day: "numeric",
+});
+
+const ACTIVITY_TIME_FORMATTER = new Intl.DateTimeFormat("en-PH", {
+  timeZone: "Asia/Manila",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+function getTodayManilaLabel(): string {
+  return TODAY_MANILA_FORMATTER.format(new Date());
+}
+
+function formatShortDate(isoDate: string): string {
+  const parsed = new Date(`${isoDate}T00:00:00+08:00`);
+  return Number.isNaN(parsed.getTime())
+    ? isoDate
+    : SHORT_DATE_FORMATTER.format(parsed);
+}
+
+function formatActivityTimestamp(isoTimestamp: string | null): string {
+  if (!isoTimestamp) return "—";
+  const parsed = new Date(isoTimestamp);
+  return Number.isNaN(parsed.getTime())
+    ? isoTimestamp
+    : ACTIVITY_TIME_FORMATTER.format(parsed);
+}
+
+/* Convert dot-notation audit action keys into readable titles */
+function formatAuditAction(action: string): string {
+  return action
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 function formatFullName(user: User): string {
   const profile = user.intern_profile;
   if (!profile) return user.name;
@@ -50,7 +93,6 @@ function formatFullName(user: User): string {
   return `${profile.last_name}, ${profile.first_name}${middle}`;
 }
 
-/* Compact "Last, First" format for dense dashboard summary rows */
 function formatShortName(user: User): string {
   const profile = user.intern_profile;
   if (!profile) return user.name;
@@ -66,10 +108,6 @@ function getInitials(user: User): string {
   if (parts.length === 0) return "IN";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function getTodayManilaLabel(): string {
-  return TODAY_MANILA_FORMATTER.format(new Date());
 }
 
 type MetricTone = "amber" | "navy" | "emerald" | "violet";
@@ -152,6 +190,24 @@ const METRIC_TONES: Record<
     progressIndicator: "bg-violet-600",
   },
 };
+
+const SCANNER_STATUS_STYLES = {
+  active: {
+    label: "Scanner Active",
+    dot: "bg-emerald-500",
+    badge: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  },
+  pending: {
+    label: "Pending Activation",
+    dot: "bg-amber-500",
+    badge: "border-amber-200 bg-amber-50 text-amber-800",
+  },
+  inactive: {
+    label: "Scanner Inactive",
+    dot: "bg-slate-400",
+    badge: "border-border bg-card text-muted-foreground",
+  },
+} as const;
 
 interface MetricCardProps {
   label: string;
@@ -285,82 +341,75 @@ function MetricCard({
 
 export function AdminDashboardPage() {
   const { user } = useAuth();
-  const pendingQuery = useQuery({
-    queryKey: [
-      "admin",
-      "registrations",
-      { status: "pending", page: 1, per_page: 5 },
-    ],
-    queryFn: () => registrationsApi.list({ status: "pending", per_page: 5 }),
+
+  const dashboardQuery = useQuery({
+    queryKey: ["admin", "dashboard"],
+    queryFn: () => dashboardApi.getAdminDashboard(),
   });
 
-  const internsQuery = useQuery({
-    queryKey: ["admin", "interns", { page: 1, per_page: 5 }],
-    queryFn: () => internsApi.list({ per_page: 5 }),
-  });
+  const data = dashboardQuery.data;
+  const summary = data?.summary;
+  const upcomingHolidays = data?.upcoming_holidays ?? [];
+  const recentActivity = data?.recent_activity ?? [];
+  const pendingList = data?.pending_registrations ?? [];
+  const scannerKey = data?.scanner_status?.status ?? "inactive";
+  const scannerMeta = SCANNER_STATUS_STYLES[scannerKey];
 
-  const activeInternsQuery = useQuery({
-    queryKey: [
-      "admin",
-      "interns",
-      { account_status: "active", page: 1, per_page: 1 },
-    ],
-    queryFn: () => internsApi.list({ account_status: "active", per_page: 1 }),
-  });
+  const isLoading = dashboardQuery.isPending;
+  const hasPending = (summary?.pending_approvals ?? 0) > 0;
 
-  const ongoingInternsQuery = useQuery({
-    queryKey: [
-      "admin",
-      "interns",
-      { ojt_status: "ongoing", page: 1, per_page: 1 },
-    ],
-    queryFn: () => internsApi.list({ ojt_status: "ongoing", per_page: 1 }),
-  });
-
-  const pendingList = pendingQuery.data?.data ?? [];
-  const pendingTotal = pendingQuery.data?.meta.total;
-  const recentInterns = internsQuery.data?.data ?? [];
-  const totalInterns = internsQuery.data?.meta.total;
-  const activeTotal = activeInternsQuery.data?.meta.total;
-  const ongoingTotal = ongoingInternsQuery.data?.meta.total;
-
-  const hasPending = (pendingTotal ?? 0) > 0;
-  const activePercent =
-    totalInterns && totalInterns > 0 && activeTotal !== undefined
-      ? Math.round((activeTotal / totalInterns) * 100)
+  const approvedPercent =
+    summary && summary.total_interns > 0
+      ? Math.round((summary.approved_interns / summary.total_interns) * 100)
       : undefined;
   const ongoingPercent =
-    totalInterns && totalInterns > 0 && ongoingTotal !== undefined
-      ? Math.round((ongoingTotal / totalInterns) * 100)
+    summary && summary.total_interns > 0
+      ? Math.round((summary.ongoing_interns / summary.total_interns) * 100)
       : undefined;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={`Hi ${user?.name ?? "Admin"}`}
-        description="Overview of intern registrations and active OJT records."
+        description="Overview of intern registrations, upcoming holidays, and recent activity."
         actions={
-          <Badge
-            variant="outline"
-            className="h-7 gap-1.5 rounded-lg bg-card px-2.5 text-xs font-medium text-muted-foreground"
-          >
-            <CalendarDays
-              className="size-3.5 text-primary"
-              aria-hidden="true"
-            />
-            <span>{getTodayManilaLabel()}</span>
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/admin/scanner"
+              className={cn(
+                "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                scannerMeta.badge,
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn("size-2 rounded-full", scannerMeta.dot)}
+              />
+              <span>{scannerMeta.label}</span>
+            </Link>
+            <Badge
+              variant="outline"
+              className="h-7 gap-1.5 rounded-lg bg-card px-2.5 text-xs font-medium text-muted-foreground"
+            >
+              <CalendarDays
+                className="size-3.5 text-primary"
+                aria-hidden="true"
+              />
+              <span>{getTodayManilaLabel()}</span>
+            </Badge>
+          </div>
         }
       />
 
+      {/* Four top-level intern summary cards */}
       <section
         aria-label="Summary metrics"
         className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
       >
         <MetricCard
           label="Total Interns"
-          value={totalInterns}
-          isLoading={internsQuery.isPending}
+          value={summary?.total_interns}
+          isLoading={isLoading}
           to="/admin/interns"
           meta="All approved & active records"
           icon={Users}
@@ -368,8 +417,8 @@ export function AdminDashboardPage() {
         />
         <MetricCard
           label="Pending Approvals"
-          value={pendingTotal}
-          isLoading={pendingQuery.isPending}
+          value={summary?.pending_approvals}
+          isLoading={isLoading}
           to="/admin/registrations"
           meta={hasPending ? "Awaiting admin review" : "Queue is clear"}
           badgeText={hasPending ? "Action" : "Clear"}
@@ -377,29 +426,29 @@ export function AdminDashboardPage() {
           tone={hasPending ? "amber" : "emerald"}
         />
         <MetricCard
-          label="Active Accounts"
-          value={activeTotal}
-          isLoading={activeInternsQuery.isPending}
+          label="Approved Interns"
+          value={summary?.approved_interns}
+          isLoading={isLoading}
           to="/admin/interns"
           meta={
-            activePercent !== undefined
-              ? `${activePercent}% of registered interns`
+            approvedPercent !== undefined
+              ? `${approvedPercent}% active accounts`
               : "Enabled to sign in"
           }
           badgeText={
-            activePercent !== undefined ? `${activePercent}%` : undefined
+            approvedPercent !== undefined ? `${approvedPercent}%` : undefined
           }
           icon={ShieldCheck}
           tone="emerald"
         />
         <MetricCard
-          label="Ongoing OJT"
-          value={ongoingTotal}
-          isLoading={ongoingInternsQuery.isPending}
+          label="Ongoing Interns"
+          value={summary?.ongoing_interns}
+          isLoading={isLoading}
           to="/admin/interns"
           meta={
-            ongoingPercent !== undefined && totalInterns !== undefined
-              ? `${ongoingTotal} of ${totalInterns} rendering`
+            summary
+              ? `${summary.completed_interns} completed OJT`
               : "Currently rendering hours"
           }
           badgeText={
@@ -411,40 +460,31 @@ export function AdminDashboardPage() {
         />
       </section>
 
-      {/* Main dashboard split: 8/4 balance gives intern rows room without horizontal scroll */}
+      {/* Main dashboard split: Recent Activity (8) + Pending Registrations & Upcoming Holidays (4) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Recent intern records card */}
+        {/* Recent Activity (Audit Log) */}
         <Card
           size="sm"
           className="gap-0 border-border/80 py-0 data-[size=sm]:gap-0 data-[size=sm]:py-0 lg:col-span-8"
         >
-          {/* Card header with icon tile, live count badge, and directory shortcut */}
           <CardHeader className="border-b border-border/70 px-4 py-3">
             <div className="flex items-center gap-2.5">
               <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15">
-                <Users className="size-3.5" aria-hidden="true" />
+                <Activity className="size-3.5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <CardTitle className="flex items-center gap-1.5 text-[13px] leading-tight">
-                  <span>Intern Records</span>
-                  {totalInterns !== undefined && (
-                    <Badge
-                      variant="secondary"
-                      className="h-4 rounded-md px-1.5 py-0 text-[10px] font-semibold tabular-nums"
-                    >
-                      {totalInterns}
-                    </Badge>
-                  )}
+                <CardTitle className="text-[13px] leading-tight">
+                  Recent Activity
                 </CardTitle>
                 <CardDescription className="mt-0.5 text-[11px] leading-tight">
-                  Recently approved interns and their current OJT status.
+                  Latest administrative actions recorded in the audit trail.
                 </CardDescription>
               </div>
             </div>
             <CardAction>
               <Link
-                to="/admin/interns"
-                aria-label="View all intern records"
+                to="/admin/audit-logs"
+                aria-label="View full audit trail"
                 className={cn(
                   buttonVariants({ variant: "outline", size: "icon-sm" }),
                   "size-8 cursor-pointer rounded-md",
@@ -458,122 +498,66 @@ export function AdminDashboardPage() {
             </CardAction>
           </CardHeader>
 
-          {/* Intern records loading, empty, and scroll-free clickable row list */}
           <CardContent className="flex-1 px-0">
-            {internsQuery.isPending ? (
+            {isLoading ? (
               <div className="divide-y divide-border/60">
                 {Array.from({ length: 4 }).map((_, idx) => (
                   <div
-                    key={`intern-skel-${idx}`}
+                    key={`act-skel-${idx}`}
                     className="flex items-center justify-between px-4 py-2.5"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <Skeleton className="size-7 rounded-full" />
-                      <div className="space-y-1.5">
-                        <Skeleton className="h-3 w-36" />
-                        <Skeleton className="h-2.5 w-24" />
-                      </div>
+                    <div className="space-y-1.5">
+                      <Skeleton className="h-3 w-36" />
+                      <Skeleton className="h-2.5 w-48" />
                     </div>
-                    <Skeleton className="h-5 w-16 rounded-full" />
+                    <Skeleton className="h-3 w-20" />
                   </div>
                 ))}
               </div>
-            ) : recentInterns.length === 0 ? (
+            ) : recentActivity.length === 0 ? (
               <div className="flex flex-col items-center justify-center px-5 py-8 text-center">
                 <div className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground ring-1 ring-border/70">
-                  <Users className="size-4" aria-hidden="true" />
+                  <Activity className="size-4" aria-hidden="true" />
                 </div>
                 <p className="mt-2.5 text-xs font-medium text-foreground">
-                  No intern records yet
+                  No recent activity yet
                 </p>
                 <p className="mt-0.5 max-w-xs text-[11px] text-muted-foreground">
-                  Approved interns will appear here with their OJT progress.
+                  Approvals, corrections, and schedule updates will appear here.
                 </p>
               </div>
             ) : (
-              <div>
-                {/* Fixed-proportion column header aligned with clickable flex rows */}
-                <div
-                  aria-hidden="true"
-                  className="flex items-center gap-3 border-b border-border/60 bg-muted/35 px-4 py-2 text-[11px] font-medium text-muted-foreground"
-                >
-                  <span className="min-w-0 flex-1">Intern</span>
-                  <span className="hidden min-w-0 sm:block sm:w-[38%]">
-                    School
-                  </span>
-                  <span className="w-[88px] shrink-0 text-right">Status</span>
-                </div>
-
-                <div className="divide-y divide-border/60">
-                  {recentInterns.map((intern) => {
-                    const fullName = formatFullName(intern);
-                    const schoolLabel =
-                      intern.intern_profile?.school ?? intern.email;
-
-                    return (
-                      <Link
-                        key={intern.id}
-                        to={`/admin/interns/${intern.id}`}
-                        className="group/row flex cursor-pointer items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/35 focus-visible:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                      >
-                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                          <Avatar size="sm" className="ring-1 ring-border/70">
-                            <AvatarFallback className="bg-primary/8 text-[10px] font-semibold text-primary">
-                              {getInitials(intern)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="min-w-0">
-                            <p
-                              title={fullName}
-                              className="truncate text-xs font-medium text-foreground transition-colors group-hover/row:text-primary"
-                            >
-                              {formatShortName(intern)}
-                            </p>
-                            {intern.intern_profile?.intern_code && (
-                              <span className="mt-0.5 inline-flex items-center rounded bg-muted/80 px-1.5 py-px font-mono text-[10px] font-medium tabular-nums text-muted-foreground ring-1 ring-border/50">
-                                {intern.intern_profile.intern_code}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <p
-                          title={schoolLabel}
-                          className="hidden min-w-0 truncate text-xs text-muted-foreground sm:block sm:w-[38%]"
-                        >
-                          {schoolLabel}
-                        </p>
-
-                        <div className="flex w-[88px] shrink-0 justify-end">
-                          {intern.intern_profile ? (
-                            <StatusBadge
-                              status={intern.intern_profile.ojt_status}
-                              className="text-[11px]"
-                            />
-                          ) : (
-                            <StatusBadge
-                              status={intern.account_status}
-                              className="text-[11px]"
-                            />
-                          )}
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
+              <div className="divide-y divide-border/60">
+                {recentActivity.map((log) => (
+                  <div
+                    key={log.id}
+                    className="flex items-start justify-between gap-3 px-4 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-foreground">
+                        {formatAuditAction(log.action)}
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {log.actor?.name ?? "System"}
+                        {log.reason ? ` · ${log.reason}` : ""}
+                      </p>
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground tabular-nums">
+                      {formatActivityTimestamp(log.created_at)}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </CardContent>
 
-          {/* Compact footer summary when intern records are loaded */}
-          {!internsQuery.isPending && recentInterns.length > 0 && (
+          {!isLoading && recentActivity.length > 0 && (
             <CardFooter className="justify-between border-t border-border/60 bg-muted/20 px-4 py-2 text-[11px] text-muted-foreground">
               <span className="tabular-nums">
-                Showing {recentInterns.length} of{" "}
-                {totalInterns ?? recentInterns.length} records
+                Showing {recentActivity.length} latest entries
               </span>
               <Link
-                to="/admin/interns"
+                to="/admin/audit-logs"
                 className="-mr-1.5 inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 font-medium text-foreground/80 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span>See all</span>
@@ -583,180 +567,236 @@ export function AdminDashboardPage() {
           )}
         </Card>
 
-        {/* Pending registrations approval queue card */}
-        <Card
-          size="sm"
-          className={cn(
-            "gap-0 py-0 data-[size=sm]:gap-0 data-[size=sm]:py-0 lg:col-span-4",
-            hasPending ? "border-amber-200/80" : "border-border/80",
-          )}
-        >
-          {/* Queue header with status-tinted icon tile and review shortcut */}
-          <CardHeader
+        {/* Right column: Pending Registrations + Upcoming Holidays */}
+        <div className="space-y-4 lg:col-span-4">
+          {/* Pending registrations queue card */}
+          <Card
+            size="sm"
             className={cn(
-              "border-b px-4 py-3",
-              hasPending
-                ? "border-amber-200/70 bg-amber-50/35"
-                : "border-border/70",
+              "gap-0 py-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
+              hasPending ? "border-amber-200/80" : "border-border/80",
             )}
           >
-            <div className="flex items-center gap-2.5">
-              <div
-                className={cn(
-                  "flex size-7 shrink-0 items-center justify-center rounded-lg ring-1",
-                  hasPending
-                    ? "bg-amber-500/12 text-amber-700 ring-amber-500/20"
-                    : "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20",
-                )}
-              >
-                <UserCheck className="size-3.5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <CardTitle className="flex items-center gap-1.5 text-[13px] leading-tight">
-                  <span>Pending Registrations</span>
-                  {pendingTotal !== undefined && (
-                    <Badge
-                      variant={hasPending ? "outline" : "secondary"}
-                      className={cn(
-                        "h-4 rounded-md px-1.5 py-0 text-[10px] font-semibold tabular-nums",
-                        hasPending &&
-                          "border-amber-300/80 bg-amber-100/80 text-amber-800",
-                      )}
-                    >
-                      {pendingTotal}
-                    </Badge>
+            <CardHeader
+              className={cn(
+                "border-b px-4 py-3",
+                hasPending
+                  ? "border-amber-200/70 bg-amber-50/35"
+                  : "border-border/70",
+              )}
+            >
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={cn(
+                    "flex size-7 shrink-0 items-center justify-center rounded-lg ring-1",
+                    hasPending
+                      ? "bg-amber-500/12 text-amber-700 ring-amber-500/20"
+                      : "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20",
                   )}
-                </CardTitle>
-                <CardDescription className="mt-0.5 text-[11px] leading-tight">
-                  Intern applications awaiting approval.
-                </CardDescription>
-              </div>
-            </div>
-            <CardAction>
-              <Link
-                to="/admin/registrations"
-                aria-label="Review pending registrations"
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "icon-sm" }),
-                  "size-8 cursor-pointer rounded-md bg-card",
-                )}
-              >
-                <ArrowUpRight
-                  className="size-3.5 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </Link>
-            </CardAction>
-          </CardHeader>
-
-          {/* Pending queue loading, empty, and applicant list states */}
-          <CardContent className="flex-1 px-0">
-            {pendingQuery.isPending ? (
-              <div className="divide-y divide-border/60">
-                {Array.from({ length: 3 }).map((_, idx) => (
-                  <div
-                    key={`pending-skel-${idx}`}
-                    className="flex items-center justify-between px-4 py-2.5"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Skeleton className="size-7 rounded-full" />
-                      <div className="space-y-1.5">
-                        <Skeleton className="h-3 w-32" />
-                        <Skeleton className="h-2.5 w-40" />
-                      </div>
-                    </div>
-                    <Skeleton className="h-5 w-16 rounded-full" />
-                  </div>
-                ))}
-              </div>
-            ) : pendingList.length === 0 ? (
-              <div className="flex flex-col items-center justify-center px-5 py-8 text-center">
-                <div className="flex size-9 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500/20">
-                  <CheckCircle2 className="size-4" aria-hidden="true" />
+                >
+                  <UserCheck className="size-3.5" aria-hidden="true" />
                 </div>
-                <p className="mt-2.5 text-xs font-medium text-foreground">
-                  No pending registrations
-                </p>
-                <p className="mt-0.5 max-w-xs text-[11px] text-muted-foreground">
-                  All submitted intern applications have been reviewed.
-                </p>
+                <div className="min-w-0">
+                  <CardTitle className="flex items-center gap-1.5 text-[13px] leading-tight">
+                    <span>Pending Registrations</span>
+                    {summary && (
+                      <Badge
+                        variant={hasPending ? "outline" : "secondary"}
+                        className={cn(
+                          "h-4 rounded-md px-1.5 py-0 text-[10px] font-semibold tabular-nums",
+                          hasPending &&
+                            "border-amber-300/80 bg-amber-100/80 text-amber-800",
+                        )}
+                      >
+                        {summary.pending_approvals}
+                      </Badge>
+                    )}
+                  </CardTitle>
+                  <CardDescription className="mt-0.5 text-[11px] leading-tight">
+                    Intern applications awaiting approval.
+                  </CardDescription>
+                </div>
               </div>
-            ) : (
-              <div className="divide-y divide-border/60">
-                {pendingList.map((applicant) => {
-                  const fullName = formatFullName(applicant);
-                  const schoolLabel =
-                    applicant.intern_profile?.school ?? applicant.email;
+              <CardAction>
+                <Link
+                  to="/admin/registrations"
+                  aria-label="Review pending registrations"
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "icon-sm" }),
+                    "size-8 cursor-pointer rounded-md bg-card",
+                  )}
+                >
+                  <ArrowUpRight
+                    className="size-3.5 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </CardAction>
+            </CardHeader>
 
-                  return (
-                    <Link
-                      key={applicant.id}
-                      to="/admin/registrations"
-                      className="group/item flex cursor-pointer items-center justify-between gap-2.5 px-4 py-2.5 transition-colors hover:bg-amber-50/40 focus-visible:bg-amber-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            <CardContent className="px-0">
+              {isLoading ? (
+                <div className="divide-y divide-border/60">
+                  {Array.from({ length: 3 }).map((_, idx) => (
+                    <div
+                      key={`pending-skel-${idx}`}
+                      className="flex items-center justify-between px-4 py-2.5"
                     >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Avatar size="sm" className="ring-1 ring-amber-200/80">
-                          <AvatarFallback className="bg-amber-100/80 text-[10px] font-semibold text-amber-800">
-                            {getInitials(applicant)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <p
-                            title={fullName}
-                            className="truncate text-xs font-medium text-foreground transition-colors group-hover/item:text-amber-900"
-                          >
-                            {formatShortName(applicant)}
-                          </p>
-                          <p
-                            title={schoolLabel}
-                            className="truncate text-[11px] text-muted-foreground"
-                          >
-                            {schoolLabel}
-                          </p>
+                      <div className="flex items-center gap-2.5">
+                        <Skeleton className="size-7 rounded-full" />
+                        <div className="space-y-1.5">
+                          <Skeleton className="h-3 w-28" />
+                          <Skeleton className="h-2.5 w-36" />
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {applicant.intern_profile && (
-                          <Badge
-                            variant="secondary"
-                            className="hidden h-5 gap-1 rounded-md px-1.5 py-0 text-[10px] font-medium tabular-nums 2xl:inline-flex"
-                          >
-                            <Clock
-                              className="size-2.5 text-muted-foreground"
-                              aria-hidden="true"
-                            />
-                            {applicant.intern_profile.required_hours}h
-                          </Badge>
-                        )}
+                      <Skeleton className="h-5 w-14 rounded-full" />
+                    </div>
+                  ))}
+                </div>
+              ) : pendingList.length === 0 ? (
+                <div className="flex items-center gap-2.5 px-4 py-4 text-xs text-muted-foreground">
+                  <CheckCircle2
+                    className="size-4 shrink-0 text-emerald-600"
+                    aria-hidden="true"
+                  />
+                  <span>All submitted intern applications have been reviewed.</span>
+                </div>
+              ) : (
+                <div className="divide-y divide-border/60">
+                  {pendingList.map((applicant) => {
+                    const fullName = formatFullName(applicant);
+                    const schoolLabel =
+                      applicant.intern_profile?.school ?? applicant.email;
+
+                    return (
+                      <Link
+                        key={applicant.id}
+                        to="/admin/registrations"
+                        className="group/item flex cursor-pointer items-center justify-between gap-2.5 px-4 py-2.5 transition-colors hover:bg-amber-50/40"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Avatar size="sm" className="ring-1 ring-amber-200/80">
+                            <AvatarFallback className="bg-amber-100/80 text-[10px] font-semibold text-amber-800">
+                              {getInitials(applicant)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <p
+                              title={fullName}
+                              className="truncate text-xs font-medium text-foreground group-hover/item:text-amber-900"
+                            >
+                              {formatShortName(applicant)}
+                            </p>
+                            <p
+                              title={schoolLabel}
+                              className="truncate text-[11px] text-muted-foreground"
+                            >
+                              {schoolLabel}
+                            </p>
+                          </div>
+                        </div>
                         <StatusBadge
                           status={applicant.account_status}
-                          className="text-[11px]"
+                          className="shrink-0 text-[11px]"
                         />
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </CardContent>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
 
-          {/* Compact footer summary when pending applications exist */}
-          {!pendingQuery.isPending && pendingList.length > 0 && (
-            <CardFooter className="justify-between border-t border-border/60 bg-muted/20 px-4 py-2 text-[11px] text-muted-foreground">
-              <span className="tabular-nums">
-                Showing {pendingList.length} of{" "}
-                {pendingTotal ?? pendingList.length} pending
-              </span>
-              <Link
-                to="/admin/registrations"
-                className="-mr-1.5 inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 font-medium text-amber-800 transition-colors hover:text-amber-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span>Open queue</span>
-                <ChevronRight className="size-3" aria-hidden="true" />
-              </Link>
-            </CardFooter>
-          )}
-        </Card>
+            {!isLoading && pendingList.length > 0 && (
+              <CardFooter className="justify-between border-t border-border/60 bg-muted/20 px-4 py-2 text-[11px] text-muted-foreground">
+                <span className="tabular-nums">
+                  Showing {pendingList.length} of{" "}
+                  {summary?.pending_approvals ?? pendingList.length} pending
+                </span>
+                <Link
+                  to="/admin/registrations"
+                  className="-mr-1.5 inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 font-medium text-amber-800 transition-colors hover:text-amber-950"
+                >
+                  <span>Open queue</span>
+                  <ChevronRight className="size-3" aria-hidden="true" />
+                </Link>
+              </CardFooter>
+            )}
+          </Card>
+
+          {/* Upcoming confirmed holidays card */}
+          <Card
+            size="sm"
+            className="gap-0 border-border/80 py-0 data-[size=sm]:gap-0 data-[size=sm]:py-0"
+          >
+            <CardHeader className="border-b border-border/70 px-4 py-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#CE1126]/10 text-[#CE1126] ring-1 ring-[#CE1126]/20">
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <CardTitle className="text-[13px] leading-tight">
+                    Upcoming Holidays
+                  </CardTitle>
+                  <CardDescription className="mt-0.5 text-[11px] leading-tight">
+                    Confirmed holidays on the DTR calendar.
+                  </CardDescription>
+                </div>
+              </div>
+              <CardAction>
+                <Link
+                  to="/admin/holidays"
+                  aria-label="Manage holidays"
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "icon-sm" }),
+                    "size-8 cursor-pointer rounded-md",
+                  )}
+                >
+                  <ArrowUpRight
+                    className="size-3.5 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </CardAction>
+            </CardHeader>
+
+            <CardContent className="px-0">
+              {isLoading ? (
+                <div className="space-y-2 p-4">
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                </div>
+              ) : upcomingHolidays.length === 0 ? (
+                <p className="px-4 py-6 text-center text-xs text-muted-foreground">
+                  No upcoming confirmed holidays.
+                </p>
+              ) : (
+                <div className="divide-y divide-border/60">
+                  {upcomingHolidays.map((holiday) => (
+                    <div
+                      key={holiday.id}
+                      className="flex items-center justify-between gap-3 px-4 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-foreground">
+                          {holiday.name}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {holiday.type_label}
+                        </p>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className="shrink-0 border-[#CE1126]/30 bg-red-50 px-2 py-0.5 text-[11px] font-medium text-[#CE1126] tabular-nums"
+                      >
+                        {formatShortDate(holiday.holiday_date)}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );

@@ -36,7 +36,7 @@ export function AppShell({ navItems }: AppShellProps) {
           className={
             isFullWidthPage
               ? 'w-full flex-1 px-4 py-6 outline-none sm:px-6'
-              : 'mx-auto w-full max-w-6xl flex-1 px-5 py-6 outline-none sm:px-8 sm:py-7'
+              : 'w-full flex-1 px-5 py-6 outline-none sm:px-8 sm:py-7'
           }
         >
           <Outlet />

@@ -1,5 +1,6 @@
 import {
   CalendarClock,
+  FileDown,
   LayoutGrid,
   QrCode,
   ScanLine,
@@ -53,6 +54,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     children: [
       { label: 'All Interns', to: '/admin/interns' },
       { label: 'Registrations', to: '/admin/registrations' },
+      { label: 'Offices', to: '/admin/offices' },
       { label: 'ID Template', to: '/admin/id-template' },
     ],
   },
@@ -64,6 +66,11 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
       { label: 'Schedules', to: '/admin/schedules' },
       { label: 'Holidays', to: '/admin/holidays' },
     ],
+  },
+  {
+    label: 'Reports',
+    to: '/admin/reports',
+    icon: FileDown,
   },
   {
     label: 'Audit Log',

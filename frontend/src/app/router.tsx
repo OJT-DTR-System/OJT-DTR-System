@@ -28,7 +28,9 @@ import { IdTemplateEditorPage } from "@/features/admin/idcards/IdTemplateEditorP
 import { InternDetailPage } from "@/features/admin/interns/InternDetailPage";
 import { InternIdCardPage } from "@/features/admin/interns/InternIdCardPage";
 import { InternsPage } from "@/features/admin/interns/InternsPage";
+import { OfficesPage } from "@/features/admin/offices/OfficesPage";
 import { RegistrationsPage } from "@/features/admin/registrations/RegistrationsPage";
+import { ReportsPage } from "@/features/admin/reports/ReportsPage";
 import { AdminScannerPage } from "@/features/admin/scanner/AdminScannerPage";
 import { ScannerPage } from "@/features/admin/scanner/ScannerPage";
 import { SchedulesPage } from "@/features/admin/schedules/SchedulesPage";
@@ -154,9 +156,11 @@ export const appRoutes: RouteObject[] = [
                   { path: "interns", element: <InternsPage /> },
                   { path: "interns/:id", element: <InternDetailPage /> },
                   { path: "interns/:id/id-card", element: <InternIdCardPage /> },
+                  { path: "offices", element: <OfficesPage /> },
                   { path: "attendance", element: <AttendancePage /> },
                   { path: "schedules", element: <SchedulesPage /> },
                   { path: "holidays", element: <HolidaysPage /> },
+                  { path: "reports", element: <ReportsPage /> },
                   { path: "audit-logs", element: <AuditLogsPage /> },
                   { path: "settings", element: <SettingsPage /> },
                 ],

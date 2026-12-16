@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowRight,
   CalendarDays,
+  Camera,
   Check,
   CheckCircle2,
   Clock,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "@/app/providers/AuthProvider";
 import {
   ARRANGEMENT_LABELS,
   DtrStatusBadge,
@@ -144,7 +146,7 @@ function OjtProgressCard({
             aria-valuemax={100}
             aria-valuenow={Number(clampedPercent.toFixed(1))}
             className={cn(
-              "relative h-2.5 w-full overflow-hidden rounded-full border border-border bg-muted transition-colors duration-150",
+              "relative h-3.5 w-full overflow-hidden rounded-full border border-border bg-muted shadow-inner transition-colors duration-150",
               hoveredSegment === "remaining" &&
                 "border-amber-300 bg-amber-100/80",
               hoveredSegment === "required" && "border-primary/40 bg-accent/70",
@@ -155,7 +157,9 @@ function OjtProgressCard({
               style={{ transform: `scaleX(${clampedPercent / 100})` }}
               className={cn(
                 "h-full w-full origin-left rounded-full transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none",
-                isCompleted ? "bg-[var(--status-success)]" : "bg-primary",
+                isCompleted
+                  ? "bg-gradient-to-r from-[var(--status-success)] to-emerald-500"
+                  : "bg-gradient-to-r from-primary to-primary/80",
                 hoveredSegment === "remaining" && "opacity-55",
               )}
             />
@@ -380,6 +384,7 @@ function TodaySlotCell({
 
 /* Read-only intern dashboard displaying OJT hours progress, today's attendance, recent records, and activity */
 export function InternDashboardPage() {
+  const { user } = useAuth();
   const dashboardQuery = useQuery({
     queryKey: ["intern", "me", "dashboard"],
     queryFn: dashboardApi.getInternDashboard,
@@ -455,6 +460,7 @@ export function InternDashboardPage() {
   }
 
   const data = dashboardQuery.data;
+  const missingPhoto = Boolean(user?.intern_profile && !user.intern_profile.photo_url);
   const { intern, progress, today, recent_records } = data;
   const todayExcludeAm = today.arrangement === "afternoon_only";
   const todayExcludePm = today.arrangement === "morning_only";
@@ -501,6 +507,28 @@ export function InternDashboardPage() {
           </>
         }
       />
+
+      {/* Reminder banner when intern registered before photo upload was required */}
+      {missingPhoto && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-950"
+        >
+          <div className="flex items-center gap-2.5">
+            <Camera className="size-4 shrink-0 text-amber-700" aria-hidden="true" />
+            <span>
+              Your ID photo is missing. Please upload your photo on your profile page to complete your ID card.
+            </span>
+          </div>
+          <Link
+            to="/intern/profile"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-amber-300 bg-white px-3 text-xs font-medium text-amber-950 transition-colors hover:bg-amber-100/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Upload Photo
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+      )}
 
       {/* Full-width interactive OJT Progress card */}
       <OjtProgressCard

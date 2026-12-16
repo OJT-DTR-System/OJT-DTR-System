@@ -422,3 +422,41 @@ it('renders the printable OJT-DTR Blade template for the authenticated intern mo
         ->assertDontSee('Incomplete')
         ->assertSee('HOLIDAY');
 });
+
+test('dtr does not derive absent days before intern approval date in Asia/Manila', function (): void {
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-16 13:30:00', 'Asia/Manila'));
+
+    $admin = User::factory()->admin()->create();
+    WorkSchedule::create([
+        'name' => 'Default Schedule',
+        'effective_from' => '2026-01-01',
+        'working_days' => '1,2,3,4',
+        'required_minutes_per_day' => 480,
+        'morning_in_opens' => '07:00:00',
+        'morning_in_late_after' => '08:00:00',
+        'morning_out_opens' => '12:00:00',
+        'afternoon_in_opens' => '12:45:00',
+        'afternoon_in_late_after' => '13:00:00',
+        'afternoon_out_opens' => '17:00:00',
+        'day_closes' => '18:00:00',
+        'created_by' => $admin->id,
+    ]);
+
+    // Intern registered with a past start_date (Dec 7) but approved on Dec 14 (Manila).
+    $internUser = User::factory()->intern()->create();
+    InternProfile::factory()->for($internUser)->create([
+        'start_date' => '2026-12-07',
+        'approved_by' => $admin->id,
+        'approved_at' => CarbonImmutable::parse('2026-12-14 09:00:00', 'Asia/Manila')->utc(),
+    ]);
+
+    Sanctum::actingAs($internUser);
+
+    $response = $this->getJson('/api/v1/intern/me/dtr?from=2026-12-01&to=2026-12-16');
+
+    $response->assertOk()
+        ->assertJsonPath('data.summary.counts.absent', 2);
+
+    $dates = collect($response->json('data.records'))->pluck('work_date')->all();
+    expect($dates)->toBe(['2026-12-14', '2026-12-15']);
+});

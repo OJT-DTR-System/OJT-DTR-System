@@ -3,6 +3,7 @@ import type { PaginatedResponse, ResourceEnvelope } from '@/types/api'
 import type { User } from '@/types/auth'
 import type {
   ListInternsParams,
+  UpdateInternOfficePayload,
   UpdateInternPayload,
   UpdateInternStatusPayload,
 } from '@/types/intern'
@@ -12,6 +13,7 @@ function buildQuery(params: ListInternsParams): string {
   if (params.search?.trim()) searchParams.set('search', params.search.trim())
   if (params.account_status) searchParams.set('account_status', params.account_status)
   if (params.ojt_status) searchParams.set('ojt_status', params.ojt_status)
+  if (params.office_id) searchParams.set('office_id', String(params.office_id))
   if (params.page && params.page > 1) searchParams.set('page', String(params.page))
   if (params.per_page) searchParams.set('per_page', String(params.per_page))
   const qs = searchParams.toString()
@@ -39,6 +41,32 @@ export const internsApi = {
     const response = await apiClient.patch<ResourceEnvelope<User>>(
       `/admin/interns/${internId}/status`,
       payload,
+    )
+    return response.data
+  },
+
+  updateOffice: async (internId: number, payload: UpdateInternOfficePayload): Promise<User> => {
+    const response = await apiClient.patch<ResourceEnvelope<User>>(
+      `/admin/interns/${internId}/office`,
+      payload,
+    )
+    return response.data
+  },
+
+  uploadOwnPhoto: async (photo: File): Promise<User> => {
+    const formData = new FormData()
+    formData.append('photo', photo)
+    const response = await apiClient.post<ResourceEnvelope<User>>('/intern/me/photo', formData)
+    return response.data
+  },
+
+  updatePhoto: async (internId: number, photo: File, reason?: string): Promise<User> => {
+    const formData = new FormData()
+    formData.append('photo', photo)
+    if (reason?.trim()) formData.append('reason', reason.trim())
+    const response = await apiClient.post<ResourceEnvelope<User>>(
+      `/admin/interns/${internId}/photo`,
+      formData,
     )
     return response.data
   },

@@ -7,6 +7,7 @@ use App\Enums\OjtStatus;
 use App\Enums\UserRole;
 use App\Models\AuditLog;
 use App\Models\InternProfile;
+use App\Models\Office;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -17,6 +18,10 @@ uses(RefreshDatabase::class);
 
 it('registers an intern with a pending account and intern profile', function (): void {
     Storage::fake('local');
+    $office = Office::create([
+        'name' => 'Administrative Division',
+        'is_active' => true,
+    ]);
 
     $response = $this->post('/api/v1/auth/register', [
         'last_name' => 'Dela Cruz',
@@ -24,6 +29,7 @@ it('registers an intern with a pending account and intern profile', function ():
         'middle_name' => 'Santos',
         'school' => 'University of Cebu',
         'course' => 'BSIT',
+        'office_id' => $office->id,
         'contact_number' => '09171234567',
         'photo' => UploadedFile::fake()->image('avatar.jpg'),
         'required_hours' => 500,

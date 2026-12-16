@@ -104,7 +104,7 @@ export const scannerApi = {
     return response.data
   },
 
-  createSession: async (durationDays: number): Promise<ScannerSession> => {
+  createSession: async (durationDays: number | null): Promise<ScannerSession> => {
     const response = await apiClient.post<ResourceEnvelope<ScannerSession>>(
       '/admin/scanner/session',
       { duration_days: durationDays },

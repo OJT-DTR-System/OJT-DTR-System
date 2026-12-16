@@ -294,6 +294,10 @@ class InternDtrService
         ];
 
         $startDateStr = $intern->start_date?->toDateString();
+        $approvedDateStr = $intern->approved_at?->copy()->setTimezone('Asia/Manila')->toDateString();
+        $absenceFloorStr = ($startDateStr !== null && $approvedDateStr !== null)
+            ? max($startDateStr, $approvedDateStr)
+            : $startDateStr;
 
         foreach (CarbonPeriod::create($fromDate, $toDate) as $date) {
             $dateStr = $date->toDateString();
@@ -335,8 +339,8 @@ class InternDtrService
                 continue;
             }
 
-            // Only past dates on or after the intern's start_date can be derived as absent.
-            if ($startDateStr !== null && $dateStr >= $startDateStr && $dateStr < $todayDate) {
+            // Only past dates on or after both start_date and approval date (Asia/Manila) can be derived as absent.
+            if ($absenceFloorStr !== null && $dateStr >= $absenceFloorStr && $dateStr < $todayDate) {
                 $schedule = $this->findScheduleForDate($schedules, $dateStr);
                 $requiresAttendance = $dateHolidays->contains(fn (Holiday $h): bool => $h->attendance_required)
                     || ($schedule !== null && in_array($date->dayOfWeekIso, $schedule->workingDaysList(), true));

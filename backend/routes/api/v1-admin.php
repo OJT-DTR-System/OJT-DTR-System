@@ -5,9 +5,11 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\V1\Admin\ArrangementController;
 use App\Http\Controllers\Api\V1\Admin\AttendanceController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
+use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\HolidayController;
 use App\Http\Controllers\Api\V1\Admin\IdTemplateController;
 use App\Http\Controllers\Api\V1\Admin\InternController;
+use App\Http\Controllers\Api\V1\Admin\OfficeController;
 use App\Http\Controllers\Api\V1\Admin\QrCodeController;
 use App\Http\Controllers\Api\V1\Admin\RegistrationController;
 use App\Http\Controllers\Api\V1\Admin\ReportController;
@@ -19,6 +21,8 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('admin')
     ->middleware(['auth:sanctum', 'approved', 'role:admin', 'ability:admin:full'])
     ->group(function (): void {
+        Route::get('/dashboard', [DashboardController::class, 'show']);
+
         Route::get('/registrations', [RegistrationController::class, 'index']);
         Route::post('/registrations/{user}/approve', [RegistrationController::class, 'approve']);
         Route::post('/registrations/{user}/reject', [RegistrationController::class, 'reject']);
@@ -26,7 +30,9 @@ Route::prefix('admin')
         Route::get('/interns', [InternController::class, 'index']);
         Route::get('/interns/{intern}', [InternController::class, 'show']);
         Route::patch('/interns/{intern}', [InternController::class, 'update']);
+        Route::patch('/interns/{intern}/office', [InternController::class, 'updateOffice']);
         Route::patch('/interns/{intern}/status', [InternController::class, 'updateStatus']);
+        Route::post('/interns/{intern}/photo', [InternController::class, 'updatePhoto']);
         Route::get('/interns/{intern}/id-card', [QrCodeController::class, 'idCard']);
         Route::post('/interns/{intern}/qr/replace', [QrCodeController::class, 'replace']);
         Route::post('/interns/{intern}/qr/revoke', [QrCodeController::class, 'revoke']);
@@ -69,6 +75,11 @@ Route::prefix('admin')
 
         // Official DTR exports (PDF and Excel) for single or multiple interns.
         Route::get('/reports/dtr', [ReportController::class, 'dtr']);
+
+        // Admin-managed DSWD offices/divisions (no hard delete; deactivate instead).
+        Route::get('/offices', [OfficeController::class, 'index']);
+        Route::post('/offices', [OfficeController::class, 'store']);
+        Route::patch('/offices/{office}', [OfficeController::class, 'update']);
 
         // Append-only audit log: read-only endpoint only (no update or delete routes).
         Route::get('/audit-logs', [AuditLogController::class, 'index']);

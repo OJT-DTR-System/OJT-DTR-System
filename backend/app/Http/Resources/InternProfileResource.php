@@ -26,6 +26,13 @@ class InternProfileResource extends JsonResource
             'middle_name' => $this->middle_name,
             'school' => $this->school,
             'course' => $this->course,
+            'office_id' => $this->office_id,
+            'office' => $this->whenLoaded('office', fn (): ?array => $this->office ? [
+                'id' => $this->office->id,
+                'name' => $this->office->name,
+                'is_active' => $this->office->is_active,
+            ] : null),
+            'section_unit' => $this->section_unit,
             'contact_number' => $this->contact_number,
             'photo_url' => $this->photoUrl(),
             'required_minutes' => $this->required_minutes,

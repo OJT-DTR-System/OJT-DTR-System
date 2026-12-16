@@ -136,6 +136,84 @@ export async function apiRequestText(
   return response.text()
 }
 
+export interface BlobDownloadResult {
+  blob: Blob
+  filename: string | null
+  contentType: string | null
+}
+
+/* Parse filename from Content-Disposition header (supports filename* UTF-8 and quoted/unquoted filename) */
+export function parseFilenameFromContentDisposition(header: string | null): string | null {
+  if (!header) return null
+
+  const utf8Match = /filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)/i.exec(header)
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim().replace(/^["']|["']$/g, ''))
+    } catch {
+      return utf8Match[1].trim().replace(/^["']|["']$/g, '')
+    }
+  }
+
+  const plainMatch = /filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)/i.exec(header)
+  const raw = plainMatch?.[1] ?? plainMatch?.[2]
+  return raw ? raw.trim() : null
+}
+
+/* Authenticated request returning a binary Blob plus parsed download filename */
+export async function apiRequestBlob(
+  path: string,
+  options: Omit<RequestOptions, 'body'> = {},
+): Promise<BlobDownloadResult> {
+  const { headers: customHeaders, ...rest } = options
+  const headers = new Headers(customHeaders)
+  if (!headers.has('Accept')) {
+    headers.set('Accept', '*/*')
+  }
+
+  const hasExplicitAuth = headers.has('Authorization')
+  if (hasExplicitAuth && !headers.get('Authorization')) {
+    headers.delete('Authorization')
+  }
+  const token = hasExplicitAuth ? null : getAuthToken()
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  const response = await fetch(`${env.apiBaseUrl}${normalizedPath}`, {
+    ...rest,
+    headers,
+  })
+
+  if (!response.ok) {
+    const data = await parseJsonSafe(response)
+    if (response.status === 401 && token) {
+      clearAuthToken()
+      unauthorizedHandler?.()
+    }
+
+    const payload = (data && typeof data === 'object' ? data : undefined) as
+      | ApiErrorPayload
+      | undefined
+
+    throw new ApiError(
+      response.status,
+      payload?.message ?? `Request failed with status ${response.status}`,
+      payload,
+    )
+  }
+
+  const blob = await response.blob()
+  const filename = parseFilenameFromContentDisposition(response.headers.get('Content-Disposition'))
+
+  return {
+    blob,
+    filename,
+    contentType: response.headers.get('Content-Type'),
+  }
+}
+
 export const apiClient = {
   get: <T>(path: string, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     apiRequest<T>(path, { ...options, method: 'GET' }),

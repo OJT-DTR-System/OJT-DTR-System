@@ -19,6 +19,7 @@ export const authApi = {
     if (payload.middle_name) formData.append('middle_name', payload.middle_name)
     formData.append('school', payload.school)
     formData.append('course', payload.course)
+    formData.append('office_id', String(payload.office_id))
     if (payload.contact_number) formData.append('contact_number', payload.contact_number)
     formData.append('photo', payload.photo)
     formData.append('required_hours', String(payload.required_hours))

@@ -118,7 +118,7 @@ describe('Admin RegistrationsPage', () => {
     expect(screen.getByText('480 hrs')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /actions for clara, maria/i }))
-    await user.click(await screen.findByRole('menuitem', { name: /^approve$/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /approve applicant/i }))
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: /approve intern/i }))
 

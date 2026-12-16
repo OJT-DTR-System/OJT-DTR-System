@@ -434,19 +434,20 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ---
 
-## Change Request — Intern Assigned Office & Section/Unit
+<!--
+## Change Request — Intern Assigned Office & Section/Unit (finished)
 
 **Objective:** Interns select their assigned DSWD Region 10 office/division during registration from an admin-managed list. Admin later records the specific section/unit as free text. Admin can view/filter interns by office and reassign with audit logging.
 
 **Decisions (confirmed):**
 
-- Registration: required flat dropdown of **offices/divisions only** (no sections/units) from admin-managed `offices` table.
+- Registration: required flat dropdown of offices (full 52-item DSWD Region 10 list) from admin-managed `offices` table.
 - Section/unit: **free text**, entered by admin only, after registration. May stay blank (shown as "Unassigned").
 - Admin can change intern's office and section/unit later; change requires reason and writes to audit log. Interns cannot edit.
 - Offices are never deleted once in use — admin deactivates them (hidden from registration dropdown; existing interns keep it).
 - Display: admin intern list (column + filter) and intern detail page only.
 
-**Seed list (proposed — confirm before build):** user-provided list filtered to office/division level:
+**Seed list (confirmed):**
 
 1. Office of the Regional Director (ORD)
 2. Office of the Assistant Regional Director for Operations (ARDO)
@@ -460,32 +461,62 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 10. Human Resource Management and Development Division (HRMDD)
 11. Pantawid Pamilyang Pilipino Program Division (4Ps)
 12. Innovations Division
-13. Bukidnon SWAD Office
-14. Camiguin SWAD Office
-15. Lanao del Norte SWAD Office
-16. Misamis Occidental SWAD Office
-17. Misamis Oriental SWAD Office
-18. Regional Rehabilitation Center for Youth (RRCY)
-19. Reception and Study Center for Children (RSCC)
-20. Home for Girls (HFG)
-21. Regional Haven for Women (RHW)
-22. Bahay Silungan
-
-Excluded (become admin free-text section/unit): all Sections, Units, Program Management Offices, and Peace and Development – Buong Bansa Mapayapa Program (items 13–42 of original list).
+13. Regional Information and Communications Technology Management Section (RICT)
+14. Policy Development and Planning Section
+15. National Household Targeting Section
+16. Standards Section
+17. Accounting Section
+18. Budget Section
+19. Cash Section
+20. Property and Supply Section
+21. Procurement Section
+22. Records Management Section
+23. General Services Section
+24. Personnel Administration Section
+25. Learning and Development Section
+26. Human Resource Planning and Performance Management Section
+27. Human Resource Welfare Section
+28. Capacity Building Section
+29. Crisis Intervention Section
+30. Community-Based Section
+31. Center-Based Section
+32. Adoption Resources and Referral Unit
+33. Social Pension Program Management Office
+34. Supplementary Feeding Program Management Office
+35. Sustainable Livelihood Program Management Office
+36. KALAHI-CIDSS Program Management Office
+37. Disaster Response and Rehabilitation Section
+38. Regional Resource Operations Section
+39. Disaster Response Information and Management Section
+40. Internal Audit Unit (IAU)
+41. Social Marketing Unit (SMU)
+42. Peace and Development – Buong Bansa Mapayapa Program
+43. Bukidnon SWAD Office
+44. Camiguin SWAD Office
+45. Lanao del Norte SWAD Office
+46. Misamis Occidental SWAD Office
+47. Misamis Oriental SWAD Office
+48. Regional Rehabilitation Center for Youth (RRCY)
+49. Reception and Study Center for Children (RSCC)
+50. Home for Girls (HFG)
+51. Regional Haven for Women (RHW)
+52. Bahay Silungan
 
 ### Tasks
 
-1. Backend: Migration + model for `offices` (`name`, `is_active`); add nullable `office_id` FK and nullable `section_unit` (string) to `intern_profiles`. Seeder with confirmed office list.
-2. Backend: Public endpoint listing active offices (registration dropdown). Admin endpoints to list/create/rename/activate/deactivate offices (Form Requests, Service, API Resource, audit log; no hard delete).
-3. Backend: `RegisterRequest` requires valid active `office_id`; persist on registration. Expose `office` and `section_unit` in `InternResource`.
-4. Backend: Admin endpoint to update intern `office_id` / `section_unit` with required reason + audit log entry. Add `office_id` filter to admin intern list.
-5. Frontend Registration: Required Office/Division dropdown on `RegisterPage.tsx`.
-6. Frontend Admin: Offices management page; office column + filter on intern list; office + section/unit display ("Unassigned" if blank) and edit dialog (with reason) on `InternDetailPage.tsx`.
-7. Tests: Pest (registration office validation, inactive office rejected, admin update + audit, filter, office admin auth) and Vitest (registration dropdown, admin edit flow).
+1. Backend: Migration + model for `offices` (`name`, `is_active`); add nullable `office_id` FK and nullable `section_unit` (string) to `intern_profiles`. Seeder with confirmed office list. (finished)
+2. Backend: Public endpoint listing active offices (registration dropdown). Admin endpoints to list/create/rename/activate/deactivate offices (Form Requests, Service, API Resource, audit log; no hard delete). (finished)
+3. Backend: `RegisterRequest` requires valid active `office_id`; persist on registration. Expose `office` and `section_unit` in `InternResource`. (finished)
+4. Backend: Admin endpoint to update intern `office_id` / `section_unit` with required reason + audit log entry. Add `office_id` filter to admin intern list. (finished)
+5. Frontend Registration: Required Office/Division dropdown on `RegisterPage.tsx`. (finished)
+6. Frontend Admin: Offices management page; office column + filter on intern list; office + section/unit display ("Unassigned" if blank) and edit dialog (with reason) on `InternDetailPage.tsx`. (finished)
+7. Tests: Pest (registration office validation, inactive office rejected, admin update + audit, filter, office admin auth) and Vitest (registration dropdown, admin edit flow). (finished)
+-->
 
 ---
 
-## 12. Phase 11 — DTR Reports (Excel and PDF) n
+<!--
+## 12. Phase 11 — DTR Reports (Excel and PDF) (finished)
 
 **Objective:** Official, printable DTR files for one or many interns.
 
@@ -499,8 +530,8 @@ Excluded (become admin free-text section/unit): all Sections, Units, Program Man
 
 ### Frontend tasks
 
-1. Reports page: select interns (single or multiple), date range, format.
-2. Download handling with blob responses and filename from headers.
+1. Reports page: select interns (single or multiple), date range, format. (finished)
+2. Download handling with blob responses and filename from headers. (finished)
 
 ### Tests
 
@@ -508,23 +539,26 @@ Excluded (become admin free-text section/unit): all Sections, Units, Program Man
 - Exports respect date range and selected interns. (finished)
 
 **Approval gate 11.**
+-->
 
 ---
 
-## 13. Phase 12 — Admin Dashboard
+<!--
+## 13. Phase 12 — Admin Dashboard (finished)
 
 **Objective:** Summary view for the administrator, built on existing data.
 
 ### Backend tasks
 
-1. `GET /api/v1/admin/dashboard` returns: total interns, pending approvals, approved, ongoing; today's present, late, absent, incomplete; total rendered hours; upcoming confirmed holidays; recent activity; recent records; scanner status.
+1. `GET /api/v1/admin/dashboard` returns: total interns, pending approvals, approved, ongoing; today's present, late, absent, incomplete; total rendered hours; upcoming confirmed holidays; recent activity; recent records; scanner status. (finished)
 
 ### Frontend tasks
 
-1. Summary cards, attendance overview, OJT progress overview, calendar, upcoming holidays, recent activity table.
-2. Keep layout consistent with the reference image. Adapt content; do not copy every element blindly.
+1. Summary cards, attendance overview, OJT progress overview, calendar, upcoming holidays, recent activity table. (finished)
+2. Keep layout consistent with the reference image. Adapt content; do not copy every element blindly. (finished)
 
 **Approval gate 12.**
+-->
 
 ---
 

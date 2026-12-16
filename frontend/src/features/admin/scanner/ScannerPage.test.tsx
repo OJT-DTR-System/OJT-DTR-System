@@ -92,7 +92,7 @@ describe('ScannerPage', () => {
     await waitForCameraReady()
 
     // Kiosk side panel does not expose other interns' attendance logs
-    expect(screen.getByText('Intern Greeting')).toBeInTheDocument()
+    expect(screen.getByText('Attendance Status')).toBeInTheDocument()
     expect(screen.getByText('Ready to Scan')).toBeInTheDocument()
     expect(screen.queryByText('Attendance Logs')).not.toBeInTheDocument()
     expect(screen.queryByText('Ana Reyes')).not.toBeInTheDocument()

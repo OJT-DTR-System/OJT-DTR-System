@@ -8,12 +8,16 @@ use App\Enums\AccountStatus;
 use App\Enums\OjtStatus;
 use App\Enums\UserRole;
 use App\Models\InternProfile;
+use App\Models\Office;
 use App\Models\User;
 use App\Services\Hours\OjtProgressService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class InternService
 {
@@ -29,6 +33,7 @@ class InternService
         ?string $search = null,
         ?AccountStatus $accountStatus = null,
         ?OjtStatus $ojtStatus = null,
+        ?int $officeId = null,
         int $perPage = 15,
     ): LengthAwarePaginator {
         return User::query()
@@ -48,6 +53,13 @@ class InternService
                     fn (Builder $profileQuery) => $profileQuery->where('ojt_status', $ojtStatus),
                 ),
             )
+            ->when(
+                $officeId !== null,
+                fn (Builder $query) => $query->whereHas(
+                    'internProfile',
+                    fn (Builder $profileQuery) => $profileQuery->where('office_id', $officeId),
+                ),
+            )
             ->when($search !== null && trim($search) !== '', function (Builder $query) use ($search): void {
                 $term = '%'.trim($search).'%';
 
@@ -63,7 +75,7 @@ class InternService
                         });
                 });
             })
-            ->with('internProfile')
+            ->with('internProfile.office')
             ->latest()
             ->paginate($perPage);
     }
@@ -75,7 +87,7 @@ class InternService
     {
         $this->ensureManagedIntern($intern);
 
-        return $intern->loadMissing('internProfile');
+        return $intern->loadMissing('internProfile.office');
     }
 
     /**
@@ -167,7 +179,67 @@ class InternService
                 );
             }
 
-            return $intern->fresh('internProfile');
+            return $intern->fresh('internProfile.office');
+        });
+    }
+
+    /**
+     * Reassign an intern's office and/or section/unit with a required reason and audit log.
+     *
+     * @throws ValidationException
+     */
+    public function updateOffice(
+        User $intern,
+        int $officeId,
+        ?string $sectionUnit,
+        User $admin,
+        string $reason,
+        ?string $ipAddress = null,
+    ): User {
+        $this->ensureManagedIntern($intern);
+
+        return DB::transaction(function () use ($intern, $officeId, $sectionUnit, $admin, $reason, $ipAddress): User {
+            /** @var InternProfile $profile */
+            $profile = $intern->internProfile()->with('office')->lockForUpdate()->firstOrFail();
+
+            $newOffice = Office::findOrFail($officeId);
+            $normalizedSection = $sectionUnit !== null && trim($sectionUnit) !== ''
+                ? trim($sectionUnit)
+                : null;
+
+            $oldValues = [];
+            $newValues = [];
+            $updates = [];
+
+            if ($profile->office_id !== $newOffice->id) {
+                $updates['office_id'] = $newOffice->id;
+                $oldValues['office_id'] = $profile->office_id;
+                $oldValues['office_name'] = $profile->office?->name;
+                $newValues['office_id'] = $newOffice->id;
+                $newValues['office_name'] = $newOffice->name;
+            }
+
+            if ($profile->section_unit !== $normalizedSection) {
+                $updates['section_unit'] = $normalizedSection;
+                $oldValues['section_unit'] = $profile->section_unit;
+                $newValues['section_unit'] = $normalizedSection;
+            }
+
+            if ($updates !== []) {
+                $profile->update($updates);
+
+                $this->auditLogger->log(
+                    actor: $admin,
+                    action: 'intern.office_updated',
+                    subject: $intern,
+                    oldValues: $oldValues,
+                    newValues: $newValues,
+                    reason: trim($reason),
+                    ipAddress: $ipAddress,
+                );
+            }
+
+            return $intern->fresh('internProfile.office');
         });
     }
 
@@ -190,7 +262,7 @@ class InternService
         }
 
         if ($intern->account_status === $status) {
-            return $intern->loadMissing('internProfile');
+            return $intern->loadMissing('internProfile.office');
         }
 
         return DB::transaction(function () use ($intern, $status, $admin, $reason, $ipAddress): User {
@@ -214,8 +286,113 @@ class InternService
                 ipAddress: $ipAddress,
             );
 
-            return $intern->fresh('internProfile');
+            return $intern->fresh('internProfile.office');
         });
+    }
+
+    /**
+     * Allow an approved intern to upload their own photo once when none exists yet.
+     *
+     * @throws ValidationException
+     */
+    public function uploadOwnPhoto(User $intern, UploadedFile $photo, ?string $ipAddress = null): User
+    {
+        $photoPath = $photo->store('intern-photos', 'local');
+
+        if (! is_string($photoPath) || $photoPath === '') {
+            throw ValidationException::withMessages([
+                'photo' => ['Unable to store profile photo. Please try again.'],
+            ]);
+        }
+
+        try {
+            return DB::transaction(function () use ($intern, $photoPath, $ipAddress): User {
+                /** @var InternProfile $profile */
+                $profile = $intern->internProfile()->lockForUpdate()->firstOrFail();
+
+                if ($profile->photo_path !== null && $profile->photo_path !== '') {
+                    throw ValidationException::withMessages([
+                        'photo' => ['A profile photo is already uploaded. Please ask an administrator to replace it.'],
+                    ]);
+                }
+
+                $profile->update([
+                    'photo_path' => $photoPath,
+                ]);
+
+                $this->auditLogger->log(
+                    actor: $intern,
+                    action: 'intern.photo_uploaded',
+                    subject: $intern,
+                    oldValues: ['photo_path' => null],
+                    newValues: ['photo_path' => $photoPath],
+                    ipAddress: $ipAddress,
+                );
+
+                return $intern->fresh('internProfile.office');
+            });
+        } catch (Throwable $exception) {
+            Storage::disk('local')->delete($photoPath);
+            throw $exception;
+        }
+    }
+
+    /**
+     * Allow an admin to upload or replace any managed intern's profile photo.
+     *
+     * @throws ValidationException
+     */
+    public function updatePhoto(
+        User $intern,
+        UploadedFile $photo,
+        User $admin,
+        ?string $reason = null,
+        ?string $ipAddress = null,
+    ): User {
+        $this->ensureManagedIntern($intern);
+
+        $photoPath = $photo->store('intern-photos', 'local');
+
+        if (! is_string($photoPath) || $photoPath === '') {
+            throw ValidationException::withMessages([
+                'photo' => ['Unable to store profile photo. Please try again.'],
+            ]);
+        }
+
+        $oldPhotoPath = null;
+
+        try {
+            $updated = DB::transaction(function () use ($intern, $photoPath, $admin, $reason, $ipAddress, &$oldPhotoPath): User {
+                /** @var InternProfile $profile */
+                $profile = $intern->internProfile()->lockForUpdate()->firstOrFail();
+                $oldPhotoPath = $profile->photo_path;
+
+                $profile->update([
+                    'photo_path' => $photoPath,
+                ]);
+
+                $this->auditLogger->log(
+                    actor: $admin,
+                    action: 'intern.photo_updated',
+                    subject: $intern,
+                    oldValues: ['photo_path' => $oldPhotoPath],
+                    newValues: ['photo_path' => $photoPath],
+                    reason: $reason,
+                    ipAddress: $ipAddress,
+                );
+
+                return $intern->fresh('internProfile.office');
+            });
+        } catch (Throwable $exception) {
+            Storage::disk('local')->delete($photoPath);
+            throw $exception;
+        }
+
+        if ($oldPhotoPath !== null && $oldPhotoPath !== '' && $oldPhotoPath !== $photoPath) {
+            Storage::disk('local')->delete($oldPhotoPath);
+        }
+
+        return $updated;
     }
 
     /**

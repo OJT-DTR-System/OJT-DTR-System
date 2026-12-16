@@ -3,16 +3,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
+  Building2,
   CalendarClock,
+  Camera,
   CheckCircle2,
   IdCard,
   Loader2,
+  Pencil,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useParams } from "react-router-dom";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
@@ -25,6 +28,7 @@ import {
   type EditInternFormValues,
 } from "@/features/admin/interns/schemas";
 import { internsApi } from "@/lib/api/endpoints/interns";
+import { officesApi } from "@/lib/api/endpoints/offices";
 import { ApiError } from "@/lib/api/errors";
 import { formatManilaDate, formatManilaDateTime } from "@/lib/date/manila";
 import { cn } from "@/lib/utils";
@@ -66,11 +70,23 @@ export function InternDetailPage() {
   >(null);
   const [statusReason, setStatusReason] = useState("");
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [officeDialogOpen, setOfficeDialogOpen] = useState(false);
+  const [selectedOfficeId, setSelectedOfficeId] = useState<number>(0);
+  const [sectionUnitInput, setSectionUnitInput] = useState("");
+  const [officeReason, setOfficeReason] = useState("");
+  const [officeError, setOfficeError] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const internQuery = useQuery({
     queryKey: ["admin", "interns", internId],
     queryFn: () => internsApi.get(internId),
     enabled: isValidId,
+  });
+
+  const officesQuery = useQuery({
+    queryKey: ["admin", "offices"],
+    queryFn: () => officesApi.listAdmin(),
+    staleTime: 5 * 60 * 1000,
   });
 
   const {
@@ -121,6 +137,39 @@ export function InternDetailPage() {
     },
   });
 
+  const photoMutation = useMutation({
+    mutationFn: (file: File) => internsApi.updatePhoto(internId, file),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["admin", "interns", internId], updated);
+      void queryClient.invalidateQueries({ queryKey: ["admin", "interns"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "interns", internId, "id-card"],
+      });
+      if (photoInputRef.current) photoInputRef.current.value = "";
+      setFormError(null);
+      setNotice("Intern photo updated.");
+    },
+    onError: (err) => {
+      if (photoInputRef.current) photoInputRef.current.value = "";
+      setFormError(
+        err instanceof ApiError
+          ? err.message
+          : "Failed to update intern photo.",
+      );
+    },
+  });
+
+  function handleAdminPhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setFormError("Photo must be 2 MB or smaller (JPG, PNG, or WebP).");
+      event.target.value = "";
+      return;
+    }
+    photoMutation.mutate(file);
+  }
+
   const statusMutation = useMutation({
     mutationFn: ({
       nextStatus,
@@ -150,6 +199,38 @@ export function InternDetailPage() {
         err instanceof ApiError
           ? err.message
           : "Failed to update account status.",
+      );
+    },
+  });
+
+  const officeMutation = useMutation({
+    mutationFn: ({
+      office_id,
+      section_unit,
+      reason,
+    }: {
+      office_id: number;
+      section_unit: string | null;
+      reason: string;
+    }) =>
+      internsApi.updateOffice(internId, {
+        office_id,
+        section_unit,
+        reason,
+      }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["admin", "interns", internId], updated);
+      void queryClient.invalidateQueries({ queryKey: ["admin", "interns"] });
+      setOfficeDialogOpen(false);
+      setOfficeReason("");
+      setOfficeError(null);
+      setNotice("Office assignment updated.");
+    },
+    onError: (err) => {
+      setOfficeError(
+        err instanceof ApiError
+          ? err.message
+          : "Failed to update office assignment.",
       );
     },
   });
@@ -319,13 +400,38 @@ export function InternDetailPage() {
             </div>
 
             {canManageAccess && (
-              <Link
-                to={`/admin/interns/${intern.id}/id-card`}
-                className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <IdCard className="size-3.5 text-primary" />
-                ID Card & QR
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleAdminPhotoChange}
+                  className="hidden"
+                  aria-label="Upload intern photo"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={photoMutation.isPending}
+                  onClick={() => photoInputRef.current?.click()}
+                  className="h-9 cursor-pointer text-xs disabled:cursor-not-allowed"
+                >
+                  {photoMutation.isPending ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="size-3.5 text-primary" />
+                  )}
+                  {profile?.photo_url ? "Replace Photo" : "Upload Photo"}
+                </Button>
+                <Link
+                  to={`/admin/interns/${intern.id}/id-card`}
+                  className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <IdCard className="size-3.5 text-primary" />
+                  ID Card & QR
+                </Link>
+              </div>
             )}
           </div>
 
@@ -704,8 +810,56 @@ export function InternDetailPage() {
           </div>
         </form>
 
-        {/* Right rail: non-redundant timeline & account access */}
+        {/* Right rail: office assignment, non-redundant timeline & account access */}
         <aside className="space-y-4">
+          {profile && (
+            <section className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
+              <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Building2 className="size-4 text-muted-foreground" />
+                  <h2 className="text-sm font-semibold text-foreground">
+                    Office Assignment
+                  </h2>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 cursor-pointer px-2.5 text-xs"
+                  onClick={() => {
+                    setOfficeError(null);
+                    setSelectedOfficeId(profile.office_id ?? 0);
+                    setSectionUnitInput(profile.section_unit ?? "");
+                    setOfficeReason("");
+                    setOfficeDialogOpen(true);
+                  }}
+                >
+                  <Pencil className="size-3" />
+                  Edit
+                </Button>
+              </div>
+              <dl className="divide-y divide-border/70 px-4 text-xs">
+                <div className="space-y-0.5 py-3">
+                  <dt className="text-muted-foreground">Assigned Office / Division</dt>
+                  <dd className="font-medium text-foreground">
+                    {profile.office?.name ?? "Unassigned"}
+                    {profile.office && !profile.office.is_active && (
+                      <span className="ml-1.5 text-[11px] font-normal text-amber-700">
+                        (Inactive)
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                <div className="space-y-0.5 py-3">
+                  <dt className="text-muted-foreground">Section / Unit</dt>
+                  <dd className="font-medium text-foreground">
+                    {profile.section_unit?.trim() ? profile.section_unit : "Unassigned"}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          )}
+
           <section className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
             <div className="flex items-center gap-2 border-b border-border px-4 py-3">
               <CalendarClock className="size-4 text-muted-foreground" />
@@ -852,6 +1006,131 @@ export function InternDetailPage() {
           });
         }}
       />
+
+      {/* Office & Section/Unit Assignment Dialog */}
+      {officeDialogOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-office-assignment-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-xl">
+            <h2
+              id="edit-office-assignment-title"
+              className="text-sm font-semibold text-foreground"
+            >
+              Update Office Assignment
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Changes to an intern&apos;s assigned office or section/unit require a reason and are recorded in the audit log.
+            </p>
+            <form
+              className="mt-4 space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!selectedOfficeId) {
+                  setOfficeError("Please select an assigned office.");
+                  return;
+                }
+                if (officeReason.trim().length < 3) {
+                  setOfficeError("Reason must be at least 3 characters.");
+                  return;
+                }
+                setOfficeError(null);
+                officeMutation.mutate({
+                  office_id: selectedOfficeId,
+                  section_unit: sectionUnitInput.trim() || null,
+                  reason: officeReason.trim(),
+                });
+              }}
+            >
+              <div>
+                <label
+                  htmlFor="assign-office-select"
+                  className="mb-1 block text-xs font-medium text-foreground"
+                >
+                  Assigned Office / Division
+                </label>
+                <select
+                  id="assign-office-select"
+                  value={selectedOfficeId}
+                  onChange={(e) => setSelectedOfficeId(Number(e.target.value))}
+                  className={`${FIELD_CLASS} cursor-pointer`}
+                >
+                  <option value={0}>Select office / division...</option>
+                  {(officesQuery.data ?? []).map((office) => (
+                    <option key={office.id} value={office.id}>
+                      {office.is_active ? office.name : `${office.name} (Inactive)`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="assign-section-unit"
+                  className="mb-1 block text-xs font-medium text-foreground"
+                >
+                  Section / Unit{" "}
+                  <span className="font-normal text-muted-foreground">
+                    (optional)
+                  </span>
+                </label>
+                <input
+                  id="assign-section-unit"
+                  type="text"
+                  value={sectionUnitInput}
+                  onChange={(e) => setSectionUnitInput(e.target.value)}
+                  placeholder="Leave blank if unassigned"
+                  maxLength={255}
+                  className={FIELD_CLASS}
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="assign-office-reason"
+                  className="mb-1 block text-xs font-medium text-foreground"
+                >
+                  Reason for change
+                </label>
+                <textarea
+                  id="assign-office-reason"
+                  rows={3}
+                  value={officeReason}
+                  onChange={(e) => setOfficeReason(e.target.value)}
+                  placeholder="Enter reason for audit log..."
+                  maxLength={500}
+                  className="w-full rounded-lg border border-input bg-card px-3 py-2 text-[13px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                />
+              </div>
+              {officeError && (
+                <p className="text-xs font-medium text-destructive">
+                  {officeError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="cursor-pointer"
+                  onClick={() => setOfficeDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={officeMutation.isPending}
+                  className="cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {officeMutation.isPending ? "Saving..." : "Save Assignment"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

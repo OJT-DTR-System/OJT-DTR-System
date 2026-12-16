@@ -21,7 +21,7 @@ class CreateScannerSessionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'duration_days' => ['required', 'integer', 'min:1', 'max:30'],
+            'duration_days' => ['nullable', 'integer', 'min:1', 'max:30'],
         ];
     }
 }

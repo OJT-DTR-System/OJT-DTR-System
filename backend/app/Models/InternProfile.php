@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
 
 #[Fillable([
@@ -22,6 +23,8 @@ use Illuminate\Support\Facades\URL;
     'middle_name',
     'school',
     'course',
+    'office_id',
+    'section_unit',
     'contact_number',
     'photo_path',
     'required_minutes',
@@ -62,6 +65,14 @@ class InternProfile extends Model
     }
 
     /**
+     * @return BelongsTo<Office, $this>
+     */
+    public function office(): BelongsTo
+    {
+        return $this->belongsTo(Office::class);
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function approver(): BelongsTo
@@ -96,9 +107,15 @@ class InternProfile extends Model
             return null;
         }
 
+        /* Quantize expiry to fixed 30-minute slots (+30m buffer) so browser HTTP cache hits on repeat scans */
+        $slotSeconds = 1800;
+        $expiresAt = Carbon::createFromTimestamp(
+            ((int) floor(now()->timestamp / $slotSeconds) + 2) * $slotSeconds,
+        );
+
         return URL::temporarySignedRoute(
             'api.v1.intern-photos.show',
-            now()->addMinutes(30),
+            $expiresAt,
             ['internProfile' => $this->id],
         );
     }

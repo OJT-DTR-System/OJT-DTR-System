@@ -56,6 +56,7 @@ class AuthService
                     'middle_name' => $data['middle_name'] ?? null,
                     'school' => $data['school'],
                     'course' => $data['course'],
+                    'office_id' => (int) $data['office_id'],
                     'contact_number' => $data['contact_number'] ?? null,
                     'photo_path' => $photoPath,
                     'required_minutes' => (int) $data['required_hours'] * 60,
@@ -63,6 +64,8 @@ class AuthService
                     'expected_end_date' => $data['expected_end_date'] ?? null,
                     'ojt_status' => OjtStatus::Ongoing,
                 ]);
+
+                $profile->load('office');
 
                 return $user->setRelation('internProfile', $profile);
             });
@@ -118,7 +121,7 @@ class AuthService
         }
 
         return [
-            'user' => $user->loadMissing('internProfile'),
+            'user' => $user->loadMissing('internProfile.office'),
             'token' => $token,
         ];
     }

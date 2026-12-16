@@ -81,6 +81,7 @@ describe('Admin Interns pages', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString()
       if (url.endsWith('/auth/me')) return jsonResponse({ data: adminUser })
+      if (url.includes('/admin/offices')) return jsonResponse({ data: [] })
       if (url.endsWith('/admin/interns/22') && init?.method === 'PATCH') {
         patchPayload = JSON.parse(String(init.body)) as Record<string, unknown>
         currentIntern = {
@@ -114,8 +115,7 @@ describe('Admin Interns pages', () => {
 
     renderAdminAt('/admin/interns')
 
-    expect(await screen.findByText('OJT-2026-0022')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Dela Cruz, Juan Santos' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Dela Cruz, Juan Santos' })).toBeInTheDocument()
     expect(screen.getByText('Ongoing')).toBeInTheDocument()
     expect(screen.queryByText('Active')).not.toBeInTheDocument()
 

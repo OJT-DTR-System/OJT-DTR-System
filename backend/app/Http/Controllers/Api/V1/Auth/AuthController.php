@@ -51,6 +51,6 @@ class AuthController extends Controller
 
     public function me(Request $request): UserResource
     {
-        return new UserResource($request->user()->loadMissing('internProfile'));
+        return new UserResource($request->user()->loadMissing('internProfile.office'));
     }
 }

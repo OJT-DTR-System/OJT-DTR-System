@@ -30,9 +30,11 @@ class ScannerSessionController extends Controller
      */
     public function store(CreateScannerSessionRequest $request): JsonResponse
     {
+        $rawDuration = $request->validated('duration_days');
+
         $payload = $this->kioskService->generateLink(
             admin: $request->user(),
-            durationDays: (int) $request->validated('duration_days'),
+            durationDays: $rawDuration !== null ? (int) $rawDuration : null,
             ipAddress: $request->ip(),
         );
 

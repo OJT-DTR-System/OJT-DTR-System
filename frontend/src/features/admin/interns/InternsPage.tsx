@@ -14,6 +14,7 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { internsApi } from '@/lib/api/endpoints/interns'
+import { officesApi } from '@/lib/api/endpoints/offices'
 import { ApiError } from '@/lib/api/errors'
 import { formatManilaDate } from '@/lib/date/manila'
 import type { AccountStatus, OjtStatus, User } from '@/types/auth'
@@ -34,6 +35,7 @@ export function InternsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [accountStatuses, setAccountStatuses] = useState<string[]>([])
   const [ojtStatuses, setOjtStatuses] = useState<string[]>([])
+  const [officeIds, setOfficeIds] = useState<string[]>([])
   const [page, setPage] = useState(1)
   const [notice, setNotice] = useState<string | null>(null)
   const [statusTarget, setStatusTarget] = useState<{
@@ -56,17 +58,28 @@ export function InternsPage() {
   const accountParam =
     accountStatuses.length === 1 ? (accountStatuses[0] as AccountFilterValue) : undefined
   const ojtParam = ojtStatuses.length === 1 ? (ojtStatuses[0] as OjtStatus) : undefined
+  const officeParam = officeIds.length === 1 ? Number(officeIds[0]) : undefined
   const hasActiveFilters = Boolean(
-    debouncedSearch || accountStatuses.length > 0 || ojtStatuses.length > 0,
+    debouncedSearch ||
+      accountStatuses.length > 0 ||
+      ojtStatuses.length > 0 ||
+      officeIds.length > 0,
   )
 
   const queryParams = {
     search: debouncedSearch || undefined,
     account_status: accountParam,
     ojt_status: ojtParam,
+    office_id: officeParam,
     page,
     per_page: 15,
   }
+
+  const officesQuery = useQuery({
+    queryKey: ['admin', 'offices'],
+    queryFn: () => officesApi.listAdmin(),
+    staleTime: 5 * 60 * 1000,
+  })
 
   const internsQuery = useQuery({
     queryKey: ['admin', 'interns', queryParams],
@@ -109,6 +122,7 @@ export function InternsPage() {
     setDebouncedSearch('')
     setAccountStatuses([])
     setOjtStatuses([])
+    setOfficeIds([])
     setPage(1)
   }
 
@@ -143,8 +157,22 @@ export function InternsPage() {
           setPage(1)
         },
       },
+      {
+        key: 'office_id',
+        label: 'Office',
+        mode: 'single',
+        options: (officesQuery.data ?? []).map((office) => ({
+          label: office.is_active ? office.name : `${office.name} (Inactive)`,
+          value: String(office.id),
+        })),
+        selected: officeIds,
+        onChange: (next) => {
+          setOfficeIds(next)
+          setPage(1)
+        },
+      },
     ],
-    [accountStatuses, ojtStatuses],
+    [accountStatuses, ojtStatuses, officeIds, officesQuery.data],
   )
 
   /* Sortable column definitions for the Interns directory (Option B: OJT Status primary, Disabled exception inline) */
@@ -155,9 +183,9 @@ export function InternsPage() {
         header: 'Intern',
         sortable: true,
         sortValue: (row) => formatFullName(row),
+        headerClassName: 'lg:w-[36%]',
         render: (row) => {
           const isArchived = row.account_status === 'disabled'
-          const internCode = row.intern_profile?.intern_code
           return (
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -170,37 +198,32 @@ export function InternsPage() {
                 </Link>
                 {isArchived && <StatusBadge status="disabled" />}
               </div>
-              <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                {internCode && (
-                  <>
-                    <span className="shrink-0 font-mono tabular-nums">{internCode}</span>
-                    <span aria-hidden="true">·</span>
-                  </>
-                )}
-                <span className="truncate">{row.email}</span>
-              </div>
+              <p title={row.email} className="truncate text-xs text-muted-foreground">
+                {row.email}
+              </p>
             </div>
           )
         },
       },
       {
-        key: 'school',
-        header: 'School & Course',
+        key: 'office',
+        header: 'Office / Section',
         sortable: true,
-        sortValue: (row) => row.intern_profile?.school ?? '',
+        sortValue: (row) => row.intern_profile?.office?.name ?? '',
+        headerClassName: 'lg:w-[30%]',
         render: (row) => (
-          <div className="min-w-0 max-w-[260px]">
+          <div className="min-w-0">
             <p
-              title={row.intern_profile?.school ?? undefined}
+              title={row.intern_profile?.office?.name ?? undefined}
               className="truncate text-[13px] text-foreground"
             >
-              {row.intern_profile?.school ?? '—'}
+              {row.intern_profile?.office?.name ?? 'Unassigned'}
             </p>
             <p
-              title={row.intern_profile?.course ?? undefined}
+              title={row.intern_profile?.section_unit ?? undefined}
               className="truncate text-xs text-muted-foreground"
             >
-              {row.intern_profile?.course ?? '—'}
+              {row.intern_profile?.section_unit || 'Unassigned'}
             </p>
           </div>
         ),
@@ -210,6 +233,7 @@ export function InternsPage() {
         header: 'OJT Hours',
         sortable: true,
         sortValue: (row) => row.intern_profile?.required_hours ?? 0,
+        headerClassName: 'lg:w-[170px]',
         className: 'whitespace-nowrap tabular-nums',
         render: (row) => (
           <div>
@@ -229,6 +253,7 @@ export function InternsPage() {
         header: 'OJT Status',
         sortable: true,
         sortValue: (row) => row.intern_profile?.ojt_status ?? '',
+        headerClassName: 'lg:w-[130px]',
         className: 'whitespace-nowrap',
         render: (row) =>
           row.intern_profile ? (
@@ -241,8 +266,8 @@ export function InternsPage() {
         key: 'action',
         header: '',
         align: 'right',
-        headerClassName: 'w-12',
-        className: 'w-12 whitespace-nowrap',
+        headerClassName: 'w-16 pr-5',
+        className: 'w-16 pr-5 whitespace-nowrap',
         render: (row) => {
           const isArchived = row.account_status === 'disabled'
           return (
@@ -347,6 +372,7 @@ export function InternsPage() {
           columns={columns}
           data={internsQuery.data?.data ?? []}
           rowKey={(row) => row.id}
+          tableClassName="lg:table-fixed"
           rowClassName={(row) => (row.account_status === 'disabled' ? 'bg-muted/25' : undefined)}
           isLoading={internsQuery.isPending}
           searchValue={searchInput}

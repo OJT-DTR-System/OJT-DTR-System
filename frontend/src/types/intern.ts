@@ -10,6 +10,7 @@ export interface ListInternsParams {
   search?: string
   account_status?: Extract<AccountStatus, 'active' | 'disabled'>
   ojt_status?: OjtStatus
+  office_id?: number
   page?: number
   per_page?: number
 }
@@ -30,4 +31,10 @@ export interface UpdateInternPayload {
 export interface UpdateInternStatusPayload {
   account_status: Extract<AccountStatus, 'active' | 'disabled'>
   reason?: string | null
+}
+
+export interface UpdateInternOfficePayload {
+  office_id: number
+  section_unit?: string | null
+  reason: string
 }

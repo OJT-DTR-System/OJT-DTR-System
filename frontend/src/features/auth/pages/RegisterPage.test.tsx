@@ -21,10 +21,34 @@ function renderAppAt(initialPath: string) {
   );
 }
 
+const mockOfficesResponse = () =>
+  new Response(
+    JSON.stringify({
+      data: [
+        {
+          id: 1,
+          name: "Policy and Plans Division (PPD)",
+          is_active: true,
+        },
+      ],
+    }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  );
+
 describe("RegisterPage", () => {
   beforeEach(() => {
     clearAuthToken();
     vi.restoreAllMocks();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/offices")) {
+        return mockOfficesResponse();
+      }
+      return new Response(JSON.stringify({}), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
   });
 
   afterEach(() => {
@@ -50,23 +74,33 @@ describe("RegisterPage", () => {
   it("shows pending approval screen after intern registration succeeds", async () => {
     const user = userEvent.setup();
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          message:
-            "Registration submitted. Your account is pending administrator approval.",
-          user: {
-            id: 3,
-            name: "Maria Clara",
-            email: "maria@example.com",
-            role: "intern",
-            account_status: "pending",
-            created_at: "2026-12-09T08:00:00+08:00",
-          },
-        }),
-        { status: 201, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/offices")) {
+        return mockOfficesResponse();
+      }
+      if (url.includes("/auth/register")) {
+        return new Response(
+          JSON.stringify({
+            message:
+              "Registration submitted. Your account is pending administrator approval.",
+            user: {
+              id: 3,
+              name: "Maria Clara",
+              email: "maria@example.com",
+              role: "intern",
+              account_status: "pending",
+              created_at: "2026-12-09T08:00:00+08:00",
+            },
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({}), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
 
     renderAppAt("/register");
 
@@ -88,6 +122,10 @@ describe("RegisterPage", () => {
       screen.getByRole("option", {
         name: "Bachelor of Science in Information Technology (BSIT)",
       }),
+    );
+    await user.selectOptions(
+      await screen.findByLabelText(/office|division/i),
+      "1",
     );
     await user.click(screen.getByRole("button", { name: /continue/i }));
 
@@ -136,6 +174,10 @@ describe("RegisterPage", () => {
       screen.getByRole("option", {
         name: "Bachelor of Science in Information Technology (BSIT)",
       }),
+    );
+    await user.selectOptions(
+      await screen.findByLabelText(/office|division/i),
+      "1",
     );
     await user.click(screen.getByRole("button", { name: /continue/i }));
 
@@ -197,6 +239,10 @@ describe("RegisterPage", () => {
       screen.getByRole("option", { name: /other \(specify\)/i }),
     );
     await user.type(screen.getByLabelText(/course/i), "BS Data Science");
+    await user.selectOptions(
+      await screen.findByLabelText(/office|division/i),
+      "1",
+    );
 
     await user.click(screen.getByRole("button", { name: /continue/i }));
 
