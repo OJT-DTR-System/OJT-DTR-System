@@ -99,7 +99,7 @@ export function QrCameraScanner({
           onCamerasLoadedRef.current?.([], "");
           setCameraStatus("no_camera");
           setErrorMessage(
-            "No camera was detected on this device. Connect a webcam or use the USB/manual input below.",
+            "No camera was detected on this device. Connect or enable a webcam and click Retry Camera.",
           );
           return;
         }

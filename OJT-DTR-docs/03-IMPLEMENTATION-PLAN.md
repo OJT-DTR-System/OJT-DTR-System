@@ -388,6 +388,48 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ---
 
+<!--
+## Change Request — Standalone Kiosk Scanner URL, Expiry & Revocation (finished)
+
+**Objective:** Move the QR attendance scanner to a standalone `/scanner` kiosk page for a dedicated table laptop, activated via an admin-generated one-time public URL (`/scanner#k=<claim_token>`) with configurable day duration (e.g. 1 day, 4 days Mon–Thu, 7 days, or custom days expiring at `23:59:59 Asia/Manila`), strict Sanctum ability isolation (`scanner:kiosk` vs `admin:full`), and instant admin revocation.
+
+### Tasks
+
+1. Update `01-PROJECT-CONTEXT.md`, `02-FOLDER-STRUCTURE.md`, and `03-IMPLEMENTATION-PLAN.md` with standalone `/scanner` kiosk URL, expiry, and revocation rules. (finished)
+2. Implement `ScannerKioskService`, `ScannerSessionController`, `CreateScannerSessionRequest`, `ScannerSessionResource`, ability middleware isolation (`session:web`, `admin:full`, `scanner:claim`, `scanner:kiosk`), and `/api/v1/scanner/*` + `/api/v1/admin/scanner/session` routes. (finished)
+3. Add Pest feature tests covering link generation, `Asia/Manila` end-of-day expiry, one-time claim exchange, `403` isolation on `/api/v1/admin/*` and `/api/v1/auth/me`, instant revocation, and audit log entries. (finished)
+4. Replace `ActivateScannerDialog` with the Admin Scanner Kiosk Link Manager (duration presets + custom days, Generate URL, Copy Link, Open `/scanner`, live Pending/Active/Inactive status, `last_used_at`, `expires_at`, and End Scanning / Revoke button). (finished)
+5. Update `router.tsx`, `scanner.ts`, and `ScannerPage.tsx` for standalone `/scanner` route, isolated `dswd_ojt_kiosk_token` storage, 1-click `#k=` claim + URL fragment stripping, removal of admin `Back` button on kiosk devices, Fullscreen + Screen Wake Lock toggle, periodic status check, and Session Ended/Expired lock screen, plus Vitest tests. (finished)
+-->
+
+---
+
+## Change Request — Admin QR Scanner Management Page & Kiosk Greeting Display
+
+**Objective:** Replace the admin scanner link modal with a dedicated Admin QR Scanner management page in the sidebar (URL generation, session duration/expiry, live attendance logs, summary, and end scanning), and replace the kiosk `/scanner` recent scans panel with an intern greeting card (placeholder avatar, greeting, full name, and scan status/time, auto-resetting after 4–5s).
+
+### Tasks
+
+1. Add `/admin/scanner` route, sidebar navigation link, and `AdminScannerPage` (URL generator, duration presets, live session status/summary, live attendance logs/recent scans, and End Scanning action).
+2. Remove `ScannerLinkDialog` trigger from the sidebar (and retire or refactor any modal-only wiring).
+3. Update kiosk `ScannerPage.tsx` side panel to show an idle welcome/instructions card and, on scan, an intern greeting card (placeholder avatar/initials, greeting, full name, scan status/time) with 4–5s auto-reset.
+4. Update and run Vitest tests for `Sidebar`, `AdminScannerPage`, and `ScannerPage`.
+
+---
+
+## Change Request — Intern Registration Photo Upload & Profile/ID/Scanner Display (Planned)
+
+**Objective:** Require interns to upload a profile photo during registration so that upon admin approval, their photo links to their intern profile, ID card, and kiosk QR scanner greeting display (with initials fallback for existing interns without a photo).
+
+### Tasks
+
+1. Backend: Add photo upload validation and storage on registration (`RegisterRequest`, `User`/`InternProfile` `photo_path` / `photo_url`), expose photo URL in `InternResource` and `ScanResultResource`.
+2. Frontend Registration: Add required photo upload field with preview and validation to `RegisterPage.tsx`.
+3. Frontend Profile & ID Card: Display uploaded intern photo on `InternDetailPage.tsx` and `InternIdCardPage.tsx` (with initials fallback).
+4. Frontend Kiosk Scanner: Display the intern's uploaded photo on `/scanner` greeting card when scanned (with initials fallback).
+
+---
+
 ## 12. Phase 11 — DTR Reports (Excel and PDF) n
 
 **Objective:** Official, printable DTR files for one or many interns.

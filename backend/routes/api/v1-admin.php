@@ -12,11 +12,12 @@ use App\Http\Controllers\Api\V1\Admin\QrCodeController;
 use App\Http\Controllers\Api\V1\Admin\RegistrationController;
 use App\Http\Controllers\Api\V1\Admin\ReportController;
 use App\Http\Controllers\Api\V1\Admin\ScannerController;
+use App\Http\Controllers\Api\V1\Admin\ScannerSessionController;
 use App\Http\Controllers\Api\V1\Admin\ScheduleController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')
-    ->middleware(['auth:sanctum', 'approved', 'role:admin'])
+    ->middleware(['auth:sanctum', 'approved', 'role:admin', 'ability:admin:full'])
     ->group(function (): void {
         Route::get('/registrations', [RegistrationController::class, 'index']);
         Route::post('/registrations/{user}/approve', [RegistrationController::class, 'approve']);
@@ -30,6 +31,9 @@ Route::prefix('admin')
         Route::post('/interns/{intern}/qr/replace', [QrCodeController::class, 'replace']);
         Route::post('/interns/{intern}/qr/revoke', [QrCodeController::class, 'revoke']);
 
+        Route::get('/scanner/session', [ScannerSessionController::class, 'show']);
+        Route::post('/scanner/session', [ScannerSessionController::class, 'store']);
+        Route::delete('/scanner/session', [ScannerSessionController::class, 'destroy']);
         Route::get('/scanner/bootstrap', [ScannerController::class, 'bootstrap']);
         Route::post('/scanner/scan', [ScannerController::class, 'scan']);
         Route::get('/scanner/recent', [ScannerController::class, 'recent']);

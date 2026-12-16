@@ -41,7 +41,11 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const headers = new Headers(customHeaders)
   headers.set('Accept', 'application/json')
 
-  const token = getAuthToken()
+  const hasExplicitAuth = headers.has('Authorization')
+  if (hasExplicitAuth && !headers.get('Authorization')) {
+    headers.delete('Authorization')
+  }
+  const token = hasExplicitAuth ? null : getAuthToken()
   if (token) {
     headers.set('Authorization', `Bearer ${token}`)
   }
@@ -96,7 +100,11 @@ export async function apiRequestText(
     headers.set('Accept', 'text/html, application/json')
   }
 
-  const token = getAuthToken()
+  const hasExplicitAuth = headers.has('Authorization')
+  if (hasExplicitAuth && !headers.get('Authorization')) {
+    headers.delete('Authorization')
+  }
+  const token = hasExplicitAuth ? null : getAuthToken()
   if (token) {
     headers.set('Authorization', `Bearer ${token}`)
   }
@@ -141,6 +149,6 @@ export const apiClient = {
   put: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     apiRequest<T>(path, { ...options, method: 'PUT', body }),
 
-  delete: <T>(path: string, options?: Omit<RequestOptions, 'method' | 'body'>) =>
+  delete: <T>(path: string, options?: Omit<RequestOptions, 'method'>) =>
     apiRequest<T>(path, { ...options, method: 'DELETE' }),
 }

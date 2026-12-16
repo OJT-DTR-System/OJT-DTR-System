@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Middleware\EnsureAccountApproved;
 use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\EnsureTokenAbility;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -20,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
         $middleware->alias([
+            'ability' => EnsureTokenAbility::class,
             'approved' => EnsureAccountApproved::class,
             'role' => EnsureRole::class,
         ]);

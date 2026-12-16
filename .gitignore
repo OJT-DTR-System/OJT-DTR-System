@@ -16,3 +16,6 @@ Thumbs.db
 
 # Local tooling / caches
 .codegraph/
+.archify/
+.agents/skills/archify/
+.agents/skills/archify-pr/

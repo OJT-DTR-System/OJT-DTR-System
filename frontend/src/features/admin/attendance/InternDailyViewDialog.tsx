@@ -1,7 +1,7 @@
 import { Clock, Edit3, History, Plus, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
+import { formatDurationMinutes, formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
 import type {
   AdminAttendanceDay,
   AdminAttendanceStatus,
@@ -52,6 +52,7 @@ export function InternDailyViewDialog({
   if (!open || !day) return null
 
   const statusMeta = STATUS_BADGE[day.status]
+  const renderedDuration = formatDurationMinutes(day.rendered_minutes)
 
   return (
     <div
@@ -74,9 +75,12 @@ export function InternDailyViewDialog({
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Badge className={statusMeta.className}>{statusMeta.label}</Badge>
               <Badge variant="outline">{ARRANGEMENT_LABEL[day.arrangement]}</Badge>
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground">
+              <span
+                className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-foreground"
+                aria-label={`${renderedDuration.accessible} rendered`}
+              >
                 <Clock className="size-3.5 text-muted-foreground" />
-                {day.rendered_hours.toFixed(2)} hrs rendered
+                {renderedDuration.short} rendered
               </span>
             </div>
           </div>

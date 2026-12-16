@@ -161,15 +161,16 @@ class ScanService
             }
 
             // Enforce minimum cooldown after the preceding scan to block accidental double scans.
-            $blockedBySession = $this->blockedByRecentSession($manilaNow, $session, $schedule, $effectiveScans);
-            if ($blockedBySession !== null) {
+            $cooldownBlock = $this->blockedByRecentSession($manilaNow, $session, $schedule, $effectiveScans);
+            if ($cooldownBlock !== null) {
                 return new ScanResult(
                     state: ScanResultState::Duplicate,
                     internName: $displayName,
                     internCode: $intern->intern_code,
-                    session: $blockedBySession,
+                    session: $cooldownBlock['session'],
                     recordedAt: $manilaNow,
                     workDate: $workDate,
+                    retryAfterSeconds: $cooldownBlock['retry_after_seconds'],
                 );
             }
 
@@ -320,24 +321,38 @@ class ScanService
     }
 
     /**
-     * Return the preceding already-recorded session if the elapsed time since it is shorter
-     * than the allowed cooldown, or null when the scan may proceed.
+     * Return the preceding already-recorded session and remaining wait seconds if the elapsed
+     * time since it is shorter than the allowed cooldown, or null when the scan may proceed.
      *
-     * Uses min_scan_gap_minutes for In -> Out of the same half-day, and 5 seconds for AM Out -> PM In.
+     * Uses min_scan_gap_minutes for early In -> Out before the scheduled out window opens,
+     * and drops to the 5-second camera-bounce cooldown once the out window opens (or for AM Out -> PM In).
      *
      * @param  array<string, AttendanceScan>  $effectiveScans
+     * @return ?array{session: AttendanceSession, retry_after_seconds: int}
      */
     private function blockedByRecentSession(
         CarbonImmutable $manilaNow,
         AttendanceSession $nextSession,
         WorkSchedule $schedule,
         array $effectiveScans,
-    ): ?AttendanceSession {
+    ): ?array {
         $inToOutGapSeconds = max(0, (int) ($schedule->min_scan_gap_minutes ?? 10)) * 60;
+        $outWindowCooldown = min($inToOutGapSeconds, self::INTER_SESSION_COOLDOWN_SECONDS);
+        $date = $manilaNow->toDateString();
 
         [$previousSession, $minGapSeconds] = match ($nextSession) {
-            AttendanceSession::MorningOut => [AttendanceSession::MorningIn, $inToOutGapSeconds],
-            AttendanceSession::AfternoonOut => [AttendanceSession::AfternoonIn, $inToOutGapSeconds],
+            AttendanceSession::MorningOut => [
+                AttendanceSession::MorningIn,
+                $manilaNow->greaterThanOrEqualTo(CarbonImmutable::parse("{$date} {$schedule->morning_out_opens}", 'Asia/Manila'))
+                    ? $outWindowCooldown
+                    : $inToOutGapSeconds,
+            ],
+            AttendanceSession::AfternoonOut => [
+                AttendanceSession::AfternoonIn,
+                $manilaNow->greaterThanOrEqualTo(CarbonImmutable::parse("{$date} {$schedule->afternoon_out_opens}", 'Asia/Manila'))
+                    ? $outWindowCooldown
+                    : $inToOutGapSeconds,
+            ],
             AttendanceSession::AfternoonIn => [AttendanceSession::MorningOut, self::INTER_SESSION_COOLDOWN_SECONDS],
             AttendanceSession::MorningIn => [null, 0],
         };
@@ -349,7 +364,14 @@ class ScanService
         $previousRecordedAt = CarbonImmutable::instance($effectiveScans[$previousSession->value]->recorded_at);
         $elapsedSeconds = $manilaNow->getTimestamp() - $previousRecordedAt->getTimestamp();
 
-        return $elapsedSeconds < $minGapSeconds ? $previousSession : null;
+        if ($elapsedSeconds >= $minGapSeconds) {
+            return null;
+        }
+
+        return [
+            'session' => $previousSession,
+            'retry_after_seconds' => max(1, $minGapSeconds - $elapsedSeconds),
+        ];
     }
 
     /**

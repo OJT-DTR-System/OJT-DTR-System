@@ -58,4 +58,18 @@
   --chart-3: var(--status-warning);
   --chart-4: var(--dswd-red);
   --chart-5: var(--status-info);
+
+  /* Kiosk scanner dark-surface tokens */
+  --kiosk-bg: #071738;
+  --kiosk-surface: #051029;
+  --kiosk-surface-soft: rgba(255, 255, 255, 0.04);
+  --kiosk-surface-elevated: rgba(255, 255, 255, 0.06);
+  --kiosk-border: rgba(255, 255, 255, 0.1);
+  --kiosk-border-strong: rgba(255, 255, 255, 0.15);
+  --kiosk-text-muted: #9bb5df;
+  --kiosk-text-soft: #c5d8f6;
+  --kiosk-text-bright: #d2e2fa;
+  --kiosk-avatar-from: #0f2c6b;
+  --kiosk-avatar-to: #1a4396;
+  --kiosk-primary-hover: #0048c4;
 }

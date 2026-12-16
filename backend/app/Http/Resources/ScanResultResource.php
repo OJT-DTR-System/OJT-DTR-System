@@ -37,6 +37,7 @@ class ScanResultResource extends JsonResource
             'is_late_out_scan' => $result->isLateOutScan,
             'work_date' => $result->workDate,
             'scan_id' => $result->scanId,
+            'retry_after_seconds' => $result->retryAfterSeconds,
         ];
     }
 }

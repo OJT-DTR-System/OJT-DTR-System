@@ -26,6 +26,7 @@ function renderSidebar(initialPath = "/admin") {
         <Route path="/admin/attendance" element={<div>Attendance View</div>} />
         <Route path="/admin/schedules" element={<div>Schedules View</div>} />
         <Route path="/admin/audit-logs" element={<div>Audit View</div>} />
+        <Route path="/admin/scanner" element={<div>Scanner View</div>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -86,11 +87,14 @@ describe("Sidebar", () => {
     expect(screen.getByText("Schedules View")).toBeInTheDocument();
   });
 
-  it("prefetches scanner bootstrap data when hovering the QR Scanner link", async () => {
+  it("prefetches scanner session status when hovering the QR Scanner link", async () => {
     const user = userEvent.setup();
-    const bootstrapSpy = vi.spyOn(scannerApi, "bootstrap").mockResolvedValueOnce({
-      active_schedule: null,
-      recent_scans: [],
+    const sessionSpy = vi.spyOn(scannerApi, "getSession").mockResolvedValueOnce({
+      status: "inactive",
+      created_at: null,
+      expires_at: null,
+      last_used_at: null,
+      created_by_name: null,
     });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -109,7 +113,16 @@ describe("Sidebar", () => {
     );
 
     await user.hover(screen.getByRole("link", { name: "QR Scanner" }));
-    expect(bootstrapSpy).toHaveBeenCalledTimes(1);
-    bootstrapSpy.mockRestore();
+    expect(sessionSpy).toHaveBeenCalledTimes(1);
+    sessionSpy.mockRestore();
+  });
+
+  it("navigates to /admin/scanner when clicking the QR Scanner link", async () => {
+    const user = userEvent.setup();
+
+    renderSidebar("/admin");
+
+    await user.click(screen.getByRole("link", { name: "QR Scanner" }));
+    expect(screen.getByText("Scanner View")).toBeInTheDocument();
   });
 });

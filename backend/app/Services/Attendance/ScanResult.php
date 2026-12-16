@@ -21,5 +21,6 @@ final readonly class ScanResult
         public bool $isLateOutScan = false,
         public ?string $workDate = null,
         public ?int $scanId = null,
+        public ?int $retryAfterSeconds = null,
     ) {}
 }

@@ -26,7 +26,7 @@ import { ManualAttendanceDialog } from '@/features/admin/attendance/ManualAttend
 import { arrangementsApi } from '@/lib/api/endpoints/arrangements'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { ApiError } from '@/lib/api/errors'
-import { formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
+import { formatDurationMinutes, formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
 import type {
   AdminAttendanceDay,
   AdminAttendanceStatus,
@@ -108,7 +108,7 @@ function ScanSlotCell({ slot }: { slot: AdminScanSlot | null }) {
   const displayTime = slot.credited_time ?? slot.recorded_time
 
   return (
-    <div className="inline-flex flex-col">
+    <div className="inline-flex flex-col leading-tight">
       <span className="font-medium text-foreground">{displayTime}</span>
       {slot.is_late && (
         <span className="text-[10px] font-semibold text-amber-700 uppercase">Late</span>
@@ -118,7 +118,7 @@ function ScanSlotCell({ slot }: { slot: AdminScanSlot | null }) {
           title={`Scanned late at ${slot.recorded_time}; counted until ${displayTime}`}
           className="text-[10px] font-semibold text-amber-700"
         >
-          Late Out ({slot.recorded_time})
+          Late Out
         </span>
       )}
     </div>
@@ -330,7 +330,7 @@ export function AttendancePage() {
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
+                <div className="relative w-full sm:w-auto">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <input
                     type="search"
@@ -341,7 +341,7 @@ export function AttendancePage() {
                       setRecordPage(1)
                     }}
                     placeholder="Search name or intern ID..."
-                    className="w-52 rounded-lg border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none"
+                    className="w-full min-w-0 rounded-lg sm:w-52 border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none"
                   />
                 </div>
                 <input
@@ -435,64 +435,67 @@ export function AttendancePage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full table-fixed text-left text-[13px]">
+                  <colgroup><col className="w-[13%]" /><col className="w-[23%]" /><col className="w-[10%]" /><col className="w-[10%]" /><col className="w-[10%]" /><col className="w-[10%]" /><col className="w-[9%]" /><col className="w-[10%]" /><col className="w-[5%]" /></colgroup>
                   <thead>
-                    <tr className="border-b border-border text-xs font-semibold text-muted-foreground uppercase">
-                      <th className="py-3 pr-4">Date</th>
-                      <th className="py-3 pr-4">Intern</th>
-                      <th className="py-3 pr-3">AM In</th>
-                      <th className="py-3 pr-3">AM Out</th>
-                      <th className="py-3 pr-3">PM In</th>
-                      <th className="py-3 pr-3">PM Out</th>
-                      <th className="py-3 pr-4">Hours</th>
-                      <th className="py-3 pr-4">Status</th>
-                      <th className="py-3 text-right">Actions</th>
+                    <tr className="border-b border-border text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      <th scope="col" className="py-2 pr-2">Date</th>
+                      <th scope="col" className="py-2 pr-2">Intern</th>
+                      <th scope="col" className="py-2 pr-2">AM In</th>
+                      <th scope="col" className="py-2 pr-2">AM Out</th>
+                      <th scope="col" className="py-2 pr-2">PM In</th>
+                      <th scope="col" className="py-2 pr-2">PM Out</th>
+                      <th scope="col" className="py-2 pr-2">Hours</th>
+                      <th scope="col" className="py-2 pr-2">Status</th>
+                      <th scope="col" className="py-2 text-right"><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {records.map((day) => {
                       const badge = STATUS_BADGE[day.status]
+                      const renderedDuration = formatDurationMinutes(day.rendered_minutes)
                       return (
                         <tr key={day.id} className="hover:bg-muted/30">
-                          <td className="py-3 pr-4 font-medium whitespace-nowrap text-foreground">
+                          <td className="py-2 pr-2 font-medium whitespace-nowrap tabular-nums text-foreground">
                             {formatManilaDate(day.work_date)}
                           </td>
-                          <td className="py-3 pr-4">
-                            <div className="font-medium text-foreground">{day.intern.full_name}</div>
+                          <td className="py-2 pr-2">
+                            <div className="truncate font-medium text-foreground" title={day.intern.full_name}>{day.intern.full_name}</div>
                             {day.intern.intern_code && (
-                              <div className="text-xs text-muted-foreground">
+                              <div className="truncate text-xs text-muted-foreground">
                                 {day.intern.intern_code}
                               </div>
                             )}
                           </td>
-                          <td className="py-3 pr-3 whitespace-nowrap">
+                          <td className="py-2 pr-2 whitespace-nowrap tabular-nums">
                             <ScanSlotCell slot={day.morning_in} />
                           </td>
-                          <td className="py-3 pr-3 whitespace-nowrap">
+                          <td className="py-2 pr-2 whitespace-nowrap tabular-nums">
                             <ScanSlotCell slot={day.morning_out} />
                           </td>
-                          <td className="py-3 pr-3 whitespace-nowrap">
+                          <td className="py-2 pr-2 whitespace-nowrap tabular-nums">
                             <ScanSlotCell slot={day.afternoon_in} />
                           </td>
-                          <td className="py-3 pr-3 whitespace-nowrap">
+                          <td className="py-2 pr-2 whitespace-nowrap tabular-nums">
                             <ScanSlotCell slot={day.afternoon_out} />
                           </td>
-                          <td className="py-3 pr-4 font-medium whitespace-nowrap text-foreground">
-                            {day.rendered_hours.toFixed(2)} hrs
+                          <td className="py-2 pr-2 font-medium whitespace-nowrap tabular-nums text-foreground">
+                            <span aria-label={renderedDuration.accessible}>{renderedDuration.short}</span>
                           </td>
-                          <td className="py-3 pr-4">
-                            <Badge className={badge.className}>{badge.label}</Badge>
+                          <td className="py-2 pr-2">
+                            <Badge className={`px-1.5 text-[11px] ${badge.className}`}>{badge.label}</Badge>
                           </td>
-                          <td className="py-3 text-right">
+                          <td className="py-2 text-right">
                             <Button
                               type="button"
                               variant="outline"
-                              size="sm"
+                              size="icon-sm"
                               onClick={() => setSelectedDay(day)}
+                              aria-label={`View day for ${day.intern.full_name}`}
+                              title="View day"
                               className="cursor-pointer"
                             >
                               <Eye className="size-3.5" />
-                              View Day
                             </Button>
                           </td>
                         </tr>
@@ -550,7 +553,7 @@ export function AttendancePage() {
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
+                <div className="relative w-full sm:w-auto">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <input
                     type="search"
@@ -558,7 +561,7 @@ export function AttendancePage() {
                     value={missingSearch}
                     onChange={(e) => setMissingSearch(e.target.value)}
                     placeholder="Search name or intern ID..."
-                    className="w-52 rounded-lg border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none"
+                    className="w-full min-w-0 rounded-lg sm:w-52 border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none"
                   />
                 </div>
                 <input
@@ -618,14 +621,14 @@ export function AttendancePage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full text-left text-[13px]">
                   <thead>
-                    <tr className="border-b border-border text-xs font-semibold text-muted-foreground uppercase">
-                      <th className="py-3 pr-4">Intern</th>
-                      <th className="py-3 pr-4">Arrangement</th>
-                      <th className="py-3 pr-4">Status</th>
-                      <th className="py-3 pr-4">Missing Sessions</th>
-                      <th className="py-3 text-right">Action</th>
+                    <tr className="border-b border-border text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      <th scope="col" className="py-2 pr-2">Intern</th>
+                      <th scope="col" className="py-2 pr-2">Arrangement</th>
+                      <th scope="col" className="py-2 pr-2">Status</th>
+                      <th scope="col" className="py-2 pr-2">Missing Sessions</th>
+                      <th scope="col" className="py-2 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -635,7 +638,7 @@ export function AttendancePage() {
                       const firstMissing = item.missing_sessions[0] ?? 'morning_in'
                       return (
                         <tr key={item.intern.id} className="hover:bg-muted/30">
-                          <td className="py-3 pr-4">
+                          <td className="py-2 pr-2">
                             <div className="font-medium text-foreground">
                               {item.intern.full_name}
                             </div>
@@ -645,13 +648,13 @@ export function AttendancePage() {
                               </div>
                             )}
                           </td>
-                          <td className="py-3 pr-4">
-                            <Badge className={arrBadge.className}>{arrBadge.label}</Badge>
+                          <td className="py-2 pr-2">
+                            <Badge className={`px-1.5 text-[11px] ${arrBadge.className}`}>{arrBadge.label}</Badge>
                           </td>
-                          <td className="py-3 pr-4">
-                            <Badge className={statusBadge.className}>{statusBadge.label}</Badge>
+                          <td className="py-2 pr-2">
+                            <Badge className={`px-1.5 text-[11px] ${statusBadge.className}`}>{statusBadge.label}</Badge>
                           </td>
-                          <td className="py-3 pr-4">
+                          <td className="py-2 pr-2">
                             <div className="flex flex-wrap gap-1.5">
                               {item.missing_sessions.map((session) => (
                                 <Badge key={session} variant="outline" className="text-xs">
@@ -660,7 +663,7 @@ export function AttendancePage() {
                               ))}
                             </div>
                           </td>
-                          <td className="py-3 text-right">
+                          <td className="py-2 text-right">
                             <Button
                               type="button"
                               variant="outline"
@@ -753,14 +756,14 @@ export function AttendancePage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full text-left text-[13px]">
                   <thead>
-                    <tr className="border-b border-border text-xs font-semibold text-muted-foreground uppercase">
-                      <th className="py-3 pr-4">Date</th>
-                      <th className="py-3 pr-4">Intern</th>
-                      <th className="py-3 pr-4">Duty Session</th>
-                      <th className="py-3 pr-4">Reason</th>
-                      <th className="py-3">Set By</th>
+                    <tr className="border-b border-border text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      <th scope="col" className="py-2 pr-2">Date</th>
+                      <th scope="col" className="py-2 pr-2">Intern</th>
+                      <th scope="col" className="py-2 pr-2">Duty Session</th>
+                      <th scope="col" className="py-2 pr-2">Reason</th>
+                      <th scope="col" className="py-2">Set By</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -768,10 +771,10 @@ export function AttendancePage() {
                       const badge = ARRANGEMENT_BADGE[row.arrangement]
                       return (
                         <tr key={row.id} className="hover:bg-muted/30">
-                          <td className="py-3 pr-4 font-medium text-foreground">
+                          <td className="py-2 pr-2 font-medium text-foreground">
                             {formatManilaDate(row.work_date)}
                           </td>
-                          <td className="py-3 pr-4">
+                          <td className="py-2 pr-2">
                             <div className="font-medium text-foreground">
                               {row.intern?.full_name ?? `Intern #${row.intern_profile_id}`}
                             </div>
@@ -781,11 +784,11 @@ export function AttendancePage() {
                               </div>
                             )}
                           </td>
-                          <td className="py-3 pr-4">
-                            <Badge className={badge.className}>{badge.label}</Badge>
+                          <td className="py-2 pr-2">
+                            <Badge className={`px-1.5 text-[11px] ${badge.className}`}>{badge.label}</Badge>
                           </td>
-                          <td className="py-3 pr-4 text-muted-foreground">{row.reason ?? '—'}</td>
-                          <td className="py-3 text-xs text-muted-foreground">
+                          <td className="py-2 pr-2 break-words text-muted-foreground">{row.reason ?? '—'}</td>
+                          <td className="py-2 text-xs text-muted-foreground">
                             <div>{row.setter?.name ?? 'Admin'}</div>
                             <div>{formatManilaDateTime(row.updated_at)}</div>
                           </td>

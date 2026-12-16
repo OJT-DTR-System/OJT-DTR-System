@@ -176,13 +176,14 @@ backend/
 
 All endpoints are prefixed with `/api/v1`.
 
-| Area   | Prefix             | Access         |
-| ------ | ------------------ | -------------- |
-| Auth   | `/api/v1/auth/*`   | Public or auth |
-| Intern | `/api/v1/intern/*` | Intern only    |
-| Admin  | `/api/v1/admin/*`  | Admin only     |
+| Area    | Prefix              | Access                              |
+| ------- | ------------------- | ----------------------------------- |
+| Auth    | `/api/v1/auth/*`    | Public or web-session auth          |
+| Intern  | `/api/v1/intern/*`  | Intern only                         |
+| Admin   | `/api/v1/admin/*`   | Admin only (`ability:admin:full`)   |
+| Scanner | `/api/v1/scanner/*` | Kiosk or Admin (`scanner:kiosk`)    |
 
-Scanner endpoint (admin kiosk): `POST /api/v1/admin/scanner/scan`.
+Scanner endpoints (dedicated kiosk `/scanner`): `POST /api/v1/scanner/claim`, `GET /api/v1/scanner/bootstrap`, `POST /api/v1/scanner/scan`, `GET /api/v1/scanner/recent`. Admin kiosk management: `GET|POST|DELETE /api/v1/admin/scanner/session`.
 
 ---
 

@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import {
   createBrowserRouter,
   Navigate,
@@ -7,12 +7,19 @@ import {
   type RouteObject,
 } from "react-router-dom";
 import { useAuth } from "@/app/providers/AuthProvider";
+import { StatusErrorPage } from "@/components/status_code_errors/StatusErrorPage";
 import { AppShell } from "@/components/layout/AppShell";
 import {
   ADMIN_NAV_ITEMS,
   INTERN_NAV_ITEMS,
 } from "@/components/layout/navItems";
 import { LoadingAnimation } from "@/components/Loader/LoadingAnimation";
+import {
+  clearKioskToken,
+  isKioskLocked,
+  scannerApi,
+} from "@/lib/api/endpoints/scanner";
+import { ApiError } from "@/lib/api/errors";
 import { AdminDashboardPage } from "@/features/admin/dashboard/AdminDashboardPage";
 import { AttendancePage } from "@/features/admin/attendance/AttendancePage";
 import { AuditLogsPage } from "@/features/admin/audit/AuditLogsPage";
@@ -22,6 +29,7 @@ import { InternDetailPage } from "@/features/admin/interns/InternDetailPage";
 import { InternIdCardPage } from "@/features/admin/interns/InternIdCardPage";
 import { InternsPage } from "@/features/admin/interns/InternsPage";
 import { RegistrationsPage } from "@/features/admin/registrations/RegistrationsPage";
+import { AdminScannerPage } from "@/features/admin/scanner/AdminScannerPage";
 import { ScannerPage } from "@/features/admin/scanner/ScannerPage";
 import { SchedulesPage } from "@/features/admin/schedules/SchedulesPage";
 import { SettingsPage } from "@/features/admin/settings/SettingsPage";
@@ -81,57 +89,97 @@ function ProtectedRoute({ allowedRole }: { allowedRole: UserRole }) {
   return <Outlet />;
 }
 
+/* Lock browser to kiosk mode while a valid scanner session token is active */
+function KioskLockGuard() {
+  const [locked, setLocked] = useState(() => isKioskLocked());
+
+  useEffect(() => {
+    if (!locked) return;
+    let cancelled = false;
+
+    scannerApi
+      .status()
+      .catch((error: unknown) => {
+        if (
+          !cancelled &&
+          error instanceof ApiError &&
+          (error.status === 401 || error.status === 403)
+        ) {
+          clearKioskToken();
+          setLocked(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [locked]);
+
+  if (locked) {
+    return <StatusErrorPage status={403} />;
+  }
+
+  return <Outlet />;
+}
+
 export const appRoutes: RouteObject[] = [
   {
     element: <RootLayout />,
     children: [
-      { path: "/", element: <RoleRedirect /> },
+      { path: "/scanner/:kioskKey", element: <ScannerPage /> },
+      { path: "/scanner", element: <StatusErrorPage status={404} /> },
       {
-        element: <GuestRoute />,
+        element: <KioskLockGuard />,
         children: [
-          { path: "/login", element: <LoginPage /> },
-          { path: "/register", element: <RegisterPage /> },
-          { path: "/pending-approval", element: <PendingApproval /> },
-        ],
-      },
-      {
-        path: "/admin",
-        element: <ProtectedRoute allowedRole="admin" />,
-        children: [
-          { path: "scanner", element: <ScannerPage /> },
-          { path: "id-template", element: <IdTemplateEditorPage /> },
+          { path: "/", element: <RoleRedirect /> },
           {
-            element: <AppShell navItems={ADMIN_NAV_ITEMS} />,
+            element: <GuestRoute />,
             children: [
-              { index: true, element: <AdminDashboardPage /> },
-              { path: "registrations", element: <RegistrationsPage /> },
-              { path: "interns", element: <InternsPage /> },
-              { path: "interns/:id", element: <InternDetailPage /> },
-              { path: "interns/:id/id-card", element: <InternIdCardPage /> },
-              { path: "attendance", element: <AttendancePage /> },
-              { path: "schedules", element: <SchedulesPage /> },
-              { path: "holidays", element: <HolidaysPage /> },
-              { path: "audit-logs", element: <AuditLogsPage /> },
-              { path: "settings", element: <SettingsPage /> },
+              { path: "/login", element: <LoginPage /> },
+              { path: "/register", element: <RegisterPage /> },
+              { path: "/pending-approval", element: <PendingApproval /> },
+            ],
+          },
+          {
+            path: "/admin",
+            element: <ProtectedRoute allowedRole="admin" />,
+            children: [
+              { path: "id-template", element: <IdTemplateEditorPage /> },
+              {
+                element: <AppShell navItems={ADMIN_NAV_ITEMS} />,
+                children: [
+                  { index: true, element: <AdminDashboardPage /> },
+                  { path: "scanner", element: <AdminScannerPage /> },
+                  { path: "registrations", element: <RegistrationsPage /> },
+                  { path: "interns", element: <InternsPage /> },
+                  { path: "interns/:id", element: <InternDetailPage /> },
+                  { path: "interns/:id/id-card", element: <InternIdCardPage /> },
+                  { path: "attendance", element: <AttendancePage /> },
+                  { path: "schedules", element: <SchedulesPage /> },
+                  { path: "holidays", element: <HolidaysPage /> },
+                  { path: "audit-logs", element: <AuditLogsPage /> },
+                  { path: "settings", element: <SettingsPage /> },
+                ],
+              },
+            ],
+          },
+          {
+            path: "/intern",
+            element: <ProtectedRoute allowedRole="intern" />,
+            children: [
+              {
+                element: <AppShell navItems={INTERN_NAV_ITEMS} />,
+                children: [
+                  { index: true, element: <InternDashboardPage /> },
+                  { path: "dtr", element: <InternDtrPage /> },
+                  { path: "profile", element: <InternProfilePage /> },
+                ],
+              },
             ],
           },
         ],
       },
-      {
-        path: "/intern",
-        element: <ProtectedRoute allowedRole="intern" />,
-        children: [
-          {
-            element: <AppShell navItems={INTERN_NAV_ITEMS} />,
-            children: [
-              { index: true, element: <InternDashboardPage /> },
-              { path: "dtr", element: <InternDtrPage /> },
-              { path: "profile", element: <InternProfilePage /> },
-            ],
-          },
-        ],
-      },
-      { path: "*", element: <Navigate to="/" replace /> },
+      { path: "*", element: <StatusErrorPage status={404} /> },
     ],
   },
 ];

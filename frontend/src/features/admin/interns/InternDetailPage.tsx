@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
+  CalendarClock,
   CheckCircle2,
   IdCard,
   Loader2,
+  Mail,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -32,7 +34,10 @@ import type { User } from "@/types/auth";
 import type { UpdateInternPayload } from "@/types/intern";
 
 const FIELD_CLASS =
-  "h-9 w-full rounded-lg border border-input bg-card px-3 text-[13px] text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:opacity-60";
+  "h-9 w-full rounded-lg border border-input bg-card px-3 text-[13px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-60";
+
+const FIELD_ERROR_CLASS =
+  "border-destructive focus:border-destructive focus:ring-destructive/15";
 
 function toFormDefaults(intern: User): EditInternFormInput {
   const profile = intern.intern_profile;
@@ -191,12 +196,18 @@ export function InternDetailPage() {
 
   if (internQuery.isPending) {
     return (
-      <div className="space-y-4">
-        <div className="h-4 w-28 animate-pulse rounded bg-slate-200/80" />
-        <div className="h-8 w-64 animate-pulse rounded bg-slate-200/80" />
-        <div className="grid gap-4 lg:grid-cols-3">
-          <div className="h-80 animate-pulse rounded-xl border border-border bg-card lg:col-span-2" />
-          <div className="h-64 animate-pulse rounded-xl border border-border bg-card" />
+      <div className="space-y-5">
+        <div className="space-y-2.5">
+          <div className="h-4 w-28 animate-pulse rounded bg-muted" />
+          <div className="h-8 w-72 animate-pulse rounded bg-muted" />
+          <div className="h-4 w-56 animate-pulse rounded bg-muted" />
+        </div>
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="h-[460px] animate-pulse rounded-xl border border-border bg-card lg:col-span-2" />
+          <div className="space-y-4">
+            <div className="h-44 animate-pulse rounded-xl border border-border bg-card" />
+            <div className="h-36 animate-pulse rounded-xl border border-border bg-card" />
+          </div>
         </div>
       </div>
     );
@@ -207,7 +218,7 @@ export function InternDetailPage() {
       <div className="space-y-3">
         <Link
           to="/admin/interns"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowLeft className="size-3.5" />
           Back to Interns
@@ -226,6 +237,7 @@ export function InternDetailPage() {
               <Button
                 variant="outline"
                 size="sm"
+                className="cursor-pointer"
                 onClick={() => void internQuery.refetch()}
               >
                 <RefreshCw className="size-3.5" />
@@ -241,13 +253,16 @@ export function InternDetailPage() {
   const intern = internQuery.data;
   const profile = intern.intern_profile;
   const isDisabled = intern.account_status === "disabled";
+  const canManageAccess =
+    intern.account_status === "active" || intern.account_status === "disabled";
 
   return (
     <div className="space-y-6">
+      {/* Header & primary identity */}
       <div className="space-y-3">
         <Link
           to="/admin/interns"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowLeft className="size-3.5" />
           Back to Interns
@@ -258,38 +273,483 @@ export function InternDetailPage() {
             <span className="inline-flex flex-wrap items-center gap-2.5">
               <span>{intern.name}</span>
               {profile?.intern_code && (
-                <span className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-muted-foreground">
+                <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-muted-foreground">
                   {profile.intern_code}
                 </span>
               )}
             </span>
           }
           description={
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={intern.account_status} />
               {profile && <StatusBadge status={profile.ojt_status} />}
-              <span className="text-sm text-muted-foreground">
-                · {intern.email}
+              <span
+                aria-hidden="true"
+                className="hidden text-border sm:inline"
+              >
+                |
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Mail className="size-3.5 shrink-0" />
+                {intern.email}
               </span>
             </div>
           }
           actions={
-            intern.account_status === "active" ||
-            intern.account_status === "disabled" ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  to={`/admin/interns/${intern.id}/id-card`}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-muted"
+            canManageAccess ? (
+              <Link
+                to={`/admin/interns/${intern.id}/id-card`}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <IdCard className="size-3.5 text-primary" />
+                ID Card & QR
+              </Link>
+            ) : null
+          }
+        />
+      </div>
+
+      {/* Feedback notice */}
+      {notice && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/90 px-3.5 py-2 text-xs text-emerald-900"
+        >
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+            {notice}
+          </span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            aria-label="Dismiss notice"
+            className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-3 lg:items-start">
+        {/* Editable profile & OJT details form */}
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="overflow-hidden rounded-xl border border-border bg-card shadow-surface lg:col-span-2"
+        >
+          <div className="border-b border-border px-5 py-4">
+            <h2 className="text-sm font-semibold text-foreground">
+              Profile & OJT Details
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Changes to profile fields and required hours are recorded in the
+              audit log.
+            </p>
+          </div>
+
+          <div className="divide-y divide-border/70 px-5">
+            {formError && (
+              <div className="py-4">
+                <div
+                  role="alert"
+                  className="flex items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2.5 text-xs text-destructive"
                 >
-                  <IdCard className="size-3.5" />
-                  ID Card & QR
-                </Link>
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Personal information */}
+            <fieldset className="space-y-3.5 py-5">
+              <legend className="text-xs font-semibold text-foreground">
+                Personal Information
+              </legend>
+
+              <div className="grid gap-3.5 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="first_name"
+                    className="block text-xs font-medium text-foreground"
+                  >
+                    First name <span className="text-destructive">*</span>
+                  </label>
+                  <input
+                    id="first_name"
+                    type="text"
+                    aria-invalid={Boolean(errors.first_name)}
+                    aria-describedby={
+                      errors.first_name ? "first_name-error" : undefined
+                    }
+                    {...register("first_name")}
+                    className={cn(
+                      FIELD_CLASS,
+                      errors.first_name && FIELD_ERROR_CLASS,
+                    )}
+                  />
+                  {errors.first_name && (
+                    <p
+                      id="first_name-error"
+                      className="text-xs text-destructive"
+                    >
+                      {errors.first_name.message}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="middle_name"
+                    className="block text-xs font-medium text-foreground"
+                  >
+                    Middle name{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                  </label>
+                  <input
+                    id="middle_name"
+                    type="text"
+                    {...register("middle_name")}
+                    className={FIELD_CLASS}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="last_name"
+                    className="block text-xs font-medium text-foreground"
+                  >
+                    Last name <span className="text-destructive">*</span>
+                  </label>
+                  <input
+                    id="last_name"
+                    type="text"
+                    aria-invalid={Boolean(errors.last_name)}
+                    aria-describedby={
+                      errors.last_name ? "last_name-error" : undefined
+                    }
+                    {...register("last_name")}
+                    className={cn(
+                      FIELD_CLASS,
+                      errors.last_name && FIELD_ERROR_CLASS,
+                    )}
+                  />
+                  {errors.last_name && (
+                    <p
+                      id="last_name-error"
+                      className="text-xs text-destructive"
+                    >
+                      {errors.last_name.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="contact_number"
+                    className="block text-xs font-medium text-foreground"
+                  >
+                    Contact number
+                  </label>
+                  <input
+                    id="contact_number"
+                    type="tel"
+                    placeholder="e.g. 0917 123 4567"
+                    {...register("contact_number")}
+                    className={FIELD_CLASS}
+                  />
+                </div>
+              </div>
+            </fieldset>
+
+            {/* Academic details */}
+            <fieldset className="space-y-3.5 py-5">
+              <legend className="text-xs font-semibold text-foreground">
+                Academic Details
+              </legend>
+
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="school"
+                    className="block text-xs font-medium text-foreground"
+                  >
+                    School / University{" "}
+                    <span className="text-destructive">*</span>
+                  </label>
+                  <input
+                    id="school"
+                    type="text"
+                    aria-invalid={Boolean(errors.school)}
+                    aria-describedby={
+                      errors.school ? "school-error" : undefined
+                    }
+                    {...register("school")}
+                    className={cn(
+                      FIELD_CLASS,
+                      errors.school && FIELD_ERROR_CLASS,
+                    )}
+                  />
+                  {errors.school && (
+                    <p id="school-error" className="text-xs text-destructive">
+                      {errors.school.message}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="course"
+                    className="block text-xs font-medium text-foreground"
+                  >
+                    Course / Program <span className="text-destructive">*</span>
+                  </label>
+                  <input
+                    id="course"
+                    type="text"
+                    aria-invalid={Boolean(errors.course)}
+                    aria-describedby={
+                      errors.course ? "course-error" : undefined
+                    }
+                    {...register("course")}
+                    className={cn(
+                      FIELD_CLASS,
+                      errors.course && FIELD_ERROR_CLASS,
+                    )}
+                  />
+                  {errors.course && (
+                    <p id="course-error" className="text-xs text-destructive">
+                      {errors.course.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </fieldset>
+
+            {/* OJT schedule & hours */}
+            <fieldset className="space-y-3.5 py-5">
+              <legend className="text-xs font-semibold text-foreground">
+                OJT Program
+              </legend>
+
+              <div className="grid gap-3.5 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="required_hours"
+                    className="block text-xs font-medium text-foreground"
+                  >
+                    Required OJT hours <span className="text-destructive">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="required_hours"
+                      type="number"
+                      min={1}
+                      max={5000}
+                      step={1}
+                      aria-invalid={Boolean(errors.required_hours)}
+                      aria-describedby={
+                        errors.required_hours
+                          ? "required_hours-error"
+                          : undefined
+                      }
+                      {...register("required_hours")}
+                      className={cn(
+                        FIELD_CLASS,
+                        "pr-11 tabular-nums",
+                        errors.required_hours && FIELD_ERROR_CLASS,
+                      )}
+                    />
+                    <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
+                      hrs
+                    </span>
+                  </div>
+                  {errors.required_hours && (
+                    <p
+                      id="required_hours-error"
+                      className="text-xs text-destructive"
+                    >
+                      {errors.required_hours.message}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="start_date"
+                    className="block text-xs font-medium text-foreground"
+                  >
+                    Start date <span className="text-destructive">*</span>
+                  </label>
+                  <input
+                    id="start_date"
+                    type="date"
+                    aria-invalid={Boolean(errors.start_date)}
+                    aria-describedby={
+                      errors.start_date ? "start_date-error" : undefined
+                    }
+                    {...register("start_date")}
+                    className={cn(
+                      FIELD_CLASS,
+                      "tabular-nums",
+                      errors.start_date && FIELD_ERROR_CLASS,
+                    )}
+                  />
+                  {errors.start_date && (
+                    <p
+                      id="start_date-error"
+                      className="text-xs text-destructive"
+                    >
+                      {errors.start_date.message}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="expected_end_date"
+                    className="block text-xs font-medium text-foreground"
+                  >
+                    Expected end date
+                  </label>
+                  <input
+                    id="expected_end_date"
+                    type="date"
+                    aria-invalid={Boolean(errors.expected_end_date)}
+                    aria-describedby={
+                      errors.expected_end_date
+                        ? "expected_end_date-error"
+                        : undefined
+                    }
+                    {...register("expected_end_date")}
+                    className={cn(
+                      FIELD_CLASS,
+                      "tabular-nums",
+                      errors.expected_end_date && FIELD_ERROR_CLASS,
+                    )}
+                  />
+                  {errors.expected_end_date && (
+                    <p
+                      id="expected_end_date-error"
+                      className="text-xs text-destructive"
+                    >
+                      {errors.expected_end_date.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </fieldset>
+
+            {/* Audit note */}
+            <div className="space-y-1.5 py-5">
+              <label
+                htmlFor="reason"
+                className="block text-xs font-medium text-foreground"
+              >
+                Audit note{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </label>
+              <input
+                id="reason"
+                type="text"
+                placeholder="Reason for profile or required hours adjustment"
+                {...register("reason")}
+                className={FIELD_CLASS}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-5 py-3">
+            <span className="text-xs text-muted-foreground">
+              {isDirty ? "You have unsaved changes." : "All changes saved."}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="cursor-pointer disabled:cursor-not-allowed"
+                disabled={!isDirty || updateMutation.isPending}
+                onClick={() => {
+                  reset(toFormDefaults(intern));
+                  setFormError(null);
+                }}
+              >
+                Reset
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                className="cursor-pointer disabled:cursor-not-allowed"
+                disabled={!isDirty || updateMutation.isPending}
+              >
+                {updateMutation.isPending && (
+                  <Loader2 className="size-3.5 animate-spin" />
+                )}
+                Save changes
+              </Button>
+            </div>
+          </div>
+        </form>
+
+        {/* Right rail: non-redundant timeline & account access */}
+        <aside className="space-y-4">
+          <section className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
+            <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+              <CalendarClock className="size-4 text-muted-foreground" />
+              <h2 className="text-sm font-semibold text-foreground">
+                Record Timeline
+              </h2>
+            </div>
+            <dl className="divide-y divide-border/70 px-4 text-xs">
+              <div className="flex items-center justify-between gap-2 py-3">
+                <dt className="text-muted-foreground">Registered</dt>
+                <dd className="font-medium tabular-nums text-foreground">
+                  {formatManilaDate(intern.created_at)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2 py-3">
+                <dt className="text-muted-foreground">Approved</dt>
+                <dd className="font-medium tabular-nums text-foreground">
+                  {formatManilaDateTime(profile?.approved_at)}
+                </dd>
+              </div>
+              {profile?.completed_at && (
+                <div className="flex items-center justify-between gap-2 py-3">
+                  <dt className="text-muted-foreground">Completed</dt>
+                  <dd className="font-medium tabular-nums text-foreground">
+                    {formatManilaDateTime(profile.completed_at)}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
+
+          {canManageAccess && (
+            <section className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
+              <div className="border-b border-border px-4 py-3">
+                <h2 className="text-sm font-semibold text-foreground">
+                  Account Access
+                </h2>
+              </div>
+              <div className="space-y-3 p-4">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {isDisabled
+                    ? "This account is currently deactivated. Reactivating restores portal login without altering past attendance records."
+                    : "Deactivating blocks portal login while preserving all attendance logs and OJT history."}
+                </p>
                 <Button
                   variant="outline"
                   size="sm"
                   className={cn(
+                    "w-full cursor-pointer justify-center",
                     !isDisabled &&
-                      "text-destructive hover:border-rose-200 hover:bg-rose-50 hover:text-destructive",
+                      "border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/5 hover:text-destructive",
                   )}
                   onClick={() => {
                     setStatusError(null);
@@ -310,360 +770,8 @@ export function InternDetailPage() {
                   )}
                 </Button>
               </div>
-            ) : null
-          }
-        />
-      </div>
-
-      {notice && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-2 text-xs text-emerald-800"
-        >
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
-            {notice}
-          </span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            aria-label="Dismiss notice"
-            className="rounded p-0.5 text-emerald-700 hover:bg-emerald-100"
-          >
-            <X className="size-3.5" />
-          </button>
-        </div>
-      )}
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <form
-          onSubmit={handleSubmit(onSubmit)}
-          noValidate
-          className="overflow-hidden rounded-xl border border-border bg-card shadow-surface lg:col-span-2"
-        >
-          <div className="border-b border-border px-4 py-3">
-            <h2 className="text-sm font-semibold text-foreground">
-              Profile & OJT Details
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Changes to profile fields and required hours are recorded in the
-              audit log.
-            </p>
-          </div>
-
-          <div className="space-y-3.5 p-4">
-            {formError && (
-              <div
-                role="alert"
-                className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
-              >
-                {formError}
-              </div>
-            )}
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="space-y-1">
-                <label
-                  htmlFor="first_name"
-                  className="block text-xs font-medium text-foreground"
-                >
-                  First name
-                </label>
-                <input
-                  id="first_name"
-                  type="text"
-                  {...register("first_name")}
-                  className={cn(
-                    FIELD_CLASS,
-                    errors.first_name && "border-destructive",
-                  )}
-                />
-                {errors.first_name && (
-                  <p className="text-xs text-destructive">
-                    {errors.first_name.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="middle_name"
-                  className="block text-xs font-medium text-foreground"
-                >
-                  Middle name
-                </label>
-                <input
-                  id="middle_name"
-                  type="text"
-                  {...register("middle_name")}
-                  className={FIELD_CLASS}
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="last_name"
-                  className="block text-xs font-medium text-foreground"
-                >
-                  Last name
-                </label>
-                <input
-                  id="last_name"
-                  type="text"
-                  {...register("last_name")}
-                  className={cn(
-                    FIELD_CLASS,
-                    errors.last_name && "border-destructive",
-                  )}
-                />
-                {errors.last_name && (
-                  <p className="text-xs text-destructive">
-                    {errors.last_name.message}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label
-                  htmlFor="school"
-                  className="block text-xs font-medium text-foreground"
-                >
-                  School / University
-                </label>
-                <input
-                  id="school"
-                  type="text"
-                  {...register("school")}
-                  className={cn(
-                    FIELD_CLASS,
-                    errors.school && "border-destructive",
-                  )}
-                />
-                {errors.school && (
-                  <p className="text-xs text-destructive">
-                    {errors.school.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="course"
-                  className="block text-xs font-medium text-foreground"
-                >
-                  Course / Program
-                </label>
-                <input
-                  id="course"
-                  type="text"
-                  {...register("course")}
-                  className={cn(
-                    FIELD_CLASS,
-                    errors.course && "border-destructive",
-                  )}
-                />
-                {errors.course && (
-                  <p className="text-xs text-destructive">
-                    {errors.course.message}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label
-                  htmlFor="contact_number"
-                  className="block text-xs font-medium text-foreground"
-                >
-                  Contact number
-                </label>
-                <input
-                  id="contact_number"
-                  type="text"
-                  {...register("contact_number")}
-                  className={FIELD_CLASS}
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="required_hours"
-                  className="block text-xs font-medium text-foreground"
-                >
-                  Required OJT hours
-                </label>
-                <input
-                  id="required_hours"
-                  type="number"
-                  min={1}
-                  max={5000}
-                  step={1}
-                  {...register("required_hours")}
-                  className={cn(
-                    FIELD_CLASS,
-                    "tabular-nums",
-                    errors.required_hours && "border-destructive",
-                  )}
-                />
-                {errors.required_hours && (
-                  <p className="text-xs text-destructive">
-                    {errors.required_hours.message}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label
-                  htmlFor="start_date"
-                  className="block text-xs font-medium text-foreground"
-                >
-                  Start date
-                </label>
-                <input
-                  id="start_date"
-                  type="date"
-                  {...register("start_date")}
-                  className={cn(
-                    FIELD_CLASS,
-                    "tabular-nums",
-                    errors.start_date && "border-destructive",
-                  )}
-                />
-                {errors.start_date && (
-                  <p className="text-xs text-destructive">
-                    {errors.start_date.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="expected_end_date"
-                  className="block text-xs font-medium text-foreground"
-                >
-                  Expected end date
-                </label>
-                <input
-                  id="expected_end_date"
-                  type="date"
-                  {...register("expected_end_date")}
-                  className={cn(
-                    FIELD_CLASS,
-                    "tabular-nums",
-                    errors.expected_end_date && "border-destructive",
-                  )}
-                />
-                {errors.expected_end_date && (
-                  <p className="text-xs text-destructive">
-                    {errors.expected_end_date.message}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label
-                htmlFor="reason"
-                className="block text-xs font-medium text-foreground"
-              >
-                Audit note{" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
-              </label>
-              <input
-                id="reason"
-                type="text"
-                placeholder="Reason for profile or required hours adjustment"
-                {...register("reason")}
-                className={FIELD_CLASS}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 border-t border-border bg-slate-50/60 px-4 py-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!isDirty || updateMutation.isPending}
-              onClick={() => {
-                reset(toFormDefaults(intern));
-                setFormError(null);
-              }}
-            >
-              Reset
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={!isDirty || updateMutation.isPending}
-            >
-              {updateMutation.isPending && (
-                <Loader2 className="size-3.5 animate-spin" />
-              )}
-              Save changes
-            </Button>
-          </div>
-        </form>
-
-        <aside className="h-fit overflow-hidden rounded-xl border border-border bg-card shadow-surface">
-          <div className="border-b border-border px-4 py-3">
-            <h2 className="text-sm font-semibold text-foreground">
-              Account Summary
-            </h2>
-          </div>
-          <dl className="divide-y divide-border/70 px-4 text-xs">
-            <div className="flex items-center justify-between gap-2 py-2.5">
-              <dt className="text-muted-foreground">Intern code</dt>
-              <dd className="font-mono font-medium tabular-nums text-foreground">
-                {profile?.intern_code ?? "—"}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-2.5">
-              <dt className="text-muted-foreground">Required hours</dt>
-              <dd className="font-medium tabular-nums text-foreground">
-                {profile ? `${profile.required_hours} hrs` : "—"}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-2.5">
-              <dt className="text-muted-foreground">OJT status</dt>
-              <dd>
-                {profile ? <StatusBadge status={profile.ojt_status} /> : "—"}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-2.5">
-              <dt className="text-muted-foreground">Account status</dt>
-              <dd>
-                <StatusBadge status={intern.account_status} />
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-2.5">
-              <dt className="text-muted-foreground">Approved</dt>
-              <dd className="tabular-nums text-foreground">
-                {formatManilaDateTime(profile?.approved_at)}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 py-2.5">
-              <dt className="text-muted-foreground">Registered</dt>
-              <dd className="tabular-nums text-foreground">
-                {formatManilaDate(intern.created_at)}
-              </dd>
-            </div>
-            {profile?.completed_at && (
-              <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="text-muted-foreground">Completed</dt>
-                <dd className="tabular-nums text-foreground">
-                  {formatManilaDateTime(profile.completed_at)}
-                </dd>
-              </div>
-            )}
-          </dl>
+            </section>
+          )}
         </aside>
       </div>
 

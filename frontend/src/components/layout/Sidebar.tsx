@@ -17,7 +17,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { scannerBootstrapQueryOptions } from "@/lib/api/endpoints/scanner";
+import { scannerSessionQueryOptions } from "@/lib/api/endpoints/scanner";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
@@ -191,10 +191,10 @@ function SidebarContent({
     {},
   );
 
-  /* Prefetch scanner bootstrap data on hover/focus so opening QR Scanner renders instantly */
+  /* Prefetch scanner session status on hover/focus so opening Scanner Kiosk Link modal renders instantly */
   const handlePrefetchRoute = (to: string) => {
     if (to === "/admin/scanner" && queryClient) {
-      void queryClient.prefetchQuery(scannerBootstrapQueryOptions());
+      void queryClient.prefetchQuery(scannerSessionQueryOptions());
     }
   };
 
@@ -277,6 +277,7 @@ function SidebarContent({
             }
 
             const Icon = item.icon;
+
             return (
               <NavLink
                 key={item.to}
@@ -370,7 +371,10 @@ export function Sidebar({
             >
               <X className="size-4" />
             </button>
-            <SidebarContent items={items} onNavigate={onCloseMobile} />
+            <SidebarContent
+              items={items}
+              onNavigate={onCloseMobile}
+            />
           </aside>
         </div>
       )}

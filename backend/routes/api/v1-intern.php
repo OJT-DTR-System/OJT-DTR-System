@@ -8,7 +8,7 @@ use App\Http\Controllers\Api\V1\Intern\QrCodeController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('intern')
-    ->middleware(['auth:sanctum', 'approved', 'role:intern'])
+    ->middleware(['auth:sanctum', 'approved', 'role:intern', 'ability:session:web'])
     ->group(function (): void {
         Route::get('/me/qr', [QrCodeController::class, 'show']);
         Route::get('/me/dashboard', [DashboardController::class, 'show']);

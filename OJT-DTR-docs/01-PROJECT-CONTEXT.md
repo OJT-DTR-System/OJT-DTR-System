@@ -120,9 +120,9 @@ The administrator must preview before printing. Template changes are audit-logge
 
 ## 5. QR Attendance Scanner
 
-Core module. The administrator opens the scanner page on a laptop and leaves it
-open through the working day. Interns scan their ID. **Interns never choose Time In
-or Time Out manually.** The backend decides the action.
+Core module. The administrator generates a time-bounded public scanner URL (for example, 1 day or 4 days for Mon–Thu) and opens `/scanner` on a dedicated kiosk laptop left on the office table through the working day. The administrator can end scanning (revoke the URL/session) at any time. Interns scan their ID. **Interns never choose Time In or Time Out manually.** The backend decides the action.
+
+- **Kiosk session isolation:** The generated URL uses a one-time claim fragment (`/scanner#k=<claim_token>`) exchanged on first activation for a device-bound Sanctum token scoped strictly to `scanner:kiosk` (with no access to `/api/v1/admin/*` or `/api/v1/auth/me`), expiring at `11:59:59 PM` (`Asia/Manila`) on the final configured day or immediately upon admin revocation.
 
 ### Sessions
 
