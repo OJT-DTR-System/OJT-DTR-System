@@ -1009,7 +1009,7 @@ export function ScannerPage({
                 aria-live="polite"
                 className="animate-in fade-in zoom-in-95 flex w-full max-w-xs flex-col items-center duration-150"
               >
-                {/* Avatar placeholder (ready for future uploaded intern photo) */}
+                {/* Intern photo with initials fallback */}
                 <div
                   aria-label={`${status.result.intern_name} avatar`}
                   className={`relative flex size-24 items-center justify-center rounded-full border-2 bg-gradient-to-br from-[var(--kiosk-avatar-from)] to-[var(--kiosk-avatar-to)] text-2xl font-bold tracking-wide text-white shadow-lg ${
@@ -1023,7 +1023,15 @@ export function ScannerPage({
                           : "border-[var(--status-danger)]/70"
                   }`}
                 >
-                  <span>{getInternInitials(status.result.intern_name)}</span>
+                  {status.result.photo_url ? (
+                    <img
+                      src={status.result.photo_url}
+                      alt={status.result.intern_name}
+                      className="size-full rounded-full object-cover"
+                    />
+                  ) : (
+                    <span>{getInternInitials(status.result.intern_name)}</span>
+                  )}
                   <span className="absolute -right-0.5 -bottom-0.5 flex size-7 items-center justify-center rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface)] text-[var(--kiosk-text-muted)]">
                     <UserRound className="size-3.5" aria-hidden="true" />
                   </span>

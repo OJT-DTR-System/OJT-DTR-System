@@ -12,6 +12,7 @@ import {
 import { Fragment } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/app/providers/AuthProvider";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface HeaderProps {
   onOpenMobileMenu: () => void;
@@ -71,6 +72,7 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
   const navigate = useNavigate();
   const crumbs = buildBreadcrumbs(pathname);
   const isIntern = user?.role === "intern";
+  const photoUrl = user?.intern_profile?.photo_url ?? null;
   const settingsPath = isIntern ? "/intern/profile" : "/admin/settings";
   const settingsLabel = isIntern ? "My Profile & ID" : "Settings";
 
@@ -170,12 +172,14 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
             aria-label="Account menu"
             className="group inline-flex cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1 text-left transition-colors duration-150 hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-muted"
           >
-            <span
-              aria-hidden="true"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold tracking-tight text-accent-foreground ring-1 ring-primary/20 transition-shadow duration-150 group-hover:ring-primary/35"
-            >
-              {getInitials(user?.name ?? "")}
-            </span>
+            <Avatar className="size-8 ring-1 ring-primary/20 transition-shadow duration-150 group-hover:ring-primary/35">
+              {photoUrl && (
+                <AvatarImage src={photoUrl} alt={user?.name ?? ""} />
+              )}
+              <AvatarFallback className="tracking-tight">
+                {getInitials(user?.name ?? "")}
+              </AvatarFallback>
+            </Avatar>
             {user && (
               <span className="hidden min-w-0 flex-col sm:flex">
                 <span className="max-w-36 truncate text-xs font-semibold leading-tight text-foreground">
@@ -197,12 +201,14 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
                 {user && (
                   <>
                     <div className="flex items-center gap-2.5 rounded-lg bg-muted/50 px-2.5 py-2.5">
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold tracking-tight text-accent-foreground ring-1 ring-primary/20"
-                      >
-                        {getInitials(user.name)}
-                      </span>
+                      <Avatar className="size-9 ring-1 ring-primary/20">
+                        {photoUrl && (
+                          <AvatarImage src={photoUrl} alt={user.name} />
+                        )}
+                        <AvatarFallback className="tracking-tight">
+                          {getInitials(user.name)}
+                        </AvatarFallback>
+                      </Avatar>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                           <p className="truncate text-xs font-semibold leading-tight text-foreground">

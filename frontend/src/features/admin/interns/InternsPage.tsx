@@ -11,7 +11,6 @@ import {
 import { RowActionsMenu } from '@/components/common/RowActionsMenu'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { internsApi } from '@/lib/api/endpoints/interns'
@@ -26,17 +25,6 @@ function formatFullName(user: User): string {
   if (!profile) return user.name
   const middle = profile.middle_name ? ` ${profile.middle_name}` : ''
   return `${profile.last_name}, ${profile.first_name}${middle}`
-}
-
-function getInitials(user: User): string {
-  const profile = user.intern_profile
-  if (profile) {
-    return `${profile.first_name[0] ?? ''}${profile.last_name[0] ?? ''}`.toUpperCase()
-  }
-  const parts = user.name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return 'IN'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
 
 export function InternsPage() {
@@ -171,32 +159,25 @@ export function InternsPage() {
           const isArchived = row.account_status === 'disabled'
           const internCode = row.intern_profile?.intern_code
           return (
-            <div className="flex min-w-0 items-center gap-2.5">
-              <Avatar size="sm" className="ring-1 ring-border/70">
-                <AvatarFallback className="bg-primary/8 text-[10px] font-semibold text-primary">
-                  {getInitials(row)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <Link
-                    to={`/admin/interns/${row.id}`}
-                    onClick={(event) => event.stopPropagation()}
-                    className="truncate rounded-xs text-[13px] font-medium text-foreground transition-colors hover:text-primary group-hover/row:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {formatFullName(row)}
-                  </Link>
-                  {isArchived && <StatusBadge status="disabled" />}
-                </div>
-                <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                  {internCode && (
-                    <>
-                      <span className="shrink-0 font-mono tabular-nums">{internCode}</span>
-                      <span aria-hidden="true">·</span>
-                    </>
-                  )}
-                  <span className="truncate">{row.email}</span>
-                </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Link
+                  to={`/admin/interns/${row.id}`}
+                  onClick={(event) => event.stopPropagation()}
+                  className="truncate rounded-xs text-[13px] font-medium text-foreground transition-colors hover:text-primary group-hover/row:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {formatFullName(row)}
+                </Link>
+                {isArchived && <StatusBadge status="disabled" />}
+              </div>
+              <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                {internCode && (
+                  <>
+                    <span className="shrink-0 font-mono tabular-nums">{internCode}</span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
+                <span className="truncate">{row.email}</span>
               </div>
             </div>
           )

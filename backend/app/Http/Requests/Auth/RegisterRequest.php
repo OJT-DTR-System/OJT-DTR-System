@@ -26,6 +26,7 @@ class RegisterRequest extends FormRequest
             'school' => ['required', 'string', 'max:255'],
             'course' => ['required', 'string', 'max:255'],
             'contact_number' => ['nullable', 'string', 'max:30'],
+            'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'required_hours' => ['required', 'integer', 'min:1', 'max:5000'],
             'start_date' => ['required', 'date'],
             'expected_end_date' => ['nullable', 'date', 'after_or_equal:start_date'],

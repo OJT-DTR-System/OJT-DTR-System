@@ -159,6 +159,7 @@ type PhoneInputProps = {
   onChange: (value: string) => void;
   onBlur?: () => void;
   invalid?: boolean;
+  describedBy?: string;
 };
 
 export function PhoneInput({
@@ -167,6 +168,7 @@ export function PhoneInput({
   onChange,
   onBlur,
   invalid = false,
+  describedBy,
 }: PhoneInputProps) {
   const listboxId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -240,10 +242,10 @@ export function PhoneInput({
   return (
     <div ref={containerRef} className="relative">
       <div
-        className={`flex h-9 w-full items-center rounded-lg border bg-white text-sm text-foreground transition-colors ${
+        className={`flex h-10 w-full items-center rounded-lg border bg-card text-sm text-foreground transition-colors ${
           invalid
-            ? "border-red-600 bg-red-50/35 focus-within:border-red-600 focus-within:ring-3 focus-within:ring-red-600/15"
-            : "border-slate-300 hover:border-slate-400 focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/15"
+            ? "border-destructive bg-destructive/5 focus-within:border-destructive focus-within:ring-3 focus-within:ring-destructive/15"
+            : "border-input hover:border-slate-400 focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/15"
         }`}
       >
         {/* Country dial code selector trigger */}
@@ -285,7 +287,8 @@ export function PhoneInput({
           onBlur={onBlur}
           placeholder={activeCountry.placeholder}
           aria-invalid={invalid}
-          className="h-full w-full min-w-0 rounded-r-lg bg-transparent px-2.5 text-sm tabular-nums text-foreground placeholder:text-slate-500 focus:outline-none"
+          aria-describedby={describedBy}
+          className="h-full w-full min-w-0 rounded-r-lg bg-transparent px-2.5 text-sm tabular-nums text-foreground placeholder:text-muted-foreground focus:outline-none"
         />
       </div>
 

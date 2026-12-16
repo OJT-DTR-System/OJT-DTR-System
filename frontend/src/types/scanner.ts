@@ -19,6 +19,7 @@ export interface ScanResult {
   message: string
   intern_name: string | null
   intern_code: string | null
+  photo_url?: string | null
   session: AttendanceSession | null
   session_label: string | null
   action: 'Time In' | 'Time Out' | null

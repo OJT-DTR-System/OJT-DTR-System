@@ -86,12 +86,12 @@ export function InternProfilePage() {
           {/* Identity header */}
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
             <div className="min-w-0 space-y-1">
-              <h2
+              <h1
                 id="intern-details-heading"
                 className="text-lg font-semibold tracking-tight text-foreground"
               >
                 {card.full_name}
-              </h2>
+              </h1>
 
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
                 <div className="inline-flex items-center gap-1.5">
@@ -103,7 +103,7 @@ export function InternProfilePage() {
                     <button
                       type="button"
                       onClick={() => void handleCopyInternId(card.intern_code!)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                       aria-label="Copy Intern ID number"
                     >
                       {copiedId ? (
@@ -296,7 +296,7 @@ export function InternProfilePage() {
           </div>
 
           {/* Quiet record maintenance footer */}
-          <div className="border-t border-border bg-slate-50/60 px-5 py-2.5">
+          <div className="border-t border-border bg-muted/50 px-5 py-2.5">
             <p className="text-xs text-muted-foreground">
               Need to update your profile details or replace your QR pass?
               Contact your DSWD OJT administrator.
@@ -306,11 +306,7 @@ export function InternProfilePage() {
 
         {/* Lanyard ID card with click-to-flip interaction (right on desktop, top on mobile) */}
         <div className="order-first flex justify-center lg:order-last lg:justify-end">
-          <InternLanyardIdCard
-            card={card}
-            profile={profile}
-            email={user?.email}
-          />
+          <InternLanyardIdCard card={card} profile={profile} />
         </div>
       </div>
     </div>

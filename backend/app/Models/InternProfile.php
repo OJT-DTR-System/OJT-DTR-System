@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\URL;
 
 #[Fillable([
     'user_id',
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'school',
     'course',
     'contact_number',
+    'photo_path',
     'required_minutes',
     'start_date',
     'expected_end_date',
@@ -83,6 +85,22 @@ class InternProfile extends Model
     public function activeQrCode(): HasOne
     {
         return $this->hasOne(QrCode::class)->whereNull('revoked_at')->latestOfMany('issued_at');
+    }
+
+    /**
+     * Temporary signed URL for the intern's private profile photo, or null if none uploaded.
+     */
+    public function photoUrl(): ?string
+    {
+        if (! $this->photo_path) {
+            return null;
+        }
+
+        return URL::temporarySignedRoute(
+            'api.v1.intern-photos.show',
+            now()->addMinutes(30),
+            ['internProfile' => $this->id],
+        );
     }
 
     /**

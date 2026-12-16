@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
 
 export interface RowActionItem {
   key: string
@@ -17,6 +18,7 @@ export interface RowActionItem {
   icon?: LucideIcon
   to?: string
   onClick?: () => void
+  positive?: boolean
   destructive?: boolean
   disabled?: boolean
 }
@@ -64,6 +66,10 @@ export function RowActionsMenu({ groups, label = 'Row actions' }: RowActionsMenu
                       key={item.key}
                       disabled={item.disabled}
                       variant={item.destructive ? 'destructive' : 'default'}
+                      className={cn(
+                        item.positive &&
+                          'font-medium text-emerald-700 focus:bg-emerald-50 focus:text-emerald-800 [&_svg]:text-emerald-600',
+                      )}
                       onClick={() => {
                         if (item.to) {
                           navigate(item.to)

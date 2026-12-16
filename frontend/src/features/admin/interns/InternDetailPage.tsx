@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   IdCard,
   Loader2,
-  Mail,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -19,7 +18,6 @@ import { Link, useParams } from "react-router-dom";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
 import { StatusBadge } from "@/components/common/StatusBadge";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import {
   editInternSchema,
@@ -196,16 +194,12 @@ export function InternDetailPage() {
 
   if (internQuery.isPending) {
     return (
-      <div className="space-y-5">
-        <div className="space-y-2.5">
-          <div className="h-4 w-28 animate-pulse rounded bg-muted" />
-          <div className="h-8 w-72 animate-pulse rounded bg-muted" />
-          <div className="h-4 w-56 animate-pulse rounded bg-muted" />
-        </div>
+      <div className="space-y-4">
+        <div className="h-5 w-28 animate-pulse rounded bg-muted" />
         <div className="grid gap-5 lg:grid-cols-3">
-          <div className="h-[460px] animate-pulse rounded-xl border border-border bg-card lg:col-span-2" />
+          <div className="h-[520px] animate-pulse rounded-xl border border-border bg-card lg:col-span-2" />
           <div className="space-y-4">
-            <div className="h-44 animate-pulse rounded-xl border border-border bg-card" />
+            <div className="h-56 animate-pulse rounded-xl border border-border bg-card" />
             <div className="h-36 animate-pulse rounded-xl border border-border bg-card" />
           </div>
         </div>
@@ -256,58 +250,26 @@ export function InternDetailPage() {
   const canManageAccess =
     intern.account_status === "active" || intern.account_status === "disabled";
 
-  return (
-    <div className="space-y-6">
-      {/* Header & primary identity */}
-      <div className="space-y-3">
-        <Link
-          to="/admin/interns"
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ArrowLeft className="size-3.5" />
-          Back to Interns
-        </Link>
+  const internInitials =
+    intern.name
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0])
+      .join("")
+      .toUpperCase() || "?";
 
-        <PageHeader
-          title={
-            <span className="inline-flex flex-wrap items-center gap-2.5">
-              <span>{intern.name}</span>
-              {profile?.intern_code && (
-                <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-muted-foreground">
-                  {profile.intern_code}
-                </span>
-              )}
-            </span>
-          }
-          description={
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={intern.account_status} />
-              {profile && <StatusBadge status={profile.ojt_status} />}
-              <span
-                aria-hidden="true"
-                className="hidden text-border sm:inline"
-              >
-                |
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Mail className="size-3.5 shrink-0" />
-                {intern.email}
-              </span>
-            </div>
-          }
-          actions={
-            canManageAccess ? (
-              <Link
-                to={`/admin/interns/${intern.id}/id-card`}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <IdCard className="size-3.5 text-primary" />
-                ID Card & QR
-              </Link>
-            ) : null
-          }
-        />
-      </div>
+  return (
+    <div className="space-y-4">
+      {/* Back navigation */}
+      <Link
+        to="/admin/interns"
+        className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <ArrowLeft className="size-3.5" />
+        Back to Interns
+      </Link>
 
       {/* Feedback notice */}
       {notice && (
@@ -323,7 +285,7 @@ export function InternDetailPage() {
             type="button"
             onClick={() => setNotice(null)}
             aria-label="Dismiss notice"
-            className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             <X className="size-3.5" />
           </button>
@@ -337,14 +299,34 @@ export function InternDetailPage() {
           noValidate
           className="overflow-hidden rounded-xl border border-border bg-card shadow-surface lg:col-span-2"
         >
-          <div className="border-b border-border px-5 py-4">
-            <h2 className="text-sm font-semibold text-foreground">
-              Profile & OJT Details
-            </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Changes to profile fields and required hours are recorded in the
-              audit log.
-            </p>
+          {/* Merged intern identity header */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-5 py-4">
+            <div className="flex min-w-0 items-center gap-4">
+              <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-primary/10 text-lg font-semibold text-primary shadow-xs">
+                {profile?.photo_url ? (
+                  <img
+                    src={profile.photo_url}
+                    alt={intern.name}
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <span aria-hidden="true">{internInitials}</span>
+                )}
+              </span>
+              <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight text-foreground">
+                {intern.name}
+              </h1>
+            </div>
+
+            {canManageAccess && (
+              <Link
+                to={`/admin/interns/${intern.id}/id-card`}
+                className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <IdCard className="size-3.5 text-primary" />
+                ID Card & QR
+              </Link>
+            )}
           </div>
 
           <div className="divide-y divide-border/70 px-5">
@@ -361,12 +343,13 @@ export function InternDetailPage() {
             )}
 
             {/* Personal information */}
-            <fieldset className="space-y-3.5 py-5">
-              <legend className="text-xs font-semibold text-foreground">
+            <fieldset className="py-5">
+              <legend className="mb-3.5 text-xs font-semibold text-foreground">
                 Personal Information
               </legend>
 
-              <div className="grid gap-3.5 sm:grid-cols-3">
+              <div className="space-y-3.5">
+                <div className="grid gap-3.5 sm:grid-cols-3">
                 <div className="space-y-1.5">
                   <label
                     htmlFor="first_name"
@@ -446,32 +429,50 @@ export function InternDetailPage() {
                 </div>
               </div>
 
-              <div className="grid gap-3.5 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="contact_number"
-                    className="block text-xs font-medium text-foreground"
-                  >
-                    Contact number
-                  </label>
-                  <input
-                    id="contact_number"
-                    type="tel"
-                    placeholder="e.g. 0917 123 4567"
-                    {...register("contact_number")}
-                    className={FIELD_CLASS}
-                  />
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="contact_number"
+                      className="block text-xs font-medium text-foreground"
+                    >
+                      Contact number
+                    </label>
+                    <input
+                      id="contact_number"
+                      type="tel"
+                      placeholder="e.g. 0917 123 4567"
+                      {...register("contact_number")}
+                      className={FIELD_CLASS}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="email_readonly"
+                      className="block text-xs font-medium text-foreground"
+                    >
+                      Email address
+                    </label>
+                    <input
+                      id="email_readonly"
+                      type="email"
+                      value={intern.email}
+                      disabled
+                      readOnly
+                      className={FIELD_CLASS}
+                    />
+                  </div>
                 </div>
               </div>
             </fieldset>
 
             {/* Academic details */}
-            <fieldset className="space-y-3.5 py-5">
-              <legend className="text-xs font-semibold text-foreground">
+            <fieldset className="py-5">
+              <legend className="mb-3.5 text-xs font-semibold text-foreground">
                 Academic Details
               </legend>
 
-              <div className="grid gap-3.5 sm:grid-cols-2">
+              <div className="space-y-3.5">
                 <div className="space-y-1.5">
                   <label
                     htmlFor="school"
@@ -530,8 +531,8 @@ export function InternDetailPage() {
             </fieldset>
 
             {/* OJT schedule & hours */}
-            <fieldset className="space-y-3.5 py-5">
-              <legend className="text-xs font-semibold text-foreground">
+            <fieldset className="py-5">
+              <legend className="mb-3.5 text-xs font-semibold text-foreground">
                 OJT Program
               </legend>
 
@@ -664,10 +665,16 @@ export function InternDetailPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-5 py-3">
-            <span className="text-xs text-muted-foreground">
-              {isDirty ? "You have unsaved changes." : "All changes saved."}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/40 px-5 py-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-medium text-foreground">
+                {isDirty ? "You have unsaved changes." : "All changes saved."}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Changes to profile fields and required hours are recorded in the
+                audit log.
+              </p>
+            </div>
             <div className="flex items-center gap-2">
               <Button
                 type="button"
@@ -707,6 +714,20 @@ export function InternDetailPage() {
               </h2>
             </div>
             <dl className="divide-y divide-border/70 px-4 text-xs">
+              <div className="flex items-center justify-between gap-2 py-3">
+                <dt className="text-muted-foreground">Account</dt>
+                <dd>
+                  <StatusBadge status={intern.account_status} />
+                </dd>
+              </div>
+              {profile && (
+                <div className="flex items-center justify-between gap-2 py-3">
+                  <dt className="text-muted-foreground">OJT Status</dt>
+                  <dd>
+                    <StatusBadge status={profile.ojt_status} />
+                  </dd>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2 py-3">
                 <dt className="text-muted-foreground">Registered</dt>
                 <dd className="font-medium tabular-nums text-foreground">

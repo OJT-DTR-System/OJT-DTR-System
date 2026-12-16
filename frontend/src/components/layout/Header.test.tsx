@@ -1,22 +1,22 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Header } from "@/components/layout/Header";
 
 const mockLogout = vi.fn().mockResolvedValue(undefined);
+const mockUseAuth = vi.fn();
+
+const defaultUser = {
+  id: 1,
+  name: "Juan Dela Cruz",
+  email: "juan@dswd.gov.ph",
+  role: "admin",
+  account_status: "active",
+};
 
 vi.mock("@/app/providers/AuthProvider", () => ({
-  useAuth: () => ({
-    user: {
-      id: 1,
-      name: "Juan Dela Cruz",
-      email: "juan@dswd.gov.ph",
-      role: "admin",
-      account_status: "active",
-    },
-    logout: mockLogout,
-  }),
+  useAuth: () => mockUseAuth(),
 }));
 
 function renderHeader() {
@@ -34,6 +34,10 @@ function renderHeader() {
 describe("Header", () => {
   beforeEach(() => {
     mockLogout.mockClear();
+    mockUseAuth.mockReturnValue({
+      user: defaultUser,
+      logout: mockLogout,
+    });
   });
 
   it("shows notification bell and avatar trigger with name and role by default", () => {
@@ -81,5 +85,70 @@ describe("Header", () => {
     await user.click(await screen.findByRole("menuitem", { name: /settings/i }));
 
     expect(screen.getByText("Settings Route")).toBeInTheDocument();
+  });
+
+  it("renders intern profile photo in trigger and dropdown when photo_url exists", async () => {
+    const originalImage = window.Image;
+    class LoadedImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      complete = true;
+      naturalWidth = 100;
+      private _src = "";
+      get src() {
+        return this._src;
+      }
+      set src(value: string) {
+        this._src = value;
+        queueMicrotask(() => this.onload?.());
+      }
+      addEventListener(event: string, cb: () => void) {
+        if (event === "load") this.onload = cb;
+        if (event === "error") this.onerror = cb;
+      }
+      removeEventListener() {}
+    }
+    vi.stubGlobal("Image", LoadedImage);
+
+    try {
+      const user = userEvent.setup();
+      mockUseAuth.mockReturnValue({
+        user: {
+          id: 2,
+          name: "Jan Paul Michael Maninang Dela Cera",
+          email: "jan@example.com",
+          role: "intern",
+          account_status: "active",
+          intern_profile: {
+            photo_url: "https://example.test/photos/jan.jpg",
+          },
+        },
+        logout: mockLogout,
+      });
+
+      renderHeader();
+
+      const triggerImg = await screen.findByRole("img", {
+        name: "Jan Paul Michael Maninang Dela Cera",
+      });
+      expect(triggerImg).toHaveAttribute(
+        "src",
+        "https://example.test/photos/jan.jpg",
+      );
+
+      await user.click(screen.getByRole("button", { name: "Account menu" }));
+      await waitFor(() => {
+        const images = screen.getAllByRole("img", {
+          name: "Jan Paul Michael Maninang Dela Cera",
+        });
+        expect(images).toHaveLength(2);
+        expect(images[1]).toHaveAttribute(
+          "src",
+          "https://example.test/photos/jan.jpg",
+        );
+      });
+    } finally {
+      vi.stubGlobal("Image", originalImage);
+    }
   });
 });

@@ -229,6 +229,29 @@ export function InternIdCardPreview({
             isLandscape ? 'flex-1 items-start text-left' : cn('w-full', alignClass(qr.position)),
           )}
         >
+          {/* Intern photo with initials fallback */}
+          <div
+            aria-label={`${card.full_name} photo`}
+            style={{ borderColor: colors.border }}
+            className="mb-1 flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-slate-100 text-xs font-semibold text-slate-600"
+          >
+            {card.photo_url ? (
+              <img
+                src={card.photo_url}
+                alt={card.full_name}
+                className="size-full object-cover"
+              />
+            ) : (
+              card.full_name
+                .trim()
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((p) => p[0])
+                .join('')
+                .toUpperCase() || '?'
+            )}
+          </div>
           {fields.show_intern_code && card.intern_code && (
             <p
               style={{

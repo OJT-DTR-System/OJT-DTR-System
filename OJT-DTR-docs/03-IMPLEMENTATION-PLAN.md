@@ -404,29 +404,84 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ---
 
-## Change Request — Admin QR Scanner Management Page & Kiosk Greeting Display
+<!--
+## Change Request — Admin QR Scanner Management Page & Kiosk Greeting Display (finished)
 
 **Objective:** Replace the admin scanner link modal with a dedicated Admin QR Scanner management page in the sidebar (URL generation, session duration/expiry, live attendance logs, summary, and end scanning), and replace the kiosk `/scanner` recent scans panel with an intern greeting card (placeholder avatar, greeting, full name, and scan status/time, auto-resetting after 4–5s).
 
 ### Tasks
 
-1. Add `/admin/scanner` route, sidebar navigation link, and `AdminScannerPage` (URL generator, duration presets, live session status/summary, live attendance logs/recent scans, and End Scanning action).
-2. Remove `ScannerLinkDialog` trigger from the sidebar (and retire or refactor any modal-only wiring).
-3. Update kiosk `ScannerPage.tsx` side panel to show an idle welcome/instructions card and, on scan, an intern greeting card (placeholder avatar/initials, greeting, full name, scan status/time) with 4–5s auto-reset.
-4. Update and run Vitest tests for `Sidebar`, `AdminScannerPage`, and `ScannerPage`.
+1. Add `/admin/scanner` route, sidebar navigation link, and `AdminScannerPage` (URL generator, duration presets, live session status/summary, live attendance logs/recent scans, and End Scanning action). (finished)
+2. Remove `ScannerLinkDialog` trigger from the sidebar (and retire or refactor any modal-only wiring). (finished)
+3. Update kiosk `ScannerPage.tsx` side panel to show an idle welcome/instructions card and, on scan, an intern greeting card (placeholder avatar/initials, greeting, full name, scan status/time) with 4–5s auto-reset. (finished)
+4. Update and run Vitest tests for `Sidebar`, `AdminScannerPage`, and `ScannerPage`. (finished)
+-->
 
 ---
 
-## Change Request — Intern Registration Photo Upload & Profile/ID/Scanner Display (Planned)
+<!--
+## Change Request — Intern Registration Photo Upload & Profile/ID/Scanner Display (finished)
 
 **Objective:** Require interns to upload a profile photo during registration so that upon admin approval, their photo links to their intern profile, ID card, and kiosk QR scanner greeting display (with initials fallback for existing interns without a photo).
 
 ### Tasks
 
-1. Backend: Add photo upload validation and storage on registration (`RegisterRequest`, `User`/`InternProfile` `photo_path` / `photo_url`), expose photo URL in `InternResource` and `ScanResultResource`.
-2. Frontend Registration: Add required photo upload field with preview and validation to `RegisterPage.tsx`.
-3. Frontend Profile & ID Card: Display uploaded intern photo on `InternDetailPage.tsx` and `InternIdCardPage.tsx` (with initials fallback).
-4. Frontend Kiosk Scanner: Display the intern's uploaded photo on `/scanner` greeting card when scanned (with initials fallback).
+1. Backend: Add photo upload validation and storage on registration (`RegisterRequest`, `User`/`InternProfile` `photo_path` / `photo_url`), expose photo URL in `InternResource` and `ScanResultResource`. (finished)
+2. Frontend Registration: Add required photo upload field with preview and validation to `RegisterPage.tsx`. (finished)
+3. Frontend Profile & ID Card: Display uploaded intern photo on `InternDetailPage.tsx` and `InternIdCardPage.tsx` (with initials fallback). (finished)
+4. Frontend Kiosk Scanner: Display the intern's uploaded photo on `/scanner` greeting card when scanned (with initials fallback). (finished)
+-->
+
+---
+
+## Change Request — Intern Assigned Office & Section/Unit
+
+**Objective:** Interns select their assigned DSWD Region 10 office/division during registration from an admin-managed list. Admin later records the specific section/unit as free text. Admin can view/filter interns by office and reassign with audit logging.
+
+**Decisions (confirmed):**
+
+- Registration: required flat dropdown of **offices/divisions only** (no sections/units) from admin-managed `offices` table.
+- Section/unit: **free text**, entered by admin only, after registration. May stay blank (shown as "Unassigned").
+- Admin can change intern's office and section/unit later; change requires reason and writes to audit log. Interns cannot edit.
+- Offices are never deleted once in use — admin deactivates them (hidden from registration dropdown; existing interns keep it).
+- Display: admin intern list (column + filter) and intern detail page only.
+
+**Seed list (proposed — confirm before build):** user-provided list filtered to office/division level:
+
+1. Office of the Regional Director (ORD)
+2. Office of the Assistant Regional Director for Operations (ARDO)
+3. Office of the Assistant Regional Director for General Administration and Support Services (ARGASS)
+4. Policy and Plans Division (PPD)
+5. Promotive Services Division
+6. Protective Services Division
+7. Disaster Response Management Division (DRMD)
+8. Financial Management Division (FMD)
+9. Administrative Division (AD)
+10. Human Resource Management and Development Division (HRMDD)
+11. Pantawid Pamilyang Pilipino Program Division (4Ps)
+12. Innovations Division
+13. Bukidnon SWAD Office
+14. Camiguin SWAD Office
+15. Lanao del Norte SWAD Office
+16. Misamis Occidental SWAD Office
+17. Misamis Oriental SWAD Office
+18. Regional Rehabilitation Center for Youth (RRCY)
+19. Reception and Study Center for Children (RSCC)
+20. Home for Girls (HFG)
+21. Regional Haven for Women (RHW)
+22. Bahay Silungan
+
+Excluded (become admin free-text section/unit): all Sections, Units, Program Management Offices, and Peace and Development – Buong Bansa Mapayapa Program (items 13–42 of original list).
+
+### Tasks
+
+1. Backend: Migration + model for `offices` (`name`, `is_active`); add nullable `office_id` FK and nullable `section_unit` (string) to `intern_profiles`. Seeder with confirmed office list.
+2. Backend: Public endpoint listing active offices (registration dropdown). Admin endpoints to list/create/rename/activate/deactivate offices (Form Requests, Service, API Resource, audit log; no hard delete).
+3. Backend: `RegisterRequest` requires valid active `office_id`; persist on registration. Expose `office` and `section_unit` in `InternResource`.
+4. Backend: Admin endpoint to update intern `office_id` / `section_unit` with required reason + audit log entry. Add `office_id` filter to admin intern list.
+5. Frontend Registration: Required Office/Division dropdown on `RegisterPage.tsx`.
+6. Frontend Admin: Offices management page; office column + filter on intern list; office + section/unit display ("Unassigned" if blank) and edit dialog (with reason) on `InternDetailPage.tsx`.
+7. Tests: Pest (registration office validation, inactive office rejected, admin update + audit, filter, office admin auth) and Vitest (registration dropdown, admin edit flow).
 
 ---
 

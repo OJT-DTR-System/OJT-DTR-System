@@ -11,8 +11,10 @@ use App\Exceptions\Auth\AccountNotApprovedException;
 use App\Models\InternProfile;
 use App\Models\User;
 use App\Services\AuditLogger;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class AuthService
@@ -26,37 +28,51 @@ class AuthService
      */
     public function registerIntern(array $data): User
     {
-        return DB::transaction(function () use ($data): User {
-            $fullName = collect([
-                $data['first_name'],
-                $data['middle_name'] ?? null,
-                $data['last_name'],
-            ])->filter()->implode(' ');
+        $photoPath = null;
+        if (isset($data['photo']) && $data['photo'] instanceof UploadedFile) {
+            $photoPath = $data['photo']->store('intern-photos', 'local');
+        }
 
-            $user = User::create([
-                'name' => $fullName,
-                'email' => $data['email'],
-                'password' => $data['password'],
-                'role' => UserRole::Intern,
-                'account_status' => AccountStatus::Pending,
-            ]);
+        try {
+            return DB::transaction(function () use ($data, $photoPath): User {
+                $fullName = collect([
+                    $data['first_name'],
+                    $data['middle_name'] ?? null,
+                    $data['last_name'],
+                ])->filter()->implode(' ');
 
-            $profile = InternProfile::create([
-                'user_id' => $user->id,
-                'last_name' => $data['last_name'],
-                'first_name' => $data['first_name'],
-                'middle_name' => $data['middle_name'] ?? null,
-                'school' => $data['school'],
-                'course' => $data['course'],
-                'contact_number' => $data['contact_number'] ?? null,
-                'required_minutes' => (int) $data['required_hours'] * 60,
-                'start_date' => $data['start_date'],
-                'expected_end_date' => $data['expected_end_date'] ?? null,
-                'ojt_status' => OjtStatus::Ongoing,
-            ]);
+                $user = User::create([
+                    'name' => $fullName,
+                    'email' => $data['email'],
+                    'password' => $data['password'],
+                    'role' => UserRole::Intern,
+                    'account_status' => AccountStatus::Pending,
+                ]);
 
-            return $user->setRelation('internProfile', $profile);
-        });
+                $profile = InternProfile::create([
+                    'user_id' => $user->id,
+                    'last_name' => $data['last_name'],
+                    'first_name' => $data['first_name'],
+                    'middle_name' => $data['middle_name'] ?? null,
+                    'school' => $data['school'],
+                    'course' => $data['course'],
+                    'contact_number' => $data['contact_number'] ?? null,
+                    'photo_path' => $photoPath,
+                    'required_minutes' => (int) $data['required_hours'] * 60,
+                    'start_date' => $data['start_date'],
+                    'expected_end_date' => $data['expected_end_date'] ?? null,
+                    'ojt_status' => OjtStatus::Ongoing,
+                ]);
+
+                return $user->setRelation('internProfile', $profile);
+            });
+        } catch (\Throwable $e) {
+            if ($photoPath !== null) {
+                Storage::disk('local')->delete($photoPath);
+            }
+
+            throw $e;
+        }
     }
 
     /**

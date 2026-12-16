@@ -35,6 +35,7 @@ class IdCardResource extends JsonResource
             'last_name' => $this->last_name,
             'school' => $this->school,
             'course' => $this->course,
+            'photo_url' => $this->photoUrl(),
             'account_status' => $this->whenLoaded('user', fn () => $this->user->account_status->value),
             'qr_code' => $this->whenLoaded('activeQrCode', fn () => $this->activeQrCode !== null
                 ? new QrCodeResource($this->activeQrCode)

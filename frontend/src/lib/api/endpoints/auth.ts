@@ -12,8 +12,24 @@ interface ResourceEnvelope<T> {
 }
 
 export const authApi = {
-  register: (payload: RegisterPayload) =>
-    apiClient.post<RegisterResponse>('/auth/register', payload),
+  register: (payload: RegisterPayload) => {
+    const formData = new FormData()
+    formData.append('last_name', payload.last_name)
+    formData.append('first_name', payload.first_name)
+    if (payload.middle_name) formData.append('middle_name', payload.middle_name)
+    formData.append('school', payload.school)
+    formData.append('course', payload.course)
+    if (payload.contact_number) formData.append('contact_number', payload.contact_number)
+    formData.append('photo', payload.photo)
+    formData.append('required_hours', String(payload.required_hours))
+    formData.append('start_date', payload.start_date)
+    if (payload.expected_end_date) formData.append('expected_end_date', payload.expected_end_date)
+    formData.append('email', payload.email)
+    formData.append('password', payload.password)
+    formData.append('password_confirmation', payload.password_confirmation)
+
+    return apiClient.post<RegisterResponse>('/auth/register', formData)
+  },
 
   login: (payload: LoginPayload) =>
     apiClient.post<LoginResponse>('/auth/login', payload),

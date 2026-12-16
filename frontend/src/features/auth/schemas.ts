@@ -7,8 +7,21 @@ export const loginSchema = z.object({
 
 export type LoginFormValues = z.infer<typeof loginSchema>
 
+const MAX_PHOTO_SIZE_BYTES = 2 * 1024 * 1024
+const ACCEPTED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+
 export const registerSchema = z
   .object({
+    photo: z
+      .custom<File>((val) => val instanceof File, {
+        message: 'Profile photo is required.',
+      })
+      .refine((file) => ACCEPTED_PHOTO_TYPES.includes(file.type), {
+        message: 'Photo must be a JPG, PNG, or WebP image.',
+      })
+      .refine((file) => file.size <= MAX_PHOTO_SIZE_BYTES, {
+        message: 'Photo must be 2 MB or smaller.',
+      }),
     first_name: z.string().trim().min(1, 'First name is required.').max(100),
     middle_name: z.string().trim().max(100).optional(),
     last_name: z.string().trim().min(1, 'Last name is required.').max(100),

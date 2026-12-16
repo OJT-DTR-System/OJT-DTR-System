@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
-  Check,
   CheckCircle2,
   ClipboardList,
   Eye,
@@ -14,7 +13,7 @@ import { DataTable, type DataTableColumn } from "@/components/common/DataTable";
 import { RowActionsMenu } from "@/components/common/RowActionsMenu";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { internsApi } from "@/lib/api/endpoints/interns";
@@ -171,55 +170,67 @@ export function RegistrationsPage() {
     {
       key: "applicant",
       header: "Applicant",
+      headerClassName: "w-[26%]",
       sortable: true,
       sortValue: (row) => formatFullName(row),
-      render: (row) => (
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Avatar size="sm" className="ring-1 ring-border/70">
-            <AvatarFallback className="bg-primary/8 text-[10px] font-semibold text-primary">
-              {getInitials(row)}
-            </AvatarFallback>
-          </Avatar>
+      render: (row) => {
+        const fullName = formatFullName(row);
+        return (
           <div className="min-w-0">
-            <p className="truncate text-xs font-medium text-foreground">
-              {formatFullName(row)}
+            <p
+              title={fullName}
+              className="truncate text-xs font-medium text-foreground"
+            >
+              {fullName}
             </p>
-            <p className="truncate text-[11px] text-muted-foreground">
+            <p
+              title={row.email}
+              className="truncate text-[11px] text-muted-foreground"
+            >
               {row.email}
             </p>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "school",
       header: "School & Course",
+      headerClassName: "w-[28%]",
       sortable: true,
       sortValue: (row) => row.intern_profile?.school ?? "",
-      render: (row) => (
-        <div className="min-w-0 max-w-xs">
-          <p className="truncate text-xs text-foreground">
-            {row.intern_profile?.school ?? "—"}
-          </p>
-          <p className="truncate text-[11px] text-muted-foreground">
-            {row.intern_profile?.course ?? "—"}
-          </p>
-        </div>
-      ),
+      render: (row) => {
+        const school = row.intern_profile?.school ?? "—";
+        const course = row.intern_profile?.course ?? "—";
+        return (
+          <div className="min-w-0">
+            <p title={school} className="truncate text-xs text-foreground">
+              {school}
+            </p>
+            <p
+              title={course}
+              className="truncate text-[11px] text-muted-foreground"
+            >
+              {course}
+            </p>
+          </div>
+        );
+      },
     },
     {
       key: "ojt",
       header: "Required Hours",
+      headerClassName: "w-[16%]",
       sortable: true,
       sortValue: (row) => row.intern_profile?.required_hours ?? 0,
       render: (row) => (
-        <div className="tabular-nums">
-          <p className="text-xs font-medium text-foreground">
+        <div className="min-w-0 tabular-nums">
+          <p className="truncate text-xs font-medium text-foreground">
             {row.intern_profile
               ? `${row.intern_profile.required_hours} hrs`
               : "—"}
           </p>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="truncate text-[11px] text-muted-foreground">
             Start {formatManilaDate(row.intern_profile?.start_date)}
           </p>
         </div>
@@ -228,6 +239,7 @@ export function RegistrationsPage() {
     {
       key: "submitted",
       header: "Submitted",
+      headerClassName: "w-[13%]",
       sortable: true,
       sortValue: (row) => row.created_at,
       className: "whitespace-nowrap text-xs tabular-nums text-muted-foreground",
@@ -236,17 +248,18 @@ export function RegistrationsPage() {
     {
       key: "status",
       header: "Status",
+      headerClassName: "w-[17%]",
       align: "center",
       sortable: true,
       sortValue: (row) => row.account_status,
       render: (row) => (
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex min-w-0 flex-col items-center gap-1">
           <StatusBadge status={row.account_status} />
           {row.account_status === "rejected" &&
             row.intern_profile?.rejection_reason && (
               <p
                 title={row.intern_profile.rejection_reason}
-                className="max-w-[180px] truncate text-center text-[11px] text-muted-foreground"
+                className="max-w-full truncate text-center text-[11px] text-muted-foreground"
               >
                 {row.intern_profile.rejection_reason}
               </p>
@@ -278,8 +291,9 @@ export function RegistrationsPage() {
                     },
                     {
                       key: "approve",
-                      label: "Approve",
-                      icon: Check,
+                      label: "Approve applicant",
+                      icon: CheckCircle2,
+                      positive: true,
                       onClick: () => {
                         setActionError(null);
                         setApproveTarget(row);
@@ -446,6 +460,7 @@ export function RegistrationsPage() {
           columns={columns}
           data={filteredRegistrations}
           rowKey={(row) => row.id}
+          tableClassName="table-fixed min-w-[800px]"
           isLoading={registrationsQuery.isPending}
           searchValue={searchQuery}
           onSearchChange={setSearchQuery}
@@ -622,6 +637,12 @@ export function RegistrationsPage() {
             <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
               <div className="flex items-center gap-2.5">
                 <Avatar size="sm" className="ring-1 ring-border/70">
+                  {detailTarget.intern_profile?.photo_url && (
+                    <AvatarImage
+                      src={detailTarget.intern_profile.photo_url}
+                      alt={formatFullName(detailTarget)}
+                    />
+                  )}
                   <AvatarFallback className="bg-primary/8 text-[10px] font-semibold text-primary">
                     {getInitials(detailTarget)}
                   </AvatarFallback>

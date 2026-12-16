@@ -27,6 +27,8 @@ type SearchableSelectProps = {
   otherPlaceholder?: string;
   allowOther?: boolean;
   invalid?: boolean;
+  required?: boolean;
+  describedBy?: string;
   inputClassName?: string;
 };
 
@@ -51,6 +53,8 @@ export function SearchableSelect({
   otherPlaceholder = "Specify custom value",
   allowOther = true,
   invalid = false,
+  required = false,
+  describedBy,
   inputClassName = "",
 }: SearchableSelectProps) {
   const listboxId = useId();
@@ -206,6 +210,8 @@ export function SearchableSelect({
             value={value}
             placeholder={otherPlaceholder}
             aria-invalid={invalid}
+            aria-required={required || undefined}
+            aria-describedby={describedBy}
             onChange={(e) => onChange(e.target.value)}
             onBlur={onBlur}
             className={`${inputClassName} pr-24`}
@@ -238,6 +244,8 @@ export function SearchableSelect({
           aria-controls={listboxId}
           aria-autocomplete="list"
           aria-invalid={invalid}
+          aria-required={required || undefined}
+          aria-describedby={describedBy}
           autoComplete="off"
           placeholder={placeholder}
           value={query}

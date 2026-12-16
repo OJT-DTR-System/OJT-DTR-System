@@ -14,6 +14,7 @@ final readonly class ScanResult
         public ScanResultState $state,
         public ?string $internName = null,
         public ?string $internCode = null,
+        public ?string $photoUrl = null,
         public ?AttendanceSession $session = null,
         public ?bool $isLate = null,
         public ?CarbonImmutable $recordedAt = null,

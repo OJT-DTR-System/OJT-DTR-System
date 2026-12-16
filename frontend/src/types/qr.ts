@@ -26,6 +26,7 @@ export interface IdCardData {
   last_name: string
   school: string
   course: string
+  photo_url?: string | null
   account_status: AccountStatus
   qr_code: QrCodeRecord | null
 }

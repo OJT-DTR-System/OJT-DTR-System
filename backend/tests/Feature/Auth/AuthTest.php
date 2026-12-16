@@ -9,25 +9,30 @@ use App\Models\AuditLog;
 use App\Models\InternProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
 it('registers an intern with a pending account and intern profile', function (): void {
-    $response = $this->postJson('/api/v1/auth/register', [
+    Storage::fake('local');
+
+    $response = $this->post('/api/v1/auth/register', [
         'last_name' => 'Dela Cruz',
         'first_name' => 'Juan',
         'middle_name' => 'Santos',
         'school' => 'University of Cebu',
         'course' => 'BSIT',
         'contact_number' => '09171234567',
+        'photo' => UploadedFile::fake()->image('avatar.jpg'),
         'required_hours' => 500,
         'start_date' => '2026-01-12',
         'expected_end_date' => '2026-04-30',
         'email' => 'juan@example.com',
         'password' => 'secret1234',
         'password_confirmation' => 'secret1234',
-    ]);
+    ], ['Accept' => 'application/json']);
 
     $response->assertCreated()
         ->assertJsonPath('user.email', 'juan@example.com')
@@ -36,6 +41,18 @@ it('registers an intern with a pending account and intern profile', function ():
         ->assertJsonPath('user.intern_profile.required_minutes', 30000)
         ->assertJsonPath('user.intern_profile.required_hours', 500)
         ->assertJsonPath('user.intern_profile.ojt_status', OjtStatus::Ongoing->value);
+
+    $profile = InternProfile::where('last_name', 'Dela Cruz')->firstOrFail();
+    expect($profile->photo_path)->not->toBeNull();
+    Storage::disk('local')->assertExists($profile->photo_path);
+
+    // Signed URL streams the photo with nosniff; unsigned URL is rejected.
+    $photoUrl = $response->json('user.intern_profile.photo_url');
+    expect($photoUrl)->toBeString();
+    $this->get($photoUrl)
+        ->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+    $this->get("/api/v1/intern-photos/{$profile->id}")->assertForbidden();
 
     $this->assertDatabaseHas('users', [
         'email' => 'juan@example.com',

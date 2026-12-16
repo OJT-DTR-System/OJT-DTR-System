@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\Admin\IdTemplateController;
+use App\Http\Controllers\Api\V1\InternPhotoController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,10 @@ Route::prefix('v1')->group(function (): void {
 
     Route::get('/id-templates/logo/{filename}', [IdTemplateController::class, 'serveLogo'])
         ->where('filename', '[A-Za-z0-9._-]+');
+
+    Route::get('/intern-photos/{internProfile}', [InternPhotoController::class, 'show'])
+        ->middleware('signed')
+        ->name('api.v1.intern-photos.show');
 
     require __DIR__.'/api/v1-auth.php';
     require __DIR__.'/api/v1-admin.php';

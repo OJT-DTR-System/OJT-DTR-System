@@ -13,6 +13,7 @@ export interface InternProfile {
   school: string
   course: string
   contact_number: string | null
+  photo_url?: string | null
   required_minutes: number
   required_hours: number
   start_date: string
@@ -50,6 +51,7 @@ export interface RegisterPayload {
   school: string
   course: string
   contact_number?: string
+  photo: File
   required_hours: number
   start_date: string
   expected_end_date?: string

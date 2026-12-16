@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { RotateCw, ShieldCheck, ShieldAlert } from "lucide-react";
-import dswdLogo from "@/assets/dswd-ojt-dtr-horizontal-logo.svg";
+import { RotateCw, UserRound } from "lucide-react";
+import dswdLogo from "@/assets/dswd-bagong-buhay.png";
+import loginBg from "@/assets/images/login-bg.jpg";
 import { QrCodeDisplay } from "@/components/common/QrCodeDisplay";
-import { formatManilaDate, formatManilaDateTime } from "@/lib/date/manila";
 import { cn } from "@/lib/utils";
 import type { InternProfile } from "@/types/auth";
 import type { IdCardData } from "@/types/qr";
@@ -10,7 +10,6 @@ import type { IdCardData } from "@/types/qr";
 interface InternLanyardIdCardProps {
   card: IdCardData;
   profile?: InternProfile | null;
-  email?: string | null;
   className?: string;
 }
 
@@ -18,13 +17,14 @@ interface InternLanyardIdCardProps {
 export function InternLanyardIdCard({
   card,
   profile,
-  email,
   className,
 }: InternLanyardIdCardProps) {
   const [isFlipped, setIsFlipped] = useState(false);
 
   const activeQr = card.qr_code?.is_active ? card.qr_code : null;
   const activeToken = activeQr ? activeQr.token : null;
+  const photoUrl = card.photo_url ?? profile?.photo_url ?? null;
+  const toggleFlip = () => setIsFlipped((prev) => !prev);
 
   return (
     <div
@@ -53,16 +53,13 @@ export function InternLanyardIdCard({
             fill="var(--dswd-primary)"
             fillOpacity="0.45"
           />
-          <path
-            d="M103 0H106L77 74H74L103 0Z"
-            fill="var(--dswd-yellow)"
-          />
+          <path d="M103 0H106L77 74H74L103 0Z" fill="var(--dswd-yellow)" />
 
           {/* Subtle shadow where left strap overlaps right strap near crimp */}
           <path d="M60 58L77 74H57L60 58Z" fill="#0F172A" fillOpacity="0.22" />
 
           {/* Left lanyard strap */}
-          <path d="M26 0H48L75 74H55L26 0Z" fill="var(--dswd-navy)" />
+          <path d="M26 0H48L75 74H55L26 0Z" fill="var(--d swd-navy)" />
           <path
             d="M30.5 0H43.5L70.5 74H59.5L30.5 0Z"
             fill="var(--dswd-primary)"
@@ -103,101 +100,92 @@ export function InternLanyardIdCard({
         </svg>
       </div>
 
-      {/* 3D click-to-flip ID badge */}
-      <button
-        type="button"
-        onClick={() => setIsFlipped((prev) => !prev)}
-        aria-pressed={isFlipped}
-        aria-label={
-          isFlipped
-            ? `DSWD OJT ID Card back for ${card.full_name}. Click to flip to front QR code.`
-            : `DSWD OJT ID Card front for ${card.full_name}. Click to flip to back details.`
-        }
-        className="group relative w-full cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 rounded-2xl [perspective:1200px]"
+      {/* 3D click-to-flip ID badge (Front: Photo & Identity, Back: Attendance QR Pass) */}
+      <div
+        onClick={toggleFlip}
+        className="group relative w-full cursor-pointer text-left rounded-2xl [perspective:1200px]"
       >
         <div
           className={cn(
-            "id-card-flipper relative grid w-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] [transform-style:preserve-3d]",
+            "id-card-flipper relative grid w-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none [transform-style:preserve-3d]",
             isFlipped && "[transform:rotateY(180deg)]",
           )}
         >
-          {/* FRONT FACE — Scannable QR and primary identity */}
+          {/* FRONT FACE — Intern ID photo and primary identity */}
           <article
             aria-hidden={isFlipped}
             className="col-start-1 row-start-1 flex flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_6px_20px_-4px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06)] transition-shadow duration-200 group-hover:shadow-[0_10px_26px_-6px_rgba(15,23,42,0.16),0_4px_10px_-2px_rgba(15,23,42,0.08)] [backface-visibility:hidden]"
           >
-            {/* DSWD agency header with recessed lanyard slot */}
-            <div className="bg-[var(--dswd-navy)] px-4 pt-2.5 pb-3.5 text-center text-white">
-              <div className="mb-2.5 flex justify-center">
-                <span className="h-2 w-12 rounded-full bg-slate-950/45 ring-1 ring-white/20 shadow-inner" />
-              </div>
-              <div className="flex flex-col items-center gap-2">
-                <div className="flex h-10 items-center justify-center rounded-md bg-white px-2.5 py-1.5 shadow-xs">
-                  <img
-                    src={dswdLogo}
-                    alt="DSWD Logo"
-                    className="h-full w-auto object-contain"
-                  />
-                </div>
-                <p className="text-xs font-semibold tracking-wide text-blue-50">
-                  DSWD OJT Intern ID
-                </p>
-              </div>
-            </div>
-
-            {/* Official DSWD tricolor accent bar */}
-            <div className="flex h-1 w-full">
+            {/* Official DSWD tricolor top rim (matches back face) */}
+            <div className="flex h-1.5 w-full">
               <div className="flex-1 bg-[var(--dswd-primary)]" />
-              <div className="w-14 bg-[var(--dswd-red)]" />
-              <div className="w-7 bg-[var(--dswd-yellow)]" />
+              <div className="w-16 bg-[var(--dswd-red)]" />
+              <div className="w-8 bg-[var(--dswd-yellow)]" />
             </div>
 
-            {/* Scannable QR and intern identity */}
-            <div className="flex flex-1 flex-col items-center px-5 py-3.5 text-center">
-              <QrCodeDisplay
-                value={activeToken}
-                size={146}
-                label={`Attendance QR code for ${card.full_name}`}
-                emptyMessage="QR code revoked or not issued"
+            {/* Clean white top header with lanyard slot and DSWD Bagong Buhay logo */}
+            <div className="bg-white px-4 pt-3 pb-[108px] text-center">
+              <div className="mb-2.5 flex justify-center">
+                <span className="h-2 w-12 rounded-full bg-slate-200 ring-1 ring-slate-300/90 shadow-inner" />
+              </div>
+              <div className="flex justify-center">
+                <img
+                  src={dswdLogo}
+                  alt="DSWD Logo"
+                  className="h-12 w-auto object-contain"
+                />
+              </div>
+            </div>
+
+            {/* Lower section with bluish login-bg backdrop, overlapping portrait, and identity */}
+            <div className="relative flex flex-1 flex-col items-center bg-[#172554] px-5 pb-6 text-center text-white">
+              <img
+                src={loginBg}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 size-full object-cover"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0f172a]/85 via-[#172554]/78 to-[#003DA5]/68"
               />
 
-              <div className="mt-2.5 w-full space-y-0.5">
-                {card.intern_code && (
-                  <p className="inline-block rounded-md border border-border bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-foreground">
-                    {card.intern_code}
-                  </p>
+              <div className="relative z-10 -mt-[82px] flex size-[164px] items-center justify-center overflow-hidden rounded-xl border-2 border-slate-300 bg-slate-50">
+                {photoUrl ? (
+                  <img
+                    src={photoUrl}
+                    alt={`ID photo of ${card.full_name}`}
+                    className="size-full object-cover object-top"
+                  />
+                ) : (
+                  <UserRound
+                    className="size-14 text-muted-foreground/60"
+                    aria-hidden="true"
+                  />
                 )}
-                <h2 className="pt-0.5 text-[15px] font-semibold tracking-tight text-foreground">
+              </div>
+
+              <div className="relative z-10 mt-4 w-full space-y-1">
+                <p className="text-base font-semibold leading-snug tracking-tight text-white">
                   {card.full_name}
-                </h2>
-                <p className="text-xs font-medium text-muted-foreground">
-                  {card.school}
                 </p>
-                <p className="text-[11px] text-muted-foreground/85">
-                  {card.course}
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-200">
+                  Intern
                 </p>
               </div>
             </div>
 
-            {/* Front footer with pass status and flip cue */}
-            <div className="flex items-center justify-between border-t border-border bg-slate-50/80 px-4 py-2 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
-                <span
-                  className={cn(
-                    "size-1.5 rounded-full",
-                    activeQr ? "bg-emerald-500" : "bg-amber-500",
-                  )}
-                />
-                {activeQr ? "Active QR Pass" : "Inactive Pass"}
-              </span>
-              <span className="inline-flex items-center gap-1 font-medium text-primary transition-colors group-hover:text-[var(--dswd-navy)]">
-                <RotateCw className="size-3" />
-                Flip card
-              </span>
+            {/* Front footer with intern ID on the right */}
+            <div className="flex items-center justify-end border-t border-border bg-slate-50/80 px-4 py-2 text-[11px]">
+              {card.intern_code && (
+                <span className="font-mono text-[11px] font-semibold tabular-nums text-foreground">
+                  {card.intern_code}
+                </span>
+              )}
             </div>
           </article>
 
-          {/* BACK FACE — Holder contact, OJT validity, and official agency notice */}
+          {/* BACK FACE — Scannable Attendance QR code and official agency notice */}
           <article
             aria-hidden={!isFlipped}
             className="col-start-1 row-start-1 flex flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_6px_20px_-4px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06)] [backface-visibility:hidden] [transform:rotateY(180deg)]"
@@ -217,116 +205,78 @@ export function InternLanyardIdCard({
             </div>
 
             {/* Matching full-width navy title ribbon */}
-            <div className="flex items-center justify-between gap-2 bg-[var(--dswd-navy)] px-4 py-1.5 text-white">
+            <div className="flex items-center justify-center bg-[var(--dswd-navy)] px-4 py-1.5 text-center text-white">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white">
-                Official Pass Information
+                Attendance QR Pass
               </p>
-              {card.intern_code && (
-                <span className="rounded bg-white/14 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-blue-100">
-                  {card.intern_code}
-                </span>
-              )}
             </div>
 
-            {/* Back details */}
-            <div className="flex flex-1 flex-col justify-between gap-2.5 px-4 py-3">
-              <div className="space-y-2">
-                {/* Pass validity pill */}
-                <div
-                  className={cn(
-                    "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium",
-                    activeQr
-                      ? "border-emerald-200 bg-emerald-50/70 text-emerald-800"
-                      : "border-amber-200 bg-amber-50 text-amber-800",
-                  )}
-                >
-                  {activeQr ? (
-                    <ShieldCheck className="size-3.5 shrink-0 text-emerald-600" />
-                  ) : (
-                    <ShieldAlert className="size-3.5 shrink-0 text-amber-600" />
-                  )}
-                  <span>
-                    {activeQr
-                      ? "Verified for DSWD Kiosk Scanning"
-                      : "QR Pass Currently Inactive"}
-                  </span>
-                </div>
-
-                {/* Holder contact & OJT program metadata */}
-                <dl className="divide-y divide-border/70 rounded-lg border border-border bg-slate-50/60 px-3 text-[11px]">
-                  <div className="flex items-center justify-between gap-2 py-1.5">
-                    <dt className="shrink-0 text-muted-foreground">Contact</dt>
-                    <dd className="truncate font-medium tabular-nums text-foreground">
-                      {profile?.contact_number || "—"}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 py-1.5">
-                    <dt className="shrink-0 text-muted-foreground">Email</dt>
-                    <dd className="truncate font-medium text-foreground">
-                      {email || "—"}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 py-1.5">
-                    <dt className="shrink-0 text-muted-foreground">
-                      OJT Program
-                    </dt>
-                    <dd className="font-semibold tabular-nums text-foreground">
-                      {profile
-                        ? `${profile.required_hours} hours · ${profile.ojt_status === "completed" ? "Completed" : "Ongoing"}`
-                        : "—"}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 py-1.5">
-                    <dt className="shrink-0 text-muted-foreground">
-                      OJT Period
-                    </dt>
-                    <dd className="truncate tabular-nums text-foreground">
-                      {profile
-                        ? `${formatManilaDate(profile.start_date)} – ${profile.expected_end_date ? formatManilaDate(profile.expected_end_date) : "Ongoing"}`
-                        : "—"}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 py-1.5">
-                    <dt className="shrink-0 text-muted-foreground">
-                      QR Issued
-                    </dt>
-                    <dd className="truncate tabular-nums text-foreground">
-                      {activeQr
-                        ? formatManilaDateTime(activeQr.issued_at)
-                        : "Not active"}
-                    </dd>
-                  </div>
-                </dl>
+            {/* Scannable QR centerpiece, school, and agency notice */}
+            <div className="flex flex-1 flex-col items-center justify-between gap-2.5 px-4 py-3">
+              <div className="flex flex-col items-center gap-2">
+                <QrCodeDisplay
+                  value={activeToken}
+                  size={146}
+                  label={`Attendance QR code for ${card.full_name}`}
+                  emptyMessage="QR code revoked or not issued"
+                />
               </div>
 
-              {/* Official agency notice and authorization */}
-              <div className="rounded-lg border border-border/80 bg-slate-50/70 px-3 py-2 text-[10.5px] leading-snug text-muted-foreground">
-                <p className="font-semibold text-foreground">
-                  Property of DSWD
-                </p>
-                <p className="mt-0.5">
-                  Non-transferable and valid only for official DSWD OJT
-                  attendance logging. If found, return immediately to the DSWD
-                  OJT Administrator.
-                </p>
-                <p className="mt-1.5 border-t border-border/70 pt-1 text-[10px] font-medium text-foreground/80">
-                  Authorized by DSWD OJT Administrator
-                </p>
+              {/* School & official agency notice */}
+              <div className="w-full space-y-2">
+                <div className="rounded-lg border border-border/80 bg-slate-50/70 px-3 py-1.5 text-center">
+                  <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                    School
+                  </p>
+                  <p className="mt-0.5 text-[11px] font-semibold leading-snug text-foreground">
+                    {card.school}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-border/80 bg-slate-50/70 px-3 py-2 text-[10.5px] leading-snug text-muted-foreground">
+                  <p className="font-semibold text-foreground">
+                    Property of DSWD
+                  </p>
+                  <p className="mt-0.5">
+                    Non-transferable and valid only for official DSWD OJT
+                    attendance logging. If found, return immediately to the DSWD
+                    OJT Administrator.
+                  </p>
+                </div>
               </div>
             </div>
 
             {/* Back footer */}
             <div className="flex items-center justify-between border-t border-border bg-slate-50/80 px-4 py-2 text-[11px]">
               <span className="font-medium text-muted-foreground">
-                Present front QR at kiosk
+                Present QR at DSWD kiosk
               </span>
               <span className="inline-flex items-center gap-1 font-medium text-primary transition-colors group-hover:text-[var(--dswd-navy)]">
                 <RotateCw className="size-3" />
-                Show QR
+                Show ID
               </span>
             </div>
           </article>
         </div>
+      </div>
+
+      {/* Explicit accessible flip control */}
+      <button
+        type="button"
+        onClick={toggleFlip}
+        aria-pressed={isFlipped}
+        aria-label={
+          isFlipped
+            ? `Show front ID photo for ${card.full_name}`
+            : `Show back QR code for ${card.full_name}`
+        }
+        className="mt-3 inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      >
+        <RotateCw
+          className="size-3.5 text-muted-foreground"
+          aria-hidden="true"
+        />
+        {isFlipped ? "Flip to ID Front" : "Flip to QR Code"}
       </button>
     </div>
   );

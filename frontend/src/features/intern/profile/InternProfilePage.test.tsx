@@ -25,6 +25,7 @@ const activeIntern: User = {
     school: "Cebu Technological University",
     course: "BS Computer Science",
     contact_number: "09181234567",
+    photo_url: "https://example.test/photos/juan.jpg",
     required_minutes: 28800,
     required_hours: 480,
     start_date: "2026-12-05",
@@ -45,6 +46,7 @@ const ownQrCard: IdCardData = {
   last_name: "Dela Cruz",
   school: "Cebu Technological University",
   course: "BS Computer Science",
+  photo_url: "https://example.test/photos/juan.jpg",
   account_status: "active",
   qr_code: {
     id: 10,
@@ -107,9 +109,9 @@ describe("InternProfilePage", () => {
     expect(screen.getByText("480 hrs")).toBeInTheDocument();
     expect(
       screen.getByRole("img", {
-        name: /Attendance QR code for Juan Santos Dela Cruz/i,
+        name: /ID photo of Juan Santos Dela Cruz/i,
       }),
-    ).toBeInTheDocument();
+    ).toHaveAttribute("src", "https://example.test/photos/juan.jpg");
   });
 
   it("shows inactive QR notice when the intern has no active QR", async () => {
@@ -129,7 +131,7 @@ describe("InternProfilePage", () => {
     ).toBeInTheDocument();
   });
 
-  it("flips the lanyard ID card between front QR and back official details on click", async () => {
+  it("flips the lanyard ID card between front photo and back QR pass on click", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.endsWith("/auth/me")) return jsonResponse({ data: activeIntern });
@@ -142,13 +144,18 @@ describe("InternProfilePage", () => {
     renderInternAt("/intern/profile");
 
     const flipButton = await screen.findByRole("button", {
-      name: /DSWD OJT ID Card front for Juan Santos Dela Cruz/i,
+      name: /Show back QR code for Juan Santos Dela Cruz/i,
     });
     expect(flipButton).toHaveAttribute("aria-pressed", "false");
 
     await user.click(flipButton);
     expect(flipButton).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Official Pass Information")).toBeInTheDocument();
+    expect(screen.getByText("Attendance QR Pass")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: /Attendance QR code for Juan Santos Dela Cruz/i,
+      }),
+    ).toBeInTheDocument();
 
     await user.click(flipButton);
     expect(flipButton).toHaveAttribute("aria-pressed", "false");

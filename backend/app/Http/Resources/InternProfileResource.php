@@ -27,6 +27,7 @@ class InternProfileResource extends JsonResource
             'school' => $this->school,
             'course' => $this->course,
             'contact_number' => $this->contact_number,
+            'photo_url' => $this->photoUrl(),
             'required_minutes' => $this->required_minutes,
             'required_hours' => round($this->required_minutes / 60, 2),
             'start_date' => $this->start_date?->toDateString(),

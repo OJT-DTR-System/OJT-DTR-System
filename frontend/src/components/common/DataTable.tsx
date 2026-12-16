@@ -54,6 +54,7 @@ interface DataTableProps<T> {
   data: T[]
   rowKey: (row: T) => string | number
   rowClassName?: (row: T) => string | undefined
+  tableClassName?: string
   isLoading?: boolean
   error?: string | null
   onRetry?: () => void
@@ -175,6 +176,7 @@ export function DataTable<T>({
   data,
   rowKey,
   rowClassName,
+  tableClassName,
   isLoading = false,
   error = null,
   onRetry,
@@ -362,7 +364,7 @@ export function DataTable<T>({
         <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-[13px]">
+          <table className={cn('w-full border-collapse text-left text-[13px]', tableClassName)}>
             {/* Clean title-case header row with optional sort controls */}
             <thead>
               <tr className="border-b border-border/70 bg-muted/25">

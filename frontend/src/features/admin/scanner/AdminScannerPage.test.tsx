@@ -71,7 +71,7 @@ describe('AdminScannerPage', () => {
     const urlInput = (await screen.findByLabelText(
       'Generated scanner URL',
     )) as HTMLInputElement
-    expect(urlInput.value).toContain('/scanner#k=15%7Cclaim-token-secret')
+    expect(urlInput.value).toContain('/scanner/15%7Cclaim-token-secret')
 
     // Toggle kiosk setup QR code
     await user.click(screen.getByRole('button', { name: /Show QR/i }))

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { ApiError } from '@/lib/api/errors'
 import { clearKioskToken, getKioskToken, scannerApi, setKioskToken } from '@/lib/api/endpoints/scanner'
@@ -28,7 +28,10 @@ function renderScanner(props: ScannerPageProps = {}, initialEntry = '/scanner') 
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
-        <ScannerPage {...props} />
+        <Routes>
+          <Route path="/scanner/:kioskKey" element={<ScannerPage {...props} />} />
+          <Route path="/scanner" element={<ScannerPage {...props} />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )

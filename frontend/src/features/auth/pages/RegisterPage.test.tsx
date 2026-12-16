@@ -39,8 +39,9 @@ describe("RegisterPage", () => {
     await user.click(screen.getByRole("button", { name: /continue/i }));
 
     expect(
-      await screen.findByText("First name is required."),
+      await screen.findByText("Profile photo is required."),
     ).toBeInTheDocument();
+    expect(screen.getByText("First name is required.")).toBeInTheDocument();
     expect(screen.getByText("Last name is required.")).toBeInTheDocument();
     expect(screen.getByText("School is required.")).toBeInTheDocument();
     expect(screen.queryByLabelText(/email address/i)).not.toBeInTheDocument();
@@ -70,6 +71,10 @@ describe("RegisterPage", () => {
     renderAppAt("/register");
 
     // Step 1: Profile & Contact
+    await user.upload(
+      screen.getByLabelText(/profile photo/i),
+      new File(["avatar-bytes"], "avatar.png", { type: "image/png" }),
+    );
     await user.type(screen.getByLabelText(/first name/i), "Maria");
     await user.type(screen.getByLabelText(/last name/i), "Clara");
     await user.type(screen.getByLabelText(/school/i), "Xavier University");
@@ -114,6 +119,10 @@ describe("RegisterPage", () => {
 
     renderAppAt("/register");
 
+    await user.upload(
+      screen.getByLabelText(/profile photo/i),
+      new File(["avatar-bytes"], "avatar.png", { type: "image/png" }),
+    );
     await user.type(screen.getByLabelText(/first name/i), "Maria");
     await user.type(screen.getByLabelText(/last name/i), "Clara");
     await user.type(screen.getByLabelText(/school/i), "Xavier University");
@@ -167,6 +176,10 @@ describe("RegisterPage", () => {
 
     renderAppAt("/register");
 
+    await user.upload(
+      screen.getByLabelText(/profile photo/i),
+      new File(["avatar-bytes"], "avatar.png", { type: "image/png" }),
+    );
     await user.type(screen.getByLabelText(/first name/i), "Maria");
     await user.type(screen.getByLabelText(/last name/i), "Clara");
 
