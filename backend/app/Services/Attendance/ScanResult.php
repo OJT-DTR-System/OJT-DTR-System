@@ -13,6 +13,7 @@ final readonly class ScanResult
     public function __construct(
         public ScanResultState $state,
         public ?string $internName = null,
+        public ?string $internEmail = null,
         public ?string $internCode = null,
         public ?string $photoUrl = null,
         public ?AttendanceSession $session = null,

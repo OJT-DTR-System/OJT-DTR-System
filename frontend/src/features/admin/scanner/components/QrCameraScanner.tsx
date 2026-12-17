@@ -2,12 +2,21 @@ import { Html5Qrcode, type CameraDevice } from "html5-qrcode";
 import { Camera, CameraOff, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+export type ViewfinderTone =
+  | "idle"
+  | "processing"
+  | "success"
+  | "warning"
+  | "info"
+  | "danger";
+
 interface QrCameraScannerProps {
   isPaused: boolean;
   onScan: (decodedText: string) => void;
   onCamerasLoaded?: (cameras: CameraDevice[], activeId: string) => void;
   selectedCameraId?: string;
   retrySignal?: number;
+  feedbackTone?: ViewfinderTone;
 }
 
 type CameraStatus =
@@ -23,6 +32,7 @@ export function QrCameraScanner({
   onCamerasLoaded,
   selectedCameraId: externalCameraId = "",
   retrySignal = 0,
+  feedbackTone = "idle",
 }: QrCameraScannerProps) {
   const readerId = `qr-reader-${useId().replace(/:/g, "")}`;
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -227,7 +237,7 @@ export function QrCameraScanner({
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full overflow-hidden bg-[#051029] [container-type:size]"
+      className="relative h-full w-full overflow-hidden bg-[var(--kiosk-surface)] [container-type:size]"
     >
       {/* Edge-to-edge mirrored live video. Video box keeps the stream's aspect ratio (cover via
           min-size + centering) because html5-qrcode maps its decode region with separate X/Y
@@ -237,19 +247,26 @@ export function QrCameraScanner({
         className="h-full w-full [&_#qr-shaded-region]:!hidden [&_video]:!absolute [&_video]:!left-1/2 [&_video]:!top-1/2 [&_video]:!h-auto [&_video]:!w-auto [&_video]:!min-h-full [&_video]:!min-w-full [&_video]:!max-w-none [&_video]:!-translate-x-1/2 [&_video]:!-translate-y-1/2 [&_video]:!-scale-x-100"
       />
 
-      {/* Minimal viewfinder HUD: subtle vignette cutout, crisp SVG corners, and scan beam */}
+      {/* Minimal viewfinder HUD: lightweight flat scrim cutout, crisp SVG corners, and scan beam */}
       {cameraStatus === "active" && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
-          <div
-            className="relative aspect-square size-[clamp(11rem,58cqmin,30rem)] max-h-[68%] max-w-[68%] overflow-hidden rounded-2xl"
-            style={{ boxShadow: "0 0 0 9999px rgba(5, 16, 41, 0.48)" }}
-          >
-            {/* Crisp corner brackets */}
+          <div className="relative aspect-square size-[clamp(11rem,58cqmin,30rem)] max-h-[68%] max-w-[68%] overflow-hidden rounded-2xl outline-[100vmax] outline-[var(--kiosk-surface)]/50 [container-type:size]">
+            {/* Crisp corner brackets tinted by active scan outcome for standing-distance clarity */}
             <svg
               aria-hidden="true"
               viewBox="0 0 256 256"
               fill="none"
-              className="h-full w-full text-white"
+              className={`h-full w-full transition-colors duration-150 ${
+                feedbackTone === "success"
+                  ? "text-[var(--kiosk-success-text)]"
+                  : feedbackTone === "warning"
+                    ? "text-[var(--kiosk-warning-text)]"
+                    : feedbackTone === "danger"
+                      ? "text-[var(--kiosk-danger-text)]"
+                      : feedbackTone === "info" || feedbackTone === "processing"
+                        ? "text-[var(--kiosk-info-text)]"
+                        : "text-white"
+              }`}
             >
               <path
                 d="M42 6H18A12 12 0 0 0 6 18v24M214 6h24a12 12 0 0 1 12 12v24M42 250H18a12 12 0 0 1-12-12v-24M214 250h24a12 12 0 0 0 12-12v-24"
@@ -259,17 +276,20 @@ export function QrCameraScanner({
               />
             </svg>
 
-            {/* Smooth GPU-composited scanning laser beam */}
+            {/* Smooth GPU-composited scanning laser beam scaled to viewfinder height */}
             {!isPaused && (
-              <div className="animate-scanner-beam absolute inset-x-3 top-0 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[#38BDF8] to-transparent shadow-[0_0_12px_2px_rgba(56,189,248,0.75)]" />
+              <div className="animate-scanner-beam absolute inset-x-3 top-0 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[var(--kiosk-info-text)] to-transparent" />
             )}
           </div>
         </div>
       )}
 
       {cameraStatus === "initializing" && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-[#051029]/95 p-6 text-center text-white">
-          <Camera className="size-8 animate-pulse text-[#9BB5DF]" />
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-[var(--kiosk-surface)]/95 p-6 text-center text-white">
+          <Camera
+            className="size-8 animate-pulse text-[var(--kiosk-text-muted)] motion-reduce:animate-none"
+            aria-hidden="true"
+          />
           <p className="text-sm font-medium">Starting camera...</p>
         </div>
       )}
@@ -279,10 +299,10 @@ export function QrCameraScanner({
         cameraStatus === "error") && (
         <div
           role="alert"
-          className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-[#051029]/95 p-6 text-center text-white"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-[var(--kiosk-surface)]/95 p-6 text-center text-white"
         >
-          <div className="flex size-12 items-center justify-center rounded-full bg-red-500/15 text-red-400">
-            <CameraOff className="size-6" />
+          <div className="flex size-12 items-center justify-center rounded-full bg-[var(--status-danger)]/15 text-red-400">
+            <CameraOff className="size-6" aria-hidden="true" />
           </div>
           <div className="max-w-sm space-y-1">
             <p className="text-sm font-semibold">
@@ -292,16 +312,16 @@ export function QrCameraScanner({
                   ? "No Camera Detected"
                   : "Camera Error"}
             </p>
-            <p className="text-xs leading-relaxed text-[#9BB5DF]">
+            <p className="text-xs leading-relaxed text-[var(--kiosk-text-muted)]">
               {errorMessage}
             </p>
           </div>
           <button
             type="button"
             onClick={() => setLocalRetry((n) => n + 1)}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-medium text-white transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/40"
+            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--dswd-primary)] px-4 text-xs font-medium text-white transition-colors hover:bg-[var(--kiosk-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
           >
-            <RefreshCw className="size-3.5" />
+            <RefreshCw className="size-3.5" aria-hidden="true" />
             Retry Camera
           </button>
         </div>

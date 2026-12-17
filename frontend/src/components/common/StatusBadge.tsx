@@ -49,6 +49,16 @@ const STATUS_STYLES: Record<
     pill: 'bg-[var(--status-warning)]/12 text-[color-mix(in_srgb,var(--status-warning)_55%,var(--dswd-navy))] border-[var(--status-warning)]/30',
     dot: 'bg-[var(--status-warning)]',
   },
+  undertime: {
+    label: 'Undertime',
+    pill: 'bg-orange-500/12 text-orange-800 border-orange-500/30',
+    dot: 'bg-orange-500',
+  },
+  half_day: {
+    label: 'Half Day',
+    pill: 'bg-[var(--status-info)]/10 text-[color-mix(in_srgb,var(--status-info)_75%,var(--dswd-navy))] border-[var(--status-info)]/25',
+    dot: 'bg-[var(--status-info)]',
+  },
   incomplete: {
     label: 'Incomplete',
     pill: 'bg-[var(--status-info)]/10 text-[color-mix(in_srgb,var(--status-info)_75%,var(--dswd-navy))] border-[var(--status-info)]/25',

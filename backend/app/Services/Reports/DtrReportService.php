@@ -184,6 +184,7 @@ class DtrReportService
                 $isHoliday,
                 $status,
                 (int) $entry['rendered_minutes'],
+                (int) ($entry['undertime_minutes'] ?? 0),
             );
 
             $byMonth[$monthKey]['records'][$dayNumber] = [

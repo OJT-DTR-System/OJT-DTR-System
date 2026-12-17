@@ -36,6 +36,7 @@ class AdminAttendanceDayResource extends JsonResource
             'status' => $this->status->value,
             'rendered_minutes' => $this->rendered_minutes,
             'rendered_hours' => round($this->rendered_minutes / 60, 2),
+            'undertime_minutes' => $this->undertime_minutes ?? 0,
             'intern' => $this->whenLoaded('internProfile', function (): array {
                 $fullName = trim(implode(' ', array_filter([
                     $this->internProfile->first_name,

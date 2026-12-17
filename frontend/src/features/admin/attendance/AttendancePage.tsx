@@ -61,6 +61,14 @@ const STATUS_BADGE: Record<AdminAttendanceStatus, { label: string; className: st
     label: 'Late',
     className: 'bg-amber-100 text-amber-800 hover:bg-amber-100',
   },
+  undertime: {
+    label: 'Undertime',
+    className: 'bg-orange-100 text-orange-800 hover:bg-orange-100',
+  },
+  half_day: {
+    label: 'Half Day',
+    className: 'bg-sky-100 text-sky-800 hover:bg-sky-100',
+  },
   incomplete: {
     label: 'Incomplete',
     className: 'bg-orange-100 text-orange-800 hover:bg-orange-100',
@@ -367,6 +375,8 @@ export function AttendancePage() {
                   <option value="">All Statuses</option>
                   <option value="present">Present</option>
                   <option value="late">Late</option>
+                  <option value="undertime">Undertime</option>
+                  <option value="half_day">Half Day</option>
                   <option value="incomplete">Incomplete</option>
                   <option value="absent">Absent</option>
                 </select>
@@ -454,6 +464,9 @@ export function AttendancePage() {
                     {records.map((day) => {
                       const badge = STATUS_BADGE[day.status]
                       const renderedDuration = formatDurationMinutes(day.rendered_minutes)
+                      const undertimeMinutes = day.undertime_minutes ?? 0
+                      const undertimeDuration =
+                        undertimeMinutes > 0 ? formatDurationMinutes(undertimeMinutes) : null
                       return (
                         <tr key={day.id} className="hover:bg-muted/30">
                           <td className="py-2 pr-2 font-medium whitespace-nowrap tabular-nums text-foreground">
@@ -481,6 +494,14 @@ export function AttendancePage() {
                           </td>
                           <td className="py-2 pr-2 font-medium whitespace-nowrap tabular-nums text-foreground">
                             <span aria-label={renderedDuration.accessible}>{renderedDuration.short}</span>
+                            {undertimeDuration && (
+                              <div
+                                aria-label={`${undertimeDuration.accessible} undertime`}
+                                className="text-[11px] font-medium text-orange-700"
+                              >
+                                {undertimeDuration.short} UT
+                              </div>
+                            )}
                           </td>
                           <td className="py-2 pr-2">
                             <Badge className={`px-1.5 text-[11px] ${badge.className}`}>{badge.label}</Badge>

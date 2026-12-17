@@ -25,6 +25,7 @@ class ScanResultResource extends JsonResource
             'state' => $result->state->value,
             'message' => $result->state->message(),
             'intern_name' => $result->internName,
+            'intern_email' => $result->internEmail,
             'intern_code' => $result->internCode,
             'photo_url' => $result->photoUrl,
             'session' => $result->session?->value,

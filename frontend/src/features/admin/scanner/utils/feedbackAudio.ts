@@ -1,17 +1,34 @@
 export type FeedbackTone = 'success' | 'warning' | 'error'
 
-/* Play short Web Audio API cues for kiosk scan outcomes without external audio assets */
-export function playScanFeedbackTone(tone: FeedbackTone): void {
-  if (typeof window === 'undefined') return
+let sharedAudioCtx: AudioContext | null = null
+
+/* Reuse a single AudioContext across rapid kiosk scans to avoid browser context exhaustion */
+function getSharedAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null
 
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
 
-  if (!AudioCtx) return
+  if (!AudioCtx) return null
 
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+    sharedAudioCtx = new AudioCtx()
+  }
+
+  return sharedAudioCtx
+}
+
+/* Play short Web Audio API cues for kiosk scan outcomes without external audio assets */
+export function playScanFeedbackTone(tone: FeedbackTone): void {
   try {
-    const ctx = new AudioCtx()
+    const ctx = getSharedAudioContext()
+    if (!ctx) return
+
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {})
+    }
+
     const now = ctx.currentTime
 
     const scheduleBeep = (
@@ -44,10 +61,6 @@ export function playScanFeedbackTone(tone: FeedbackTone): void {
       scheduleBeep(280.0, 0, 0.16, 'sawtooth', 0.12)
       scheduleBeep(210.0, 0.18, 0.22, 'sawtooth', 0.12)
     }
-
-    window.setTimeout(() => {
-      void ctx.close().catch(() => {})
-    }, 600)
   } catch {
     // Ignore audio errors if browser autoplay policy blocks Web Audio before user gesture.
   }

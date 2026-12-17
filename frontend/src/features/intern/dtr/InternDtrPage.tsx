@@ -19,6 +19,8 @@ const MAX_RANGE_DAYS = 366
 const SUMMARY_BREAKDOWN_ITEMS = [
   { key: 'present', label: 'Present', dotToken: 'bg-[var(--status-success)]' },
   { key: 'late', label: 'Late', dotToken: 'bg-[var(--status-warning)]' },
+  { key: 'undertime', label: 'Undertime', dotToken: 'bg-orange-500' },
+  { key: 'half_day', label: 'Half Day', dotToken: 'bg-[var(--status-info)]' },
   {
     key: 'incomplete',
     label: 'Incomplete',
@@ -336,7 +338,7 @@ export function InternDtrPage() {
 
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border/60 pt-2.5 text-xs">
               {SUMMARY_BREAKDOWN_ITEMS.map(({ key, label, dotToken }) => {
-                const count = summary.counts[key]
+                const count = summary.counts[key] ?? 0
                 const isNonZero = count > 0
                 return (
                   <span

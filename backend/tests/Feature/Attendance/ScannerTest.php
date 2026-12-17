@@ -146,8 +146,9 @@ it('records morning in, morning out, afternoon in, afternoon out, then completed
         ->assertJsonPath('data.message', "Today's Attendance Completed");
 
     expect(AttendanceScan::query()->count())->toBe(4);
-    expect(AttendanceDay::query()->where('intern_profile_id', $intern->id)->first()?->status)
-        ->toBe(AttendanceStatus::Late);
+    $day = AttendanceDay::query()->where('intern_profile_id', $intern->id)->first();
+    expect($day?->status)->toBe(AttendanceStatus::Undertime)
+        ->and($day?->undertime_minutes)->toBeGreaterThan(0);
 });
 
 it('returns invalid_qr for unknown or revoked qr codes', function (): void {
@@ -306,7 +307,8 @@ it('assigns late-night Asia/Manila scans to the correct Manila work date while s
 it('returns today\'s non-voided QR scans newest-first for the scanner log panel', function (): void {
     $admin = createScannerAdmin();
     createScannerSchedule($admin);
-    [, $intern, $qr] = createInternWithQr($admin);
+    [$internUser, $intern, $qr] = createInternWithQr($admin);
+    $intern->update(['photo_path' => 'intern-photos/avatar.jpg']);
 
     Sanctum::actingAs($admin);
 
@@ -327,7 +329,9 @@ it('returns today\'s non-voided QR scans newest-first for the scanner log panel'
 
     expect($response->json('data.0.session'))->toBe('morning_out')
         ->and($response->json('data.1.session'))->toBe('morning_in')
-        ->and($response->json('data.0.work_date'))->toBe('2026-12-14');
+        ->and($response->json('data.0.work_date'))->toBe('2026-12-14')
+        ->and($response->json('data.0.intern_email'))->toBe($internUser->email)
+        ->and($response->json('data.0.photo_url'))->toBeString()->toContain('/intern-photos/');
 });
 
 it('returns active schedule and today\'s recent scans in one bootstrap payload', function (): void {

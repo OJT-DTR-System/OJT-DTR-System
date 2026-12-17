@@ -111,7 +111,8 @@ it('rejects duplicate scans and never double-counts rendered minutes', function 
 
     expect($duplicate->state)->toBe(ScanResultState::Duplicate)
         ->and($day->rendered_minutes)->toBe(240)
-        ->and($day->status)->toBe(AttendanceStatus::Incomplete);
+        ->and($day->undertime_minutes)->toBe(0)
+        ->and($day->status)->toBe(AttendanceStatus::HalfDay);
 });
 
 it('excludes non-crediting holidays from OJT progress while keeping raw rendered_minutes and crediting special working holidays', function (): void {
@@ -278,4 +279,88 @@ it('recalculates ojt_status when admin updates required_hours via InternService'
     $internService->update($internUser, ['required_hours' => 20, 'reason' => 'Updated requirement'], $admin);
     expect($intern->fresh()->ojt_status)->toBe(OjtStatus::Ongoing)
         ->and($intern->fresh()->completed_at)->toBeNull();
+});
+
+it('marks a full day with less than required minutes as undertime with exact undertime_minutes and credits rendered hours', function (): void {
+    [$admin, $schedule, $internUser, $intern, $qr] = setupHoursActors(requiredMinutes: 6000);
+    $schedule->update([
+        'morning_in_opens' => '07:00:00',
+        'morning_in_late_after' => '08:00:00',
+        'morning_out_opens' => '12:00:00',
+        'afternoon_in_opens' => '12:45:00',
+        'afternoon_start' => '13:00:00',
+        'afternoon_in_late_after' => '13:15:00',
+        'afternoon_out_opens' => '18:00:00',
+        'day_closes' => '19:00:00',
+        'grace_minutes' => 0,
+        'required_minutes_per_day' => 600,
+        'max_minutes_per_day' => 600,
+    ]);
+    $scanService = app(ScanService::class);
+
+    // Scenario A: 7:00 AM–12:00 PM (5h) + 1:00 PM–5:55 PM (4h 55m) = 595m -> Undertime (5m).
+    foreach (['07:00:00', '12:00:00', '13:00:00', '17:55:00'] as $time) {
+        $scanService->process($qr->token, $admin, CarbonImmutable::parse("2026-12-14 {$time}", 'Asia/Manila'));
+    }
+
+    $dayA = AttendanceDay::query()->where('intern_profile_id', $intern->id)->whereDate('work_date', '2026-12-14')->firstOrFail();
+    expect($dayA->rendered_minutes)->toBe(595)
+        ->and($dayA->undertime_minutes)->toBe(5)
+        ->and($dayA->status)->toBe(AttendanceStatus::Undertime);
+
+    // Scenario B: 7:16 AM–12:00 PM (4h 44m) + 1:00 PM–6:00 PM (5h) = 584m -> Undertime (16m).
+    foreach (['07:16:00', '12:00:00', '13:00:00', '18:00:00'] as $time) {
+        $scanService->process($qr->token, $admin, CarbonImmutable::parse("2026-12-15 {$time}", 'Asia/Manila'));
+    }
+
+    $dayB = AttendanceDay::query()->where('intern_profile_id', $intern->id)->whereDate('work_date', '2026-12-15')->firstOrFail();
+    expect($dayB->rendered_minutes)->toBe(584)
+        ->and($dayB->undertime_minutes)->toBe(16)
+        ->and($dayB->status)->toBe(AttendanceStatus::Undertime);
+
+    // Scenario C: 8:10 AM (Late)–12:00 PM + 1:00 PM–6:00 PM = 530m -> main status Undertime (70m) with scan is_late preserved.
+    foreach (['08:10:00', '12:00:00', '13:00:00', '18:00:00'] as $time) {
+        $scanService->process($qr->token, $admin, CarbonImmutable::parse("2026-12-16 {$time}", 'Asia/Manila'));
+    }
+
+    $dayC = AttendanceDay::query()->with('scans')->where('intern_profile_id', $intern->id)->whereDate('work_date', '2026-12-16')->firstOrFail();
+    expect($dayC->rendered_minutes)->toBe(530)
+        ->and($dayC->undertime_minutes)->toBe(70)
+        ->and($dayC->status)->toBe(AttendanceStatus::Undertime)
+        ->and($dayC->effectiveScans()[AttendanceSession::MorningIn->value]->is_late)->toBeTrue();
+
+    // Actual rendered minutes still count toward cumulative OJT progress.
+    $progress = app(OjtProgressService::class)->recalculate($intern->fresh());
+    expect($progress->completedMinutes)->toBe(595 + 584 + 530);
+});
+
+it('marks late with full required minutes as late, single complete block as half_day, and unclosed block as incomplete', function (): void {
+    [$admin, $schedule, $internUser, $intern, $qr] = setupHoursActors(requiredMinutes: 6000);
+    $scanService = app(ScanService::class);
+
+    // Late arrival (08:30 on 480m schedule) who still renders 480m (08:30–12:00 = 210m + 13:00–17:30 = 270m) -> Late, 0 UT.
+    foreach (['08:30:00', '12:00:00', '13:00:00', '17:30:00'] as $time) {
+        $scanService->process($qr->token, $admin, CarbonImmutable::parse("2026-12-14 {$time}", 'Asia/Manila'));
+    }
+    $lateFullDay = AttendanceDay::query()->where('intern_profile_id', $intern->id)->whereDate('work_date', '2026-12-14')->firstOrFail();
+    expect($lateFullDay->rendered_minutes)->toBe(480)
+        ->and($lateFullDay->undertime_minutes)->toBe(0)
+        ->and($lateFullDay->status)->toBe(AttendanceStatus::Late);
+
+    // Afternoon-only scans (no AM scans) -> Half Day, 0 UT.
+    foreach (['13:00:00', '17:00:00'] as $time) {
+        $scanService->process($qr->token, $admin, CarbonImmutable::parse("2026-12-15 {$time}", 'Asia/Manila'));
+    }
+    $pmHalfDay = AttendanceDay::query()->where('intern_profile_id', $intern->id)->whereDate('work_date', '2026-12-15')->firstOrFail();
+    expect($pmHalfDay->rendered_minutes)->toBe(240)
+        ->and($pmHalfDay->undertime_minutes)->toBe(0)
+        ->and($pmHalfDay->status)->toBe(AttendanceStatus::HalfDay);
+
+    // Unclosed afternoon block (AM In + AM Out + PM In, missing PM Out) -> Incomplete, 0 UT.
+    foreach (['08:00:00', '12:00:00', '13:00:00'] as $time) {
+        $scanService->process($qr->token, $admin, CarbonImmutable::parse("2026-12-16 {$time}", 'Asia/Manila'));
+    }
+    $incompleteDay = AttendanceDay::query()->where('intern_profile_id', $intern->id)->whereDate('work_date', '2026-12-16')->firstOrFail();
+    expect($incompleteDay->status)->toBe(AttendanceStatus::Incomplete)
+        ->and($incompleteDay->undertime_minutes)->toBe(0);
 });

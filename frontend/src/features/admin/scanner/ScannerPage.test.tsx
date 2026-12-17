@@ -534,4 +534,80 @@ describe('ScannerPage', () => {
     })
     expect(screen.getByTestId('scanner-status-panel')).toHaveAttribute('data-state', 'ready')
   })
+
+  it('does not hijack Space or Enter when focus is on a header button while still allowing Escape', async () => {
+    mockedScan.mockResolvedValueOnce({
+      state: 'success',
+      message: 'Attendance Successfully Recorded',
+      intern_name: 'Maria Santos',
+      intern_code: 'OJT-2026-0002',
+      session: 'morning_in',
+      session_label: 'Morning Time In',
+      action: 'Time In',
+      is_late: false,
+      recorded_at: '2026-12-14T07:55:00+08:00',
+      recorded_time: '7:55:00 AM',
+      work_date: '2026-12-14',
+      scan_id: 301,
+    })
+
+    renderScanner({ autoResetMs: 5000 })
+    await waitForCameraReady()
+
+    expect(screen.getByRole('heading', { level: 1, name: 'DSWD OJT Scanner' })).toBeInTheDocument()
+
+    await emitCameraScan('focus-token')
+    await waitFor(() => {
+      expect(screen.getByTestId('scanner-status-panel')).toHaveAttribute('data-state', 'success')
+    })
+
+    const fullscreenButton = screen.getByRole('button', { name: 'Enter fullscreen' })
+    fullscreenButton.focus()
+
+    fireEvent.keyDown(fullscreenButton, { key: 'Enter' })
+    fireEvent.keyDown(fullscreenButton, { key: ' ' })
+    expect(screen.getByTestId('scanner-status-panel')).toHaveAttribute('data-state', 'success')
+
+    fireEvent.keyDown(fullscreenButton, { key: 'Escape' })
+    expect(screen.getByTestId('scanner-status-panel')).toHaveAttribute('data-state', 'ready')
+  })
+
+  it('shows retryable connection error UI on non-401 bootstrap failure and recovers on Retry Connection', async () => {
+    mockedBootstrap
+      .mockRejectedValueOnce(new ApiError(500, 'Server error'))
+      .mockResolvedValueOnce({
+        active_schedule: null,
+        recent_scans: [],
+      })
+
+    renderScanner()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('scanner-bootstrap-error')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Retry Connection/i }))
+
+    await waitForCameraReady()
+    expect(screen.queryByTestId('scanner-bootstrap-error')).not.toBeInTheDocument()
+  })
+
+  it('announces offline status accessibly and pauses scanning while offline', async () => {
+    renderScanner()
+    await waitForCameraReady()
+
+    act(() => {
+      window.dispatchEvent(new Event('offline'))
+    })
+
+    expect(screen.getByRole('status', { name: /Offline/i })).toBeInTheDocument()
+    expect(screen.getByText('Offline — Scanning Paused')).toBeInTheDocument()
+
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    expect(screen.queryByText('Offline — Scanning Paused')).not.toBeInTheDocument()
+    expect(screen.getByText('Waiting for Scan')).toBeInTheDocument()
+  })
 })

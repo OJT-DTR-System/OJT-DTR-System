@@ -45,10 +45,16 @@ class DaySummaryService
             $day->arrangement,
         );
 
-        $status = $this->deriveStatus($day->arrangement, $effectiveScans);
+        [$status, $undertimeMinutes] = $this->deriveStatusAndUndertime(
+            $day->arrangement,
+            $effectiveScans,
+            $renderedMinutes,
+            $day->workSchedule?->required_minutes_per_day,
+        );
 
         $day->update([
             'rendered_minutes' => $renderedMinutes,
+            'undertime_minutes' => $undertimeMinutes,
             'status' => $status,
         ]);
 
@@ -74,30 +80,76 @@ class DaySummaryService
     }
 
     /**
-     * Derive the daily attendance status from arrangement requirements and effective scans.
+     * Derive the daily attendance status and undertime minutes from arrangement, effective scans, and schedule target.
+     *
+     * Rules:
+     * - No scans -> Absent (0 undertime).
+     * - Only one complete block (AM pair with no PM scans, or PM pair with no AM scans) -> Half Day (0 undertime).
+     * - Any unclosed/missing scan in a started block -> Incomplete (0 undertime).
+     * - Complete Full Day (all 4 scans): strict undertime when rendered_minutes < required_minutes_per_day;
+     *   Undertime takes priority as the main status over Late, while scan-level is_late remains preserved.
      *
      * @param  array<string, AttendanceScan>  $effectiveScans
+     * @return array{0: AttendanceStatus, 1: int}
      */
-    private function deriveStatus(AttendanceArrangement $arrangement, array $effectiveScans): AttendanceStatus
-    {
+    private function deriveStatusAndUndertime(
+        AttendanceArrangement $arrangement,
+        array $effectiveScans,
+        int $renderedMinutes,
+        ?int $requiredMinutesPerDay,
+    ): array {
         if ($effectiveScans === []) {
-            return AttendanceStatus::Absent;
+            return [AttendanceStatus::Absent, 0];
         }
 
-        $requiredSessions = AttendanceSession::requiredForArrangement($arrangement);
+        $hasAmIn = isset($effectiveScans[AttendanceSession::MorningIn->value]);
+        $hasAmOut = isset($effectiveScans[AttendanceSession::MorningOut->value]);
+        $hasPmIn = isset($effectiveScans[AttendanceSession::AfternoonIn->value]);
+        $hasPmOut = isset($effectiveScans[AttendanceSession::AfternoonOut->value]);
 
-        foreach ($requiredSessions as $session) {
-            if (! isset($effectiveScans[$session->value])) {
-                return AttendanceStatus::Incomplete;
-            }
+        $hasAnyAm = $hasAmIn || $hasAmOut;
+        $hasAnyPm = $hasPmIn || $hasPmOut;
+        $hasFullAm = $hasAmIn && $hasAmOut;
+        $hasFullPm = $hasPmIn && $hasPmOut;
+
+        // Half-day arrangements (Morning Only / Afternoon Only) resolve to Half Day once their required pair is complete.
+        if ($arrangement === AttendanceArrangement::MorningOnly) {
+            return $hasFullAm
+                ? [AttendanceStatus::HalfDay, 0]
+                : [AttendanceStatus::Incomplete, 0];
         }
 
-        foreach ($requiredSessions as $session) {
-            if ($session->isTimeIn() && $effectiveScans[$session->value]->is_late) {
-                return AttendanceStatus::Late;
-            }
+        if ($arrangement === AttendanceArrangement::AfternoonOnly) {
+            return $hasFullPm
+                ? [AttendanceStatus::HalfDay, 0]
+                : [AttendanceStatus::Incomplete, 0];
         }
 
-        return AttendanceStatus::Present;
+        // Full-day arrangement with only one completed block and zero scans in the other half counts as Half Day.
+        if (($hasFullAm && ! $hasAnyPm) || ($hasFullPm && ! $hasAnyAm)) {
+            return [AttendanceStatus::HalfDay, 0];
+        }
+
+        // Any started block missing its pair is Incomplete.
+        if (! ($hasFullAm && $hasFullPm)) {
+            return [AttendanceStatus::Incomplete, 0];
+        }
+
+        // All four scans are present: evaluate strict undertime against the day's required minutes.
+        $requiredMinutes = max(0, (int) ($requiredMinutesPerDay ?? 0));
+        $undertimeMinutes = max(0, $requiredMinutes - $renderedMinutes);
+
+        if ($undertimeMinutes > 0) {
+            return [AttendanceStatus::Undertime, $undertimeMinutes];
+        }
+
+        if (
+            $effectiveScans[AttendanceSession::MorningIn->value]->is_late
+            || $effectiveScans[AttendanceSession::AfternoonIn->value]->is_late
+        ) {
+            return [AttendanceStatus::Late, 0];
+        }
+
+        return [AttendanceStatus::Present, 0];
     }
 }

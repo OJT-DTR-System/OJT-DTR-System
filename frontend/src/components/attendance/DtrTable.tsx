@@ -24,6 +24,16 @@ const DTR_STATUS_STYLES: Record<
     pill: 'bg-[color-mix(in_srgb,var(--status-warning)_12%,var(--card))] text-[color-mix(in_srgb,var(--status-warning)_52%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-warning)_32%,transparent)]',
     dot: 'bg-[var(--status-warning)]',
   },
+  undertime: {
+    label: 'Undertime',
+    pill: 'bg-orange-500/12 text-orange-800 border-orange-500/30',
+    dot: 'bg-orange-500',
+  },
+  half_day: {
+    label: 'Half Day',
+    pill: 'bg-[color-mix(in_srgb,var(--status-info)_9%,var(--card))] text-[color-mix(in_srgb,var(--status-info)_80%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-info)_26%,transparent)]',
+    dot: 'bg-[var(--status-info)]',
+  },
   incomplete: {
     label: 'Incomplete',
     pill: 'bg-[color-mix(in_srgb,var(--status-warning)_12%,var(--card))] text-[color-mix(in_srgb,var(--status-warning)_48%,var(--dswd-navy))] border-[color-mix(in_srgb,var(--status-warning)_32%,transparent)]',
@@ -306,6 +316,11 @@ export function DtrTable({
               const renderedDuration = formatDurationMinutes(
                 record.rendered_minutes,
               )
+              const undertimeMinutes = record.undertime_minutes ?? 0
+              const undertimeDuration =
+                undertimeMinutes > 0
+                  ? formatDurationMinutes(undertimeMinutes)
+                  : null
 
               return (
                 <tr
@@ -368,6 +383,14 @@ export function DtrTable({
                         {renderedDuration.short} uncredited
                       </div>
                     )}
+                    {undertimeDuration && (
+                      <div
+                        aria-label={`${undertimeDuration.accessible} undertime`}
+                        className="mt-0.5 text-xs font-medium tabular-nums text-orange-700"
+                      >
+                        {undertimeDuration.short} UT
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 align-top">
                     <DtrStatusBadge
@@ -395,6 +418,11 @@ export function DtrTable({
           const renderedDuration = formatDurationMinutes(
             record.rendered_minutes,
           )
+          const undertimeMinutes = record.undertime_minutes ?? 0
+          const undertimeDuration =
+            undertimeMinutes > 0
+              ? formatDurationMinutes(undertimeMinutes)
+              : null
 
           return (
             <article
@@ -482,6 +510,14 @@ export function DtrTable({
                   {hasUncreditedHours && (
                     <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">
                       ({renderedDuration.short} uncredited)
+                    </span>
+                  )}
+                  {undertimeDuration && (
+                    <span
+                      aria-label={`${undertimeDuration.accessible} undertime`}
+                      className="ml-1.5 text-xs font-medium tabular-nums text-orange-700"
+                    >
+                      ({undertimeDuration.short} UT)
                     </span>
                   )}
                 </div>

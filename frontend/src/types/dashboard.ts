@@ -19,6 +19,8 @@ export interface AdminDashboardToday {
   holiday_name: string | null
   present: number
   late: number
+  undertime?: number
+  half_day?: number
   incomplete: number
   absent: number
 }
@@ -50,6 +52,8 @@ export interface AdminDashboardCalendarDay {
   date: string
   present: number
   late: number
+  undertime?: number
+  half_day?: number
   incomplete: number
   absent: number
 }

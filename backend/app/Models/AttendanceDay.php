@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'arrangement',
     'status',
     'rendered_minutes',
+    'undertime_minutes',
     'remarks',
 ])]
 class AttendanceDay extends Model
@@ -33,6 +34,7 @@ class AttendanceDay extends Model
             'arrangement' => AttendanceArrangement::class,
             'status' => AttendanceStatus::class,
             'rendered_minutes' => 'integer',
+            'undertime_minutes' => 'integer',
         ];
     }
 

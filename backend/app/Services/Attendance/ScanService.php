@@ -286,8 +286,8 @@ class ScanService
             ->with([
                 'attendanceDay:id,intern_profile_id,work_date,work_schedule_id',
                 'attendanceDay.workSchedule',
-                'attendanceDay.internProfile:id,user_id,first_name,last_name,intern_code',
-                'attendanceDay.internProfile.user:id,name',
+                'attendanceDay.internProfile:id,user_id,first_name,last_name,intern_code,photo_path',
+                'attendanceDay.internProfile.user:id,name,email',
             ])
             ->where('attendance_scans.method', ScanMethod::Qr)
             ->where('attendance_scans.is_voided', false)
@@ -316,6 +316,7 @@ class ScanService
             return new ScanResult(
                 state: ScanResultState::Success,
                 internName: $displayName,
+                internEmail: $intern?->user?->email,
                 internCode: $intern?->intern_code,
                 photoUrl: $intern?->photoUrl(),
                 session: $scan->scan_type,

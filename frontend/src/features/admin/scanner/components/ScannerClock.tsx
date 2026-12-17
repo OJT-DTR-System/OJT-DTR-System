@@ -1,0 +1,228 @@
+import { useEffect, useState } from "react";
+import type { WorkSchedule } from "@/types/schedule";
+
+type SessionBannerTone = "open" | "late" | "out" | "closed";
+
+interface SessionWindowStatus {
+  label: string;
+  qualifier?: string;
+  tone: SessionBannerTone;
+}
+
+const ISO_WEEKDAY_MAP: Record<string, number> = {
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+  Sun: 7,
+};
+
+/* Hoisted Intl formatters avoid allocating new instances on every 1s clock tick */
+const MANILA_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Manila",
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: true,
+});
+
+const MANILA_DATE_FORMATTER = new Intl.DateTimeFormat("en-PH", {
+  timeZone: "Asia/Manila",
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+});
+
+const MANILA_HOUR_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Manila",
+  hour: "2-digit",
+  hourCycle: "h23",
+});
+
+const MANILA_SESSION_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Manila",
+  weekday: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+function formatManilaTimeParts(date: Date): {
+  hm: string;
+  seconds: string;
+  period: string;
+} {
+  const parts = MANILA_TIME_FORMATTER.formatToParts(date);
+
+  const hour = parts.find((p) => p.type === "hour")?.value ?? "12";
+  const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
+  const seconds = parts.find((p) => p.type === "second")?.value ?? "00";
+  const period = (
+    parts.find((p) => p.type === "dayPeriod")?.value ?? ""
+  ).toUpperCase();
+
+  return { hm: `${hour}:${minute}`, seconds, period };
+}
+
+function parseTimeToSeconds(time: string): number {
+  const [h = 0, m = 0, s = 0] = time.split(":").map(Number);
+  return h * 3600 + m * 60 + s;
+}
+
+/* Return a warm time-of-day greeting in Asia/Manila */
+export function getManilaGreeting(date: Date = new Date()): string {
+  const hour = Number.parseInt(MANILA_HOUR_FORMATTER.format(date), 10);
+  if (hour < 12) return "Good Morning!";
+  if (hour < 18) return "Good Afternoon!";
+  return "Good Evening!";
+}
+
+/* Display-only indicator mirroring backend SessionResolver & LateCalculator windows */
+function getDisplaySessionStatus(
+  date: Date,
+  schedule: WorkSchedule,
+): SessionWindowStatus {
+  const parts = MANILA_SESSION_FORMATTER.formatToParts(date);
+
+  const weekdayStr = parts.find((p) => p.type === "weekday")?.value ?? "";
+  const isoWeekday = ISO_WEEKDAY_MAP[weekdayStr] ?? 0;
+
+  if (!schedule.working_days.includes(isoWeekday)) {
+    return { label: "Non-Working Day", tone: "closed" };
+  }
+
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
+  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  const second = Number(parts.find((p) => p.type === "second")?.value ?? 0);
+  const nowSec = hour * 3600 + minute * 60 + second;
+
+  const amInOpens = parseTimeToSeconds(schedule.morning_in_opens);
+  const amInDeadline =
+    parseTimeToSeconds(schedule.morning_in_late_after) +
+    schedule.grace_minutes * 60;
+  const amOutOpens = parseTimeToSeconds(schedule.morning_out_opens);
+  const amOutCloses = parseTimeToSeconds(schedule.morning_out_closes);
+  const pmInOpens = parseTimeToSeconds(schedule.afternoon_in_opens);
+  const pmInDeadline =
+    parseTimeToSeconds(schedule.afternoon_in_late_after) +
+    schedule.grace_minutes * 60;
+  const pmOutOpens = parseTimeToSeconds(schedule.afternoon_out_opens);
+  const dayCloses = parseTimeToSeconds(schedule.day_closes);
+
+  if (nowSec < amInOpens) {
+    return { label: "AM Time In", qualifier: "Early", tone: "open" };
+  }
+  if (nowSec >= amInOpens && nowSec < amOutOpens) {
+    return nowSec > amInDeadline
+      ? { label: "AM Time In", qualifier: "Late", tone: "late" }
+      : { label: "AM Time In", tone: "open" };
+  }
+  if (nowSec >= amOutOpens && nowSec < amOutCloses) {
+    return { label: "AM Time Out", tone: "out" };
+  }
+  if (nowSec >= amOutCloses && nowSec < pmInOpens) {
+    return { label: "Lunch Break", qualifier: "AM Out Only", tone: "out" };
+  }
+  if (nowSec >= pmInOpens && nowSec < pmOutOpens) {
+    return nowSec > pmInDeadline
+      ? { label: "PM Time In", qualifier: "Late", tone: "late" }
+      : { label: "PM Time In", tone: "open" };
+  }
+  if (nowSec >= pmOutOpens && nowSec <= dayCloses) {
+    return { label: "PM Time Out", tone: "out" };
+  }
+
+  return { label: "Outside Hours", tone: "closed" };
+}
+
+/* Self-contained live Asia/Manila time + session window indicator */
+export function ManilaClock({ schedule }: { schedule: WorkSchedule | null }) {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const { hm, seconds, period } = formatManilaTimeParts(now);
+  const sessionStatus = schedule
+    ? getDisplaySessionStatus(now, schedule)
+    : null;
+
+  const qualifierStyles: Record<SessionBannerTone, string> = {
+    open: "text-[var(--kiosk-success-text)]",
+    late: "text-[var(--kiosk-warning-text)]",
+    out: "text-[var(--kiosk-info-text)]",
+    closed: "text-[var(--kiosk-text-muted)]",
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 lg:gap-x-3">
+      <div className="flex items-baseline font-mono leading-none tabular-nums tracking-tight">
+        <span className="text-xl font-bold text-white sm:text-2xl lg:text-3xl 2xl:text-4xl">
+          {hm}
+        </span>
+        <span className="text-base font-medium text-[var(--kiosk-text-muted)] sm:text-lg lg:text-xl 2xl:text-2xl">
+          :{seconds}
+        </span>
+        <span className="ml-1 text-[11px] font-semibold tracking-wider text-[var(--kiosk-text-muted)] sm:ml-1.5 sm:text-xs lg:text-sm 2xl:text-base">
+          {period}
+        </span>
+      </div>
+
+      {sessionStatus && (
+        <>
+          <span aria-hidden="true" className="h-3.5 w-px bg-white/15 sm:h-4" />
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-tight lg:text-sm 2xl:text-base">
+            <span
+              className={
+                sessionStatus.tone === "closed"
+                  ? "text-[var(--kiosk-text-muted)]"
+                  : "text-[var(--kiosk-text-bright)]"
+              }
+            >
+              {sessionStatus.label}
+            </span>
+            {sessionStatus.qualifier && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="text-[var(--kiosk-text-muted)]"
+                >
+                  -
+                </span>
+                <span className={qualifierStyles[sessionStatus.tone]}>
+                  {sessionStatus.qualifier}
+                </span>
+              </>
+            )}
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* Isolated Manila date label on top-right */
+export function ManilaDate() {
+  const [dateLabel, setDateLabel] = useState(() =>
+    MANILA_DATE_FORMATTER.format(new Date()),
+  );
+
+  useEffect(() => {
+    const interval = window.setInterval(
+      () => setDateLabel(MANILA_DATE_FORMATTER.format(new Date())),
+      60_000,
+    );
+    return () => window.clearInterval(interval);
+  }, []);
+
+  return (
+    <span className="hidden whitespace-nowrap pl-1.5 text-xs font-medium text-[var(--kiosk-text-muted)] md:inline 2xl:text-sm">
+      {dateLabel}
+    </span>
+  );
+}

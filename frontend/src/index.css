@@ -203,18 +203,17 @@
 @keyframes scanner-beam {
   0%,
   100% {
-    transform: translateY(12px);
+    transform: translateY(10px);
     opacity: 0.35;
   }
   50% {
-    transform: translateY(228px);
+    transform: translateY(calc(100cqh - 12px));
     opacity: 1;
   }
 }
 
 .animate-scanner-beam {
   animation: scanner-beam 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-  will-change: transform;
 }
 
 /* GPU-composited kiosk scan modal feedback animations */
@@ -267,7 +266,6 @@
   animation-name: scan-countdown;
   animation-timing-function: linear;
   animation-fill-mode: forwards;
-  will-change: transform;
 }
 
 .animate-scan-badge-pop {

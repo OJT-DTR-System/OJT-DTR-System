@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { scannerApi } from '@/lib/api/endpoints/scanner'
 import { AdminScannerPage } from './AdminScannerPage'
@@ -15,9 +16,11 @@ function renderAdminScannerPage() {
   })
 
   return render(
-    <QueryClientProvider client={queryClient}>
-      <AdminScannerPage />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <AdminScannerPage />
+      </QueryClientProvider>
+    </MemoryRouter>,
   )
 }
 
@@ -89,7 +92,7 @@ describe('AdminScannerPage', () => {
     })
   })
 
-  it('displays live attendance logs and summary metrics when device session is active', async () => {
+  it('displays recent scans feed, All/Issues toggle, and attendance link when session is active', async () => {
     vi.spyOn(scannerApi, 'getSession').mockResolvedValueOnce({
       status: 'active',
       created_at: '2026-12-14T07:30:00+08:00',
@@ -99,9 +102,26 @@ describe('AdminScannerPage', () => {
     })
     vi.spyOn(scannerApi, 'adminRecent').mockResolvedValueOnce([
       {
+        state: 'duplicate',
+        message: 'Attendance Already Recorded',
+        intern_name: 'Ana Reyes',
+        intern_email: 'ana.reyes@example.com',
+        intern_code: 'OJT-2026-0003',
+        session: 'morning_in',
+        session_label: 'Morning Time In',
+        action: 'Time In',
+        is_late: false,
+        recorded_at: '2026-12-14T08:16:00+08:00',
+        recorded_time: '8:16:00 AM',
+        credited_time: null,
+        work_date: '2026-12-14',
+        scan_id: 22,
+      },
+      {
         state: 'success',
         message: 'Attendance Successfully Recorded',
         intern_name: 'Maria Santos',
+        intern_email: 'maria.santos@example.com',
         intern_code: 'OJT-2026-0002',
         session: 'morning_in',
         session_label: 'Morning Time In',
@@ -117,6 +137,7 @@ describe('AdminScannerPage', () => {
         state: 'success',
         message: 'Attendance Successfully Recorded',
         intern_name: 'Juan Dela Cruz',
+        intern_email: 'juan.delacruz@example.com',
         intern_code: 'OJT-2026-0001',
         session: 'morning_in',
         session_label: 'Morning Time In',
@@ -132,18 +153,28 @@ describe('AdminScannerPage', () => {
 
     renderAdminScannerPage()
 
-    expect(await screen.findByText('Maria Santos')).toBeInTheDocument()
+    expect(await screen.findByText('Ana Reyes')).toBeInTheDocument()
+    expect(screen.getByText('Recent Scans')).toBeInTheDocument()
+    expect(screen.getByText('Maria Santos')).toBeInTheDocument()
+    expect(screen.getByText('maria.santos@example.com')).toBeInTheDocument()
     expect(screen.getByText('Juan Dela Cruz')).toBeInTheDocument()
-    expect(screen.getByText('OJT-2026-0002')).toBeInTheDocument()
+    expect(screen.queryByText('OJT-2026-0002')).toBeNull()
     expect(screen.getByText('8:15:00 AM')).toBeInTheDocument()
     expect(screen.getByText('8:00:00 AM')).toBeInTheDocument()
     expect(screen.getByText('Active')).toBeInTheDocument()
-    expect(screen.getByText('Live')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /View full attendance/i }),
+    ).toHaveAttribute('href', '/admin/attendance')
 
-    // Filter live logs by clicking Late stat pill
+    // Filter recent scans to Issues only
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /Late/i }))
-    expect(screen.getByText('Maria Santos')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Issues$/i }))
+    expect(screen.getByText('Ana Reyes')).toBeInTheDocument()
+    expect(screen.queryByText('Maria Santos')).toBeNull()
     expect(screen.queryByText('Juan Dela Cruz')).toBeNull()
+
+    // Switch back to All scans
+    await user.click(screen.getByRole('button', { name: /^All$/i }))
+    expect(screen.getByText('Maria Santos')).toBeInTheDocument()
   })
 })

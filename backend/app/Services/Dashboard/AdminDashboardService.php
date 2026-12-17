@@ -129,6 +129,8 @@ class AdminDashboardService
 
         $present = (int) ($statusCounts[AttendanceStatus::Present->value] ?? 0);
         $late = (int) ($statusCounts[AttendanceStatus::Late->value] ?? 0);
+        $undertime = (int) ($statusCounts[AttendanceStatus::Undertime->value] ?? 0);
+        $halfDay = (int) ($statusCounts[AttendanceStatus::HalfDay->value] ?? 0);
         $incomplete = (int) ($statusCounts[AttendanceStatus::Incomplete->value] ?? 0);
 
         // Count active ongoing interns who have no non-absent record today on working non-holiday days.
@@ -151,6 +153,8 @@ class AdminDashboardService
             'holiday_name' => $holiday?->name,
             'present' => $present,
             'late' => $late,
+            'undertime' => $undertime,
+            'half_day' => $halfDay,
             'incomplete' => $incomplete,
             'absent' => $absent,
         ];
@@ -281,6 +285,8 @@ class AdminDashboardService
                     'date' => $date,
                     'present' => 0,
                     'late' => 0,
+                    'undertime' => 0,
+                    'half_day' => 0,
                     'incomplete' => 0,
                     'absent' => 0,
                 ];

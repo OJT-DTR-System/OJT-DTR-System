@@ -11,8 +11,6 @@ import {
   QrCode,
   RefreshCw,
   ScanLine,
-  Search,
-  Users,
   X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -25,7 +23,6 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { EmptyState } from "@/components/common/EmptyState";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,6 +35,7 @@ import {
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { RecentScansCard } from "@/features/admin/scanner/components/RecentScansCard";
 import {
   adminScannerRecentQueryOptions,
   scannerApi,
@@ -46,48 +44,9 @@ import {
 import { ApiError } from "@/lib/api/errors";
 import { formatManilaDateTime } from "@/lib/date/manila";
 import { cn } from "@/lib/utils";
-import type {
-  AttendanceSession,
-  ScannerSession,
-  ScanResult,
-  ScanResultState,
-} from "@/types/scanner";
+import type { ScannerSession } from "@/types/scanner";
 
 type DurationPreset = 1 | 4 | 7 | "custom" | "unlimited";
-type ScanFilter = "all" | "recorded" | "late" | "issues";
-type SessionFilter = "all" | AttendanceSession;
-
-const SESSION_CATEGORIES: Array<{
-  key: AttendanceSession;
-  period: "Morning" | "Afternoon";
-  label: string;
-  shortLabel: string;
-}> = [
-  {
-    key: "morning_in",
-    period: "Morning",
-    label: "Morning Time In",
-    shortLabel: "Morning In",
-  },
-  {
-    key: "morning_out",
-    period: "Morning",
-    label: "Morning Time Out",
-    shortLabel: "Morning Out",
-  },
-  {
-    key: "afternoon_in",
-    period: "Afternoon",
-    label: "Afternoon Time In",
-    shortLabel: "Afternoon In",
-  },
-  {
-    key: "afternoon_out",
-    period: "Afternoon",
-    label: "Afternoon Time Out",
-    shortLabel: "Afternoon Out",
-  },
-];
 
 const PRESET_OPTIONS: Array<{
   value: DurationPreset;
@@ -174,58 +133,6 @@ function computeRemainingPercent(
   return Math.min(100, Math.round((remaining / (end - start)) * 100));
 }
 
-/* Extract up to two initials for scan activity avatar chips */
-function getInitials(name: string | null): string {
-  if (!name) return "?";
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
-}
-
-/* Format scan state badge styles using semantic status tokens */
-function getScanStateBadge(state: ScanResultState): {
-  label: string;
-  className: string;
-} {
-  switch (state) {
-    case "success":
-      return {
-        label: "Recorded",
-        className:
-          "border-[var(--status-success)]/30 bg-[var(--status-success)]/10 text-[color-mix(in_srgb,var(--status-success)_80%,black)]",
-      };
-    case "duplicate":
-      return {
-        label: "Duplicate",
-        className:
-          "border-[var(--status-warning)]/35 bg-[var(--status-warning)]/12 text-[color-mix(in_srgb,var(--status-warning)_68%,black)]",
-      };
-    case "completed":
-      return {
-        label: "Completed",
-        className:
-          "border-[var(--status-info)]/30 bg-[var(--status-info)]/10 text-[var(--status-info)]",
-      };
-    case "not_approved":
-      return {
-        label: "Not Approved",
-        className:
-          "border-[var(--status-warning)]/35 bg-[var(--status-warning)]/12 text-[color-mix(in_srgb,var(--status-warning)_68%,black)]",
-      };
-    case "invalid_time":
-      return {
-        label: "Outside Window",
-        className:
-          "border-[var(--status-warning)]/40 bg-[var(--status-warning)]/15 text-[color-mix(in_srgb,var(--status-warning)_62%,black)]",
-      };
-    default:
-      return {
-        label: "Invalid QR",
-        className: "border-destructive/30 bg-destructive/10 text-destructive",
-      };
-  }
-}
-
 /* Isolated 30-second countdown ticker so remaining-time updates don't re-render the full page */
 function SessionRemainingIndicator({
   createdAt,
@@ -268,167 +175,7 @@ function SessionRemainingIndicator({
   );
 }
 
-/* Render streamlined 3-column table for a categorized group of QR attendance scans */
-function ScanLogSection({
-  title,
-  period,
-  scans,
-}: {
-  title: string;
-  period: "Morning" | "Afternoon" | "Other";
-  scans: ScanResult[];
-}) {
-  return (
-    <section className="border-b border-border/70 last:border-b-0">
-      <div className="flex items-center justify-between gap-2 bg-muted/35 px-4 py-2">
-        <div className="flex items-center gap-2">
-          <span
-            className={cn(
-              "inline-block size-2 rounded-full",
-              period === "Morning"
-                ? "bg-amber-500"
-                : period === "Afternoon"
-                  ? "bg-sky-500"
-                  : "bg-destructive",
-            )}
-            aria-hidden="true"
-          />
-          <h3 className="text-xs font-semibold tracking-tight text-foreground">
-            {title}
-          </h3>
-        </div>
-        <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
-          {scans.length} {scans.length === 1 ? "scan" : "scans"}
-        </span>
-      </div>
-
-      {scans.length === 0 ? (
-        <p className="px-4 py-3 text-xs text-muted-foreground">
-          No scans recorded for {title.toLowerCase()}.
-        </p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-border/60 bg-muted/15 text-[11px] font-medium text-muted-foreground">
-                <th className="px-4 py-2">Intern</th>
-                <th className="w-40 px-3 py-2">Time</th>
-                <th className="px-4 py-2">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {scans.map((scan, index) => {
-                const primaryTime = scan.credited_time ?? scan.recorded_time;
-                const hasDistinctRecordedTime =
-                  Boolean(scan.recorded_time) &&
-                  Boolean(scan.credited_time) &&
-                  scan.recorded_time !== scan.credited_time;
-
-                const statusBadge =
-                  scan.state === "success"
-                    ? scan.is_late_out_scan
-                      ? {
-                          label: "Late Out",
-                          className:
-                            "border-[var(--status-warning)]/35 bg-[var(--status-warning)]/12 text-[color-mix(in_srgb,var(--status-warning)_68%,black)]",
-                        }
-                      : scan.is_late
-                        ? {
-                            label: "Late",
-                            className:
-                              "border-[var(--status-warning)]/35 bg-[var(--status-warning)]/12 text-[color-mix(in_srgb,var(--status-warning)_68%,black)]",
-                          }
-                        : {
-                            label: "On Time",
-                            className:
-                              "border-[var(--status-success)]/30 bg-[var(--status-success)]/10 text-[color-mix(in_srgb,var(--status-success)_80%,black)]",
-                          }
-                    : getScanStateBadge(scan.state);
-
-                return (
-                  <tr
-                    key={
-                      scan.scan_id !== null
-                        ? `scan-${scan.scan_id}`
-                        : `${scan.intern_code ?? "unknown"}-${scan.recorded_at ?? index}`
-                    }
-                    className="transition-colors hover:bg-muted/25"
-                  >
-                    <td className="px-4 py-2.5 align-middle">
-                      <div className="flex items-center gap-2.5">
-                        {scan.photo_url ? (
-                          <img
-                            src={scan.photo_url}
-                            alt=""
-                            className="size-7 shrink-0 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div
-                            aria-hidden="true"
-                            className={cn(
-                              "flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold",
-                              scan.state === "success"
-                                ? "bg-primary/10 text-primary"
-                                : "bg-muted text-muted-foreground",
-                            )}
-                          >
-                            {getInitials(scan.intern_name)}
-                          </div>
-                        )}
-                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                          <span className="font-semibold text-foreground">
-                            {scan.intern_name ?? "Unrecognized QR"}
-                          </span>
-                          {scan.intern_code && (
-                            <span className="font-mono text-[11px] text-muted-foreground">
-                              {scan.intern_code}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-3 py-2.5 align-middle">
-                      <p className="font-mono font-medium tabular-nums text-foreground">
-                        {primaryTime ?? "—"}
-                      </p>
-                      {hasDistinctRecordedTime && (
-                        <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                          Actual: {scan.recorded_time}
-                        </p>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-2.5 align-middle">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "text-[10px] font-medium",
-                            statusBadge.className,
-                          )}
-                        >
-                          {statusBadge.label}
-                        </Badge>
-                        {scan.state !== "success" && scan.message && (
-                          <span className="text-[11px] text-muted-foreground">
-                            {scan.message}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  );
-}
-
-/* Admin QR Scanner page: kiosk URL generation, session lifecycle, revocation, and interactive live attendance logs */
+/* Admin QR Scanner page: kiosk URL generation, session lifecycle, revocation, and recent scan feed */
 export function AdminScannerPage() {
   const durationLabelId = useId();
   const queryClient = useQueryClient();
@@ -444,9 +191,6 @@ export function AdminScannerPage() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isRevoking, setIsRevoking] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [scanFilter, setScanFilter] = useState<ScanFilter>("all");
-  const [sessionFilter, setSessionFilter] = useState<SessionFilter>("all");
-  const [searchQuery, setSearchQuery] = useState("");
 
   /* Load and auto-refresh kiosk session status while active or pending */
   const {
@@ -501,12 +245,11 @@ export function AdminScannerPage() {
     [effectiveDays],
   );
 
-  /* Compute today's scan summary metrics from live scan logs */
+  /* Compute today's scan summary metrics for the top snapshot card */
   const scanSummary = useMemo(() => {
     let recorded = 0;
     let late = 0;
     let issues = 0;
-    const uniqueInterns = new Set<string>();
 
     for (const scan of recentScans) {
       if (scan.state === "success") {
@@ -515,8 +258,6 @@ export function AdminScannerPage() {
       } else {
         issues += 1;
       }
-      const key = scan.intern_code ?? scan.intern_name;
-      if (key) uniqueInterns.add(key);
     }
 
     return {
@@ -524,58 +265,8 @@ export function AdminScannerPage() {
       recorded,
       late,
       issues,
-      uniqueInterns: uniqueInterns.size,
     };
   }, [recentScans]);
-
-  /* Filter live scans by active stat pill and intern name/code search */
-  const filteredScans = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return recentScans.filter((scan) => {
-      if (scanFilter === "recorded" && scan.state !== "success") return false;
-      if (
-        scanFilter === "late" &&
-        !(scan.state === "success" && (scan.is_late || scan.is_late_out_scan))
-      ) {
-        return false;
-      }
-      if (scanFilter === "issues" && scan.state === "success") return false;
-
-      if (query.length > 0) {
-        const haystack = [
-          scan.intern_name ?? "",
-          scan.intern_code ?? "",
-          scan.session_label ?? "",
-          scan.message ?? "",
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!haystack.includes(query)) return false;
-      }
-      return true;
-    });
-  }, [recentScans, scanFilter, searchQuery]);
-
-  /* Group filtered scans into Morning/Afternoon Time In & Time Out categories plus uncategorized issues */
-  const categorizedScans = useMemo(() => {
-    const groups: Record<AttendanceSession, ScanResult[]> = {
-      morning_in: [],
-      morning_out: [],
-      afternoon_in: [],
-      afternoon_out: [],
-    };
-    const other: ScanResult[] = [];
-
-    for (const scan of filteredScans) {
-      if (scan.session && scan.session in groups) {
-        groups[scan.session].push(scan);
-      } else {
-        other.push(scan);
-      }
-    }
-
-    return { groups, other };
-  }, [filteredScans]);
 
   /* Refresh both session status and live scan logs on demand */
   const handleRefreshAll = useCallback(async () => {
@@ -689,15 +380,10 @@ export function AdminScannerPage() {
         ? "Unable to load recent attendance scans."
         : null);
 
-  /* Filter tabs backed by live scan summary counts */
-  const filterTabs: Array<{
-    key: ScanFilter;
-    label: string;
-    count: number;
-    accentClass: string;
-  }> = [
+  /* Summary KPI items for the active-session snapshot card */
+  const summaryStats = [
     {
-      key: "all",
+      key: "total",
       label: "Total Scans",
       count: scanSummary.total,
       accentClass: "text-foreground",
@@ -706,13 +392,15 @@ export function AdminScannerPage() {
       key: "recorded",
       label: "Recorded",
       count: scanSummary.recorded,
-      accentClass: "text-[color-mix(in_srgb,var(--status-success)_82%,black)]",
+      accentClass:
+        "text-[color-mix(in_srgb,var(--status-success)_68%,var(--dswd-navy))]",
     },
     {
       key: "late",
       label: "Late",
       count: scanSummary.late,
-      accentClass: "text-[color-mix(in_srgb,var(--status-warning)_68%,black)]",
+      accentClass:
+        "text-[color-mix(in_srgb,var(--status-warning)_48%,var(--dswd-navy))]",
     },
     {
       key: "issues",
@@ -1167,273 +855,38 @@ export function AdminScannerPage() {
                 </div>
               ) : (
                 /* Active session idle state: Today's Scan Summary metrics */
-                <div className="flex flex-1 flex-col justify-between space-y-3">
-                  <dl className="grid grid-cols-2 gap-2.5">
-                    {filterTabs.map((tab) => (
-                      <div
-                        key={tab.key}
-                        className="flex flex-col items-start rounded-lg border border-border bg-muted/25 p-3"
+                <dl className="grid grid-cols-2 gap-2.5">
+                  {summaryStats.map((stat) => (
+                    <div
+                      key={stat.key}
+                      className="flex flex-col items-start rounded-lg border border-border bg-muted/25 p-3"
+                    >
+                      <dt className="text-xs text-muted-foreground">
+                        {stat.label}
+                      </dt>
+                      <dd
+                        className={cn(
+                          "mt-1 text-lg font-semibold tabular-nums",
+                          stat.accentClass,
+                        )}
                       >
-                        <dt className="text-xs text-muted-foreground">
-                          {tab.label}
-                        </dt>
-                        <dd
-                          className={cn(
-                            "mt-1 text-lg font-semibold tabular-nums",
-                            tab.accentClass,
-                          )}
-                        >
-                          {tab.count}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-
-                  <p className="text-xs text-muted-foreground">
-                    Kiosk device is linked and recording scans. Use{" "}
-                    <span className="font-medium text-foreground">
-                      New Link
-                    </span>{" "}
-                    to rotate the device.
-                  </p>
-                </div>
+                        {stat.count}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
               )}
             </CardContent>
           </Card>
         </div>
 
-        {/* Bottom section: Full-width categorized live attendance logs */}
-        <Card className="flex flex-col">
-          <CardHeader className="shrink-0 space-y-3 border-b border-border/60 pb-3">
-            <div className="flex flex-wrap items-start justify-between gap-2.5">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                  Live Attendance Logs
-                  {session?.status === "active" && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-success)]/10 px-2 py-0.5 text-[11px] font-medium text-[color-mix(in_srgb,var(--status-success)_80%,black)] ring-1 ring-[var(--status-success)]/30">
-                      <span className="size-1.5 animate-pulse rounded-full bg-[var(--status-success)] motion-reduce:animate-none" />
-                      Live
-                    </span>
-                  )}
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Today&apos;s QR scans from the activated kiosk device
-                  (Asia/Manila)
-                </CardDescription>
-              </div>
-
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] font-medium tabular-nums text-foreground">
-                <Users
-                  className="size-3 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                {scanSummary.uniqueInterns}{" "}
-                {scanSummary.uniqueInterns === 1 ? "intern" : "interns"}
-              </span>
-            </div>
-
-            {/* Compact status filter pills and search toolbar */}
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-              <div
-                role="group"
-                aria-label="Filter attendance logs by status"
-                className="flex flex-wrap items-center gap-1.5"
-              >
-                {filterTabs.map((tab) => {
-                  const active = scanFilter === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setScanFilter(tab.key)}
-                      className={cn(
-                        "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        active
-                          ? "border-primary bg-primary/8 font-medium text-foreground"
-                          : "border-border/70 bg-muted/25 text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-                      )}
-                    >
-                      {tab.key === "all" && (
-                        <Activity className="size-3" aria-hidden="true" />
-                      )}
-                      <span>{tab.label}</span>
-                      <span
-                        className={cn(
-                          "font-semibold tabular-nums",
-                          tab.accentClass,
-                        )}
-                      >
-                        {tab.count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {recentScans.length > 0 && (
-                <div className="relative w-full sm:w-64">
-                  <Search
-                    className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    placeholder="Search intern name or code..."
-                    aria-label="Filter live attendance logs"
-                    className="h-9 w-full rounded-md border border-input bg-background py-1 pr-9 pl-8 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery("")}
-                      aria-label="Clear log filter"
-                      className="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground sm:size-6"
-                    >
-                      <X className="size-3.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Session category filter tabs (Morning/Afternoon Time In & Out) */}
-            {recentScans.length > 0 && (
-              <div
-                role="group"
-                aria-label="Filter attendance logs by session"
-                className="flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2.5"
-              >
-                <button
-                  type="button"
-                  aria-pressed={sessionFilter === "all"}
-                  onClick={() => setSessionFilter("all")}
-                  className={cn(
-                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    sessionFilter === "all"
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border/70 bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                  )}
-                >
-                  All Sessions
-                  <span className="tabular-nums opacity-80">
-                    {filteredScans.length}
-                  </span>
-                </button>
-                {SESSION_CATEGORIES.map((category) => {
-                  const active = sessionFilter === category.key;
-                  const count = categorizedScans.groups[category.key].length;
-                  return (
-                    <button
-                      key={category.key}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setSessionFilter(category.key)}
-                      className={cn(
-                        "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border/70 bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                      )}
-                    >
-                      {category.shortLabel}
-                      <span className="tabular-nums opacity-80">{count}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </CardHeader>
-
-          <CardContent className="p-0">
-            {isRecentLoading ? (
-              <div
-                role="status"
-                aria-busy="true"
-                className="divide-y divide-border/70"
-                aria-label="Loading today's attendance logs"
-              >
-                {Array.from({ length: 4 }).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between gap-3 px-5 py-3.5"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Skeleton className="size-8 rounded-full" />
-                      <div className="space-y-1.5">
-                        <Skeleton className="h-3.5 w-36" />
-                        <Skeleton className="h-3 w-24" />
-                      </div>
-                    </div>
-                    <div className="flex flex-col items-end gap-1.5">
-                      <Skeleton className="h-3.5 w-16" />
-                      <Skeleton className="h-4 w-14 rounded-full" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : recentScans.length === 0 ? (
-              <div className="p-6">
-                <EmptyState
-                  icon={QrCode}
-                  title="No scans recorded yet"
-                  description={
-                    hasLiveSession
-                      ? "Scans from the activated kiosk device will appear here automatically every few seconds."
-                      : "Generate a scanner URL and activate a kiosk device to start monitoring live attendance scans."
-                  }
-                />
-              </div>
-            ) : filteredScans.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
-                <p className="text-sm font-medium text-foreground">
-                  No matching scans
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Try clearing your search or switching back to Total Scans.
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setScanFilter("all");
-                    setSessionFilter("all");
-                    setSearchQuery("");
-                  }}
-                  className="mt-1 h-9 cursor-pointer"
-                >
-                  Reset Filters
-                </Button>
-              </div>
-            ) : (
-              <div>
-                {SESSION_CATEGORIES.filter((category) =>
-                  sessionFilter === "all"
-                    ? categorizedScans.groups[category.key].length > 0
-                    : category.key === sessionFilter,
-                ).map((category) => (
-                  <ScanLogSection
-                    key={category.key}
-                    title={category.label}
-                    period={category.period}
-                    scans={categorizedScans.groups[category.key]}
-                  />
-                ))}
-                {sessionFilter === "all" &&
-                  categorizedScans.other.length > 0 && (
-                    <ScanLogSection
-                      title="Other / Uncategorized Scans"
-                      period="Other"
-                      scans={categorizedScans.other}
-                    />
-                  )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        {/* Bottom section: Streamlined chronological recent scans feed */}
+        <RecentScansCard
+          scans={recentScans}
+          isLoading={isRecentLoading}
+          hasLiveSession={hasLiveSession}
+          isSessionActive={session?.status === "active"}
+        />
       </div>
     </div>
   );

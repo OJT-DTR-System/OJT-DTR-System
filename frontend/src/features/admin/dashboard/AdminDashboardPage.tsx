@@ -2,13 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   ArrowUpRight,
+  Calendar,
   CalendarDays,
   CheckCircle2,
   ChevronRight,
   Clock,
   GraduationCap,
   ShieldCheck,
-  Sparkles,
   UserCheck,
   Users,
   type LucideIcon,
@@ -19,7 +19,6 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardAction,
@@ -465,35 +464,35 @@ export function AdminDashboardPage() {
         {/* Recent Activity (Audit Log) */}
         <Card
           size="sm"
-          className="gap-0 border-border/80 py-0 data-[size=sm]:gap-0 data-[size=sm]:py-0 lg:col-span-8"
+          className="gap-0 border-border/80 py-0 shadow-none data-[size=sm]:gap-0 data-[size=sm]:py-0 lg:col-span-8"
         >
-          <CardHeader className="border-b border-border/70 px-4 py-3">
-            <div className="flex items-center gap-2.5">
+          <CardHeader className="items-center border-b border-border/70 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
               <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15">
-                <Activity className="size-3.5" aria-hidden="true" />
+                <Activity
+                  className="size-3.5"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
               </div>
               <div className="min-w-0">
-                <CardTitle className="text-[13px] leading-tight">
-                  Recent Activity
+                <CardTitle>
+                  <h2 className="text-sm leading-tight font-semibold text-foreground">
+                    Recent Activity
+                  </h2>
                 </CardTitle>
-                <CardDescription className="mt-0.5 text-[11px] leading-tight">
+                <CardDescription className="mt-0.5 text-xs leading-snug">
                   Latest administrative actions recorded in the audit trail.
                 </CardDescription>
               </div>
             </div>
-            <CardAction>
+            <CardAction className="self-center">
               <Link
                 to="/admin/audit-logs"
-                aria-label="View full audit trail"
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "icon-sm" }),
-                  "size-8 cursor-pointer rounded-md",
-                )}
+                className="inline-flex min-h-8 cursor-pointer items-center gap-0.5 rounded-md px-2 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <ArrowUpRight
-                  className="size-3.5 text-muted-foreground"
-                  aria-hidden="true"
-                />
+                <span>View all</span>
+                <ChevronRight className="size-3.5" aria-hidden="true" />
               </Link>
             </CardAction>
           </CardHeader>
@@ -504,11 +503,11 @@ export function AdminDashboardPage() {
                 {Array.from({ length: 4 }).map((_, idx) => (
                   <div
                     key={`act-skel-${idx}`}
-                    className="flex items-center justify-between px-4 py-2.5"
+                    className="flex items-center justify-between px-4 py-3"
                   >
                     <div className="space-y-1.5">
-                      <Skeleton className="h-3 w-36" />
-                      <Skeleton className="h-2.5 w-48" />
+                      <Skeleton className="h-3.5 w-36" />
+                      <Skeleton className="h-3 w-48" />
                     </div>
                     <Skeleton className="h-3 w-20" />
                   </div>
@@ -516,13 +515,14 @@ export function AdminDashboardPage() {
               </div>
             ) : recentActivity.length === 0 ? (
               <div className="flex flex-col items-center justify-center px-5 py-8 text-center">
-                <div className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground ring-1 ring-border/70">
-                  <Activity className="size-4" aria-hidden="true" />
-                </div>
-                <p className="mt-2.5 text-xs font-medium text-foreground">
+                <Activity
+                  className="size-5 text-muted-foreground/70"
+                  aria-hidden="true"
+                />
+                <p className="mt-2 text-sm font-medium text-foreground">
                   No recent activity yet
                 </p>
-                <p className="mt-0.5 max-w-xs text-[11px] text-muted-foreground">
+                <p className="mt-0.5 max-w-xs text-xs text-muted-foreground">
                   Approvals, corrections, and schedule updates will appear here.
                 </p>
               </div>
@@ -534,15 +534,15 @@ export function AdminDashboardPage() {
                     className="flex items-start justify-between gap-3 px-4 py-2.5"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-medium text-foreground">
+                      <p className="truncate text-sm font-medium text-foreground">
                         {formatAuditAction(log.action)}
                       </p>
-                      <p className="truncate text-[11px] text-muted-foreground">
+                      <p className="truncate text-xs text-muted-foreground">
                         {log.actor?.name ?? "System"}
                         {log.reason ? ` · ${log.reason}` : ""}
                       </p>
                     </div>
-                    <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground tabular-nums">
+                    <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground tabular-nums">
                       {formatActivityTimestamp(log.created_at)}
                     </span>
                   </div>
@@ -552,17 +552,10 @@ export function AdminDashboardPage() {
           </CardContent>
 
           {!isLoading && recentActivity.length > 0 && (
-            <CardFooter className="justify-between border-t border-border/60 bg-muted/20 px-4 py-2 text-[11px] text-muted-foreground">
+            <CardFooter className="border-t border-border/60 bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
               <span className="tabular-nums">
                 Showing {recentActivity.length} latest entries
               </span>
-              <Link
-                to="/admin/audit-logs"
-                className="-mr-1.5 inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 font-medium text-foreground/80 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span>See all</span>
-                <ChevronRight className="size-3" aria-hidden="true" />
-              </Link>
             </CardFooter>
           )}
         </Card>
@@ -573,63 +566,61 @@ export function AdminDashboardPage() {
           <Card
             size="sm"
             className={cn(
-              "gap-0 py-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
-              hasPending ? "border-amber-200/80" : "border-border/80",
+              "gap-0 py-0 shadow-none data-[size=sm]:gap-0 data-[size=sm]:py-0",
+              hasPending ? "border-amber-300/80" : "border-border/80",
             )}
           >
-            <CardHeader
-              className={cn(
-                "border-b px-4 py-3",
-                hasPending
-                  ? "border-amber-200/70 bg-amber-50/35"
-                  : "border-border/70",
-              )}
-            >
-              <div className="flex items-center gap-2.5">
+            <CardHeader className="items-center border-b border-border/70 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <div
                   className={cn(
                     "flex size-7 shrink-0 items-center justify-center rounded-lg ring-1",
                     hasPending
-                      ? "bg-amber-500/12 text-amber-700 ring-amber-500/20"
-                      : "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20",
+                      ? "bg-[var(--status-warning)]/12 text-amber-700 ring-[var(--status-warning)]/25"
+                      : "bg-[var(--status-success)]/10 text-emerald-700 ring-[var(--status-success)]/20",
                   )}
                 >
-                  <UserCheck className="size-3.5" aria-hidden="true" />
+                  <UserCheck
+                    className="size-3.5"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
                 </div>
                 <div className="min-w-0">
-                  <CardTitle className="flex items-center gap-1.5 text-[13px] leading-tight">
-                    <span>Pending Registrations</span>
+                  <CardTitle className="flex items-center gap-1.5">
+                    <h2 className="text-sm leading-tight font-semibold text-foreground">
+                      Pending Registrations
+                    </h2>
                     {summary && (
                       <Badge
                         variant={hasPending ? "outline" : "secondary"}
                         className={cn(
-                          "h-4 rounded-md px-1.5 py-0 text-[10px] font-semibold tabular-nums",
+                          "h-5 shrink-0 rounded-md px-1.5 py-0 text-xs font-semibold tabular-nums",
                           hasPending &&
-                            "border-amber-300/80 bg-amber-100/80 text-amber-800",
+                            "border-amber-300/80 bg-amber-50 text-amber-800",
                         )}
                       >
                         {summary.pending_approvals}
                       </Badge>
                     )}
                   </CardTitle>
-                  <CardDescription className="mt-0.5 text-[11px] leading-tight">
-                    Intern applications awaiting approval.
+                  <CardDescription className="mt-0.5 text-xs leading-snug">
+                    Awaiting admin approval.
                   </CardDescription>
                 </div>
               </div>
-              <CardAction>
+              <CardAction className="self-center">
                 <Link
                   to="/admin/registrations"
-                  aria-label="Review pending registrations"
                   className={cn(
-                    buttonVariants({ variant: "outline", size: "icon-sm" }),
-                    "size-8 cursor-pointer rounded-md bg-card",
+                    "inline-flex min-h-8 cursor-pointer items-center gap-0.5 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    hasPending
+                      ? "text-amber-800 hover:text-amber-950"
+                      : "text-muted-foreground hover:text-primary",
                   )}
                 >
-                  <ArrowUpRight
-                    className="size-3.5 text-muted-foreground"
-                    aria-hidden="true"
-                  />
+                  <span>Review</span>
+                  <ChevronRight className="size-3.5" aria-hidden="true" />
                 </Link>
               </CardAction>
             </CardHeader>
@@ -640,13 +631,13 @@ export function AdminDashboardPage() {
                   {Array.from({ length: 3 }).map((_, idx) => (
                     <div
                       key={`pending-skel-${idx}`}
-                      className="flex items-center justify-between px-4 py-2.5"
+                      className="flex items-center justify-between px-4 py-3"
                     >
                       <div className="flex items-center gap-2.5">
                         <Skeleton className="size-7 rounded-full" />
                         <div className="space-y-1.5">
-                          <Skeleton className="h-3 w-28" />
-                          <Skeleton className="h-2.5 w-36" />
+                          <Skeleton className="h-3.5 w-28" />
+                          <Skeleton className="h-3 w-36" />
                         </div>
                       </div>
                       <Skeleton className="h-5 w-14 rounded-full" />
@@ -672,24 +663,24 @@ export function AdminDashboardPage() {
                       <Link
                         key={applicant.id}
                         to="/admin/registrations"
-                        className="group/item flex cursor-pointer items-center justify-between gap-2.5 px-4 py-2.5 transition-colors hover:bg-amber-50/40"
+                        className="group/item flex cursor-pointer items-center justify-between gap-2.5 px-4 py-2.5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <Avatar size="sm" className="ring-1 ring-amber-200/80">
-                            <AvatarFallback className="bg-amber-100/80 text-[10px] font-semibold text-amber-800">
+                          <Avatar size="sm" className="ring-1 ring-border">
+                            <AvatarFallback className="bg-muted text-xs font-semibold text-foreground">
                               {getInitials(applicant)}
                             </AvatarFallback>
                           </Avatar>
                           <div className="min-w-0">
                             <p
                               title={fullName}
-                              className="truncate text-xs font-medium text-foreground group-hover/item:text-amber-900"
+                              className="truncate text-sm font-medium text-foreground group-hover/item:text-primary"
                             >
                               {formatShortName(applicant)}
                             </p>
                             <p
                               title={schoolLabel}
-                              className="truncate text-[11px] text-muted-foreground"
+                              className="truncate text-xs text-muted-foreground"
                             >
                               {schoolLabel}
                             </p>
@@ -697,7 +688,7 @@ export function AdminDashboardPage() {
                         </div>
                         <StatusBadge
                           status={applicant.account_status}
-                          className="shrink-0 text-[11px]"
+                          className="shrink-0 text-xs"
                         />
                       </Link>
                     );
@@ -707,18 +698,11 @@ export function AdminDashboardPage() {
             </CardContent>
 
             {!isLoading && pendingList.length > 0 && (
-              <CardFooter className="justify-between border-t border-border/60 bg-muted/20 px-4 py-2 text-[11px] text-muted-foreground">
+              <CardFooter className="border-t border-border/60 bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
                 <span className="tabular-nums">
                   Showing {pendingList.length} of{" "}
                   {summary?.pending_approvals ?? pendingList.length} pending
                 </span>
-                <Link
-                  to="/admin/registrations"
-                  className="-mr-1.5 inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 font-medium text-amber-800 transition-colors hover:text-amber-950"
-                >
-                  <span>Open queue</span>
-                  <ChevronRight className="size-3" aria-hidden="true" />
-                </Link>
               </CardFooter>
             )}
           </Card>
@@ -726,35 +710,35 @@ export function AdminDashboardPage() {
           {/* Upcoming confirmed holidays card */}
           <Card
             size="sm"
-            className="gap-0 border-border/80 py-0 data-[size=sm]:gap-0 data-[size=sm]:py-0"
+            className="gap-0 border-border/80 py-0 shadow-none data-[size=sm]:gap-0 data-[size=sm]:py-0"
           >
-            <CardHeader className="border-b border-border/70 px-4 py-3">
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#CE1126]/10 text-[#CE1126] ring-1 ring-[#CE1126]/20">
-                  <Sparkles className="size-3.5" aria-hidden="true" />
+            <CardHeader className="items-center border-b border-border/70 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--status-holiday)]/10 text-[var(--status-holiday)] ring-1 ring-[var(--status-holiday)]/20">
+                  <Calendar
+                    className="size-3.5"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
                 </div>
                 <div className="min-w-0">
-                  <CardTitle className="text-[13px] leading-tight">
-                    Upcoming Holidays
+                  <CardTitle>
+                    <h2 className="text-sm leading-tight font-semibold text-foreground">
+                      Upcoming Holidays
+                    </h2>
                   </CardTitle>
-                  <CardDescription className="mt-0.5 text-[11px] leading-tight">
-                    Confirmed holidays on the DTR calendar.
+                  <CardDescription className="mt-0.5 text-xs leading-snug">
+                    Confirmed DTR calendar dates.
                   </CardDescription>
                 </div>
               </div>
-              <CardAction>
+              <CardAction className="self-center">
                 <Link
                   to="/admin/holidays"
-                  aria-label="Manage holidays"
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "icon-sm" }),
-                    "size-8 cursor-pointer rounded-md",
-                  )}
+                  className="inline-flex min-h-8 cursor-pointer items-center gap-0.5 rounded-md px-2 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <ArrowUpRight
-                    className="size-3.5 text-muted-foreground"
-                    aria-hidden="true"
-                  />
+                  <span>Manage</span>
+                  <ChevronRight className="size-3.5" aria-hidden="true" />
                 </Link>
               </CardAction>
             </CardHeader>
@@ -777,16 +761,16 @@ export function AdminDashboardPage() {
                       className="flex items-center justify-between gap-3 px-4 py-2.5"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-foreground">
+                        <p className="truncate text-sm font-medium text-foreground">
                           {holiday.name}
                         </p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {holiday.type_label}
                         </p>
                       </div>
                       <Badge
                         variant="outline"
-                        className="shrink-0 border-[#CE1126]/30 bg-red-50 px-2 py-0.5 text-[11px] font-medium text-[#CE1126] tabular-nums"
+                        className="shrink-0 border-[var(--status-holiday)]/30 bg-[var(--status-holiday)]/8 px-2 py-0.5 text-xs font-medium text-[var(--status-holiday)] tabular-nums"
                       >
                         {formatShortDate(holiday.holiday_date)}
                       </Badge>

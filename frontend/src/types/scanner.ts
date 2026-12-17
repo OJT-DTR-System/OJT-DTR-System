@@ -18,6 +18,7 @@ export interface ScanResult {
   state: ScanResultState
   message: string
   intern_name: string | null
+  intern_email?: string | null
   intern_code: string | null
   photo_url?: string | null
   session: AttendanceSession | null

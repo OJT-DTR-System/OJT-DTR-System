@@ -12,6 +12,8 @@ export type AttendanceSessionType =
 export type DtrDayStatus =
   | 'present'
   | 'late'
+  | 'undertime'
+  | 'half_day'
   | 'incomplete'
   | 'absent'
   | 'holiday'
@@ -40,6 +42,7 @@ export interface DtrRecord {
   display_status?: TodayDisplayStatus
   rendered_minutes: number
   rendered_hours: number
+  undertime_minutes?: number
   credited_minutes: number
   credited_hours: number
   is_holiday: boolean
@@ -102,6 +105,8 @@ export interface InternDashboardData {
 export interface InternDtrCounts {
   present: number
   late: number
+  undertime?: number
+  half_day?: number
   incomplete: number
   absent: number
   holiday: number
@@ -114,6 +119,7 @@ export interface InternDtrSummary {
   total_rendered_hours: number
   total_credited_minutes: number
   total_credited_hours: number
+  total_undertime_minutes?: number
   counts: InternDtrCounts
 }
 
@@ -164,7 +170,13 @@ export interface AdminScanHistoryItem {
   created_at: string | null
 }
 
-export type AdminAttendanceStatus = 'present' | 'late' | 'incomplete' | 'absent'
+export type AdminAttendanceStatus =
+  | 'present'
+  | 'late'
+  | 'undertime'
+  | 'half_day'
+  | 'incomplete'
+  | 'absent'
 
 export interface AdminAttendanceDay {
   id: number
@@ -173,6 +185,7 @@ export interface AdminAttendanceDay {
   status: AdminAttendanceStatus
   rendered_minutes: number
   rendered_hours: number
+  undertime_minutes?: number
   intern: AdminAttendanceIntern
   morning_in: AdminScanSlot | null
   morning_out: AdminScanSlot | null

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Reports;
 
+use App\Enums\AttendanceStatus;
 use App\Services\Attendance\InternDtrService;
 use Carbon\CarbonImmutable;
 use Maatwebsite\Excel\Concerns\Export;
@@ -61,6 +62,7 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
                 'PM Departure',
                 'Rendered Hours',
                 'Credited Hours',
+                'Undertime',
                 'Status',
                 'Remarks',
             ],
@@ -70,12 +72,15 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
             $date = CarbonImmutable::parse((string) $entry['work_date'], 'Asia/Manila');
             $isHoliday = (bool) $entry['is_holiday'];
             $status = (string) $entry['status'];
+            $undertimeMinutes = (int) ($entry['undertime_minutes'] ?? 0);
 
             $remarks = InternDtrService::formatPrintableRemarks(
                 $isHoliday,
                 $status,
                 (int) $entry['rendered_minutes'],
+                $undertimeMinutes,
             );
+            $statusLabel = AttendanceStatus::tryFrom($status)?->label() ?? ucfirst($status);
 
             $rows[] = [
                 $date->toDateString(),
@@ -86,10 +91,13 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
                 $this->formatTime($entry['afternoon_out']),
                 (float) $entry['rendered_hours'],
                 (float) $entry['credited_hours'],
-                ucfirst($status),
+                InternDtrService::formatCompactDuration($undertimeMinutes),
+                $statusLabel,
                 $remarks,
             ];
         }
+
+        $totalUndertimeMinutes = (int) ($summary['total_undertime_minutes'] ?? 0);
 
         $rows[] = [''];
         $rows[] = [
@@ -101,6 +109,7 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
             '',
             (float) $summary['total_rendered_hours'],
             (float) $summary['total_credited_hours'],
+            InternDtrService::formatCompactDuration($totalUndertimeMinutes),
             '',
             '',
         ];
@@ -108,6 +117,8 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
             'Summary Counts',
             "Present: {$counts['present']}",
             "Late: {$counts['late']}",
+            'Undertime: '.($counts['undertime'] ?? 0),
+            'Half Day: '.($counts['half_day'] ?? 0),
             "Incomplete: {$counts['incomplete']}",
             "Absent: {$counts['absent']}",
             "Holiday: {$counts['holiday']}",

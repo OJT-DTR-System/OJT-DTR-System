@@ -285,9 +285,12 @@ class InternDtrService
         $records = [];
         $totalRenderedMinutes = 0;
         $totalCreditedMinutes = 0;
+        $totalUndertimeMinutes = 0;
         $counts = [
             'present' => 0,
             'late' => 0,
+            'undertime' => 0,
+            'half_day' => 0,
             'incomplete' => 0,
             'absent' => 0,
             'holiday' => 0,
@@ -318,6 +321,7 @@ class InternDtrService
                 $records[] = $entry;
                 $totalRenderedMinutes += $entry['rendered_minutes'];
                 $totalCreditedMinutes += $entry['credited_minutes'];
+                $totalUndertimeMinutes += $entry['undertime_minutes'];
                 $counts[$day->status->value]++;
 
                 continue;
@@ -367,6 +371,7 @@ class InternDtrService
                 'total_rendered_hours' => round($totalRenderedMinutes / 60, 2),
                 'total_credited_minutes' => $totalCreditedMinutes,
                 'total_credited_hours' => round($totalCreditedMinutes / 60, 2),
+                'total_undertime_minutes' => $totalUndertimeMinutes,
                 'counts' => $counts,
             ],
         ];
@@ -413,6 +418,7 @@ class InternDtrService
                     $isHoliday,
                     (string) $entry['status'],
                     (int) $entry['rendered_minutes'],
+                    (int) ($entry['undertime_minutes'] ?? 0),
                 ),
                 'is_holiday' => $isHoliday,
             ];
@@ -426,11 +432,15 @@ class InternDtrService
     }
 
     /**
-     * Format the printable DTR Remarks column: HOLIDAY stamp, Absent note, or daily total hours/minutes
-     * (e.g. "10h", "9h 50m", "1h 35m"; blank when an incomplete day has 0 completed pair minutes).
+     * Format the printable DTR Remarks column: HOLIDAY stamp, Absent note, Undertime/Half Day label,
+     * or daily total hours/minutes (e.g. "10h", "9h 44m (UT 16m)", "5h (Half Day)").
      */
-    public static function formatPrintableRemarks(bool $isHoliday, string $status, int $renderedMinutes): string
-    {
+    public static function formatPrintableRemarks(
+        bool $isHoliday,
+        string $status,
+        int $renderedMinutes,
+        int $undertimeMinutes = 0,
+    ): string {
         if ($isHoliday) {
             return 'HOLIDAY';
         }
@@ -439,13 +449,25 @@ class InternDtrService
             return 'Absent';
         }
 
-        return self::formatCompactDuration($renderedMinutes);
+        $rendered = self::formatCompactDuration($renderedMinutes);
+
+        if ($status === AttendanceStatus::Undertime->value && $undertimeMinutes > 0) {
+            $ut = self::formatCompactDuration($undertimeMinutes);
+
+            return $rendered !== '' ? "{$rendered} (UT {$ut})" : "UT {$ut}";
+        }
+
+        if ($status === AttendanceStatus::HalfDay->value) {
+            return $rendered !== '' ? "{$rendered} (Half Day)" : 'Half Day';
+        }
+
+        return $rendered;
     }
 
     /**
      * Format whole minutes into compact printable duration (e.g. 600 -> "10h", 590 -> "9h 50m", 45 -> "45m").
      */
-    private static function formatCompactDuration(int $minutes): string
+    public static function formatCompactDuration(int $minutes): string
     {
         if ($minutes <= 0) {
             return '';
@@ -513,12 +535,20 @@ class InternDtrService
         string $todayDate,
     ): string {
         if ($todayDay !== null) {
-            if ($todayDay->status === AttendanceStatus::Incomplete && $schedule !== null) {
+            $isStillOpenFullDay = $schedule !== null && (
+                $todayDay->status === AttendanceStatus::Incomplete
+                || (
+                    $todayDay->arrangement === AttendanceArrangementEnum::FullDay
+                    && $todayDay->status === AttendanceStatus::HalfDay
+                )
+            );
+
+            if ($isStillOpenFullDay) {
                 $dayCloses = CarbonImmutable::parse($todayDate.' '.$schedule->day_closes, 'Asia/Manila');
 
                 return $manilaNow->lessThanOrEqualTo($dayCloses)
                     ? 'in_progress'
-                    : AttendanceStatus::Incomplete->value;
+                    : $todayDay->status->value;
             }
 
             return $todayDay->status->value;
@@ -593,6 +623,7 @@ class InternDtrService
         $schedule = $day !== null && $day->relationLoaded('workSchedule') ? $day->workSchedule : null;
         $countsTowardHours = ! $holidays->contains(fn (Holiday $h): bool => ! $h->counts_toward_hours);
         $renderedMinutes = $day?->rendered_minutes ?? 0;
+        $undertimeMinutes = $day?->undertime_minutes ?? 0;
         $creditedMinutes = $countsTowardHours ? $renderedMinutes : 0;
         $primaryHoliday = $holidays->first();
 
@@ -602,6 +633,7 @@ class InternDtrService
             'status' => $status,
             'rendered_minutes' => $renderedMinutes,
             'rendered_hours' => round($renderedMinutes / 60, 2),
+            'undertime_minutes' => $undertimeMinutes,
             'credited_minutes' => $creditedMinutes,
             'credited_hours' => round($creditedMinutes / 60, 2),
             'is_holiday' => $holidays->isNotEmpty(),

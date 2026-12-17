@@ -32,6 +32,8 @@ const SESSION_META: Array<{ key: AttendanceSessionType; label: string }> = [
 const STATUS_BADGE: Record<AdminAttendanceStatus, { label: string; className: string }> = {
   present: { label: 'Present', className: 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100' },
   late: { label: 'Late', className: 'bg-amber-100 text-amber-800 hover:bg-amber-100' },
+  undertime: { label: 'Undertime', className: 'bg-orange-100 text-orange-800 hover:bg-orange-100' },
+  half_day: { label: 'Half Day', className: 'bg-sky-100 text-sky-800 hover:bg-sky-100' },
   incomplete: { label: 'Incomplete', className: 'bg-orange-100 text-orange-800 hover:bg-orange-100' },
   absent: { label: 'Absent', className: 'bg-red-100 text-red-800 hover:bg-red-100' },
 }
@@ -53,6 +55,9 @@ export function InternDailyViewDialog({
 
   const statusMeta = STATUS_BADGE[day.status]
   const renderedDuration = formatDurationMinutes(day.rendered_minutes)
+  const undertimeMinutes = day.undertime_minutes ?? 0
+  const undertimeDuration =
+    undertimeMinutes > 0 ? formatDurationMinutes(undertimeMinutes) : null
 
   return (
     <div
@@ -82,6 +87,11 @@ export function InternDailyViewDialog({
                 <Clock className="size-3.5 text-muted-foreground" />
                 {renderedDuration.short} rendered
               </span>
+              {undertimeDuration && (
+                <Badge className="bg-orange-100 text-orange-800 hover:bg-orange-100">
+                  {undertimeDuration.short} undertime
+                </Badge>
+              )}
             </div>
           </div>
           <button
