@@ -650,7 +650,9 @@ export function AdminDashboardPage() {
                     className="size-4 shrink-0 text-emerald-600"
                     aria-hidden="true"
                   />
-                  <span>All submitted intern applications have been reviewed.</span>
+                  <span>
+                    All submitted intern applications have been reviewed.
+                  </span>
                 </div>
               ) : (
                 <div className="divide-y divide-border/60">

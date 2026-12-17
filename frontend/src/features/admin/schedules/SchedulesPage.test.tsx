@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -147,5 +147,60 @@ describe("SchedulesPage", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Mon-Fri Regular Schedule",
     );
+  });
+
+  it("shows full schedule details inside the view modal", async () => {
+    const user = userEvent.setup();
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+
+      if (url.endsWith("/auth/me")) {
+        return jsonResponse({ data: adminUser });
+      }
+
+      if (url.includes("/admin/schedules")) {
+        return jsonResponse({
+          data: [initialSchedule],
+          current_schedule_id: 1,
+          meta: {
+            current_page: 1,
+            from: 1,
+            last_page: 1,
+            per_page: 15,
+            to: 1,
+            total: 1,
+          },
+        });
+      }
+
+      return jsonResponse({ message: "Not found" }, 404);
+    });
+
+    renderSchedulesPage();
+
+    expect(
+      await screen.findByText("Default Compressed Workweek (Example)"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Mon–Thu")).toBeInTheDocument();
+    expect(screen.getByText("10 hrs")).toBeInTheDocument();
+    expect(screen.queryByText("Morning Session")).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /View details for Default Compressed Workweek \(Example\)/i,
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByText("Morning Session")).toBeInTheDocument();
+    expect(within(dialog).getByText("Afternoon Session")).toBeInTheDocument();
+    expect(within(dialog).getByText("07:00")).toBeInTheDocument();
+    expect(within(dialog).getByText("19:00")).toBeInTheDocument();
+    expect(within(dialog).getByText("DSWD Admin")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: /^Close$/i }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

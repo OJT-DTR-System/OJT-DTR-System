@@ -1,25 +1,24 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, CheckCircle2, Clock, History, Plus, X } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { EmptyState } from '@/components/common/EmptyState'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CheckCircle2, Eye, Plus, X } from 'lucide-react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { DataTable, type DataTableColumn } from '@/components/common/DataTable'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  formatHours,
+  formatWorkingDays,
+  WEEKDAYS,
+} from '@/features/admin/schedules/scheduleFormatters'
+import {
+  ActiveScheduleBadge,
+  ViewScheduleDetails,
+} from '@/features/admin/schedules/ViewScheduleDetails'
 import { schedulesApi } from '@/lib/api/endpoints/schedules'
 import { ApiError } from '@/lib/api/errors'
-import { formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
+import { formatManilaDate } from '@/lib/date/manila'
+import { cn } from '@/lib/utils'
 import type { CreateSchedulePayload, WorkSchedule } from '@/types/schedule'
-
-const WEEKDAYS = [
-  { value: 1, short: 'Mon' },
-  { value: 2, short: 'Tue' },
-  { value: 3, short: 'Wed' },
-  { value: 4, short: 'Thu' },
-  { value: 5, short: 'Fri' },
-  { value: 6, short: 'Sat' },
-  { value: 7, short: 'Sun' },
-] as const
 
 interface ScheduleFormState {
   name: string
@@ -41,6 +40,7 @@ interface ScheduleFormState {
   reason: string
 }
 
+/* Return today's YYYY-MM-DD date string in Asia/Manila */
 function getTodayManilaDate(): string {
   const formatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Manila',
@@ -51,6 +51,7 @@ function getTodayManilaDate(): string {
   return formatter.format(new Date())
 }
 
+/* Seed the create-version form from the active schedule or sensible defaults */
 function buildInitialForm(base?: WorkSchedule): ScheduleFormState {
   return {
     name: '',
@@ -78,22 +79,14 @@ function buildInitialForm(base?: WorkSchedule): ScheduleFormState {
   }
 }
 
-function formatWorkingDays(days: number[]): string {
-  return WEEKDAYS.filter((day) => days.includes(day.value))
-    .map((day) => day.short)
-    .join(', ')
-}
-
-function formatMinutesAsHours(minutes: number | null): string {
-  if (minutes === null) return 'No cap'
-  const hours = minutes / 60
-  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)}h (${minutes}m)`
-}
+const INPUT_CLASS =
+  'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30'
 
 export function SchedulesPage() {
   const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
   const [showCreateForm, setShowCreateForm] = useState(false)
+  const [selectedSchedule, setSelectedSchedule] = useState<WorkSchedule | null>(null)
   const [form, setForm] = useState<ScheduleFormState>(() => buildInitialForm())
   const [formError, setFormError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -101,6 +94,7 @@ export function SchedulesPage() {
   const schedulesQuery = useQuery({
     queryKey: ['admin', 'schedules', { page }],
     queryFn: () => schedulesApi.list({ page, per_page: 15 }),
+    placeholderData: keepPreviousData,
   })
 
   const schedules = schedulesQuery.data?.data ?? []
@@ -108,6 +102,11 @@ export function SchedulesPage() {
   const activeSchedule =
     schedules.find((item) => item.id === currentScheduleId) ?? schedules[0] ?? null
   const meta = schedulesQuery.data?.meta
+  const loadError = schedulesQuery.isError
+    ? schedulesQuery.error instanceof ApiError
+      ? schedulesQuery.error.message
+      : 'Unable to load work schedules.'
+    : null
 
   /* Create a new immutable schedule version effective from a chosen Manila date */
   const createMutation = useMutation({
@@ -185,11 +184,76 @@ export function SchedulesPage() {
     })
   }
 
+  /* Distilled table columns: only essential scan fields; full window details live in the View modal */
+  const columns = useMemo<DataTableColumn<WorkSchedule>[]>(
+    () => [
+      {
+        key: 'name',
+        header: 'Version',
+        sortable: true,
+        sortValue: (row) => row.name,
+        render: (row) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-foreground">{row.name}</span>
+            {row.id === currentScheduleId && <ActiveScheduleBadge />}
+          </div>
+        ),
+      },
+      {
+        key: 'effective_from',
+        header: 'Effective From',
+        sortable: true,
+        sortValue: (row) => row.effective_from,
+        className: 'whitespace-nowrap tabular-nums text-foreground',
+        render: (row) => formatManilaDate(row.effective_from),
+      },
+      {
+        key: 'working_days',
+        header: 'Working Days',
+        className: 'whitespace-nowrap text-muted-foreground',
+        render: (row) => formatWorkingDays(row.working_days),
+      },
+      {
+        key: 'required_minutes_per_day',
+        header: 'Daily Target',
+        align: 'right',
+        sortable: true,
+        sortValue: (row) => row.required_minutes_per_day,
+        className: 'whitespace-nowrap tabular-nums text-foreground',
+        render: (row) => formatHours(row.required_minutes_per_day),
+      },
+      {
+        key: 'actions',
+        header: '',
+        align: 'right',
+        headerClassName: 'w-24',
+        className: 'whitespace-nowrap',
+        render: (row) => (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={(event) => {
+              event.stopPropagation()
+              setSelectedSchedule(row)
+            }}
+            aria-label={`View details for ${row.name}`}
+            className="cursor-pointer text-primary hover:bg-primary/10 hover:text-primary"
+          >
+            <Eye className="size-3.5" />
+            View
+          </Button>
+        ),
+      },
+    ],
+    [currentScheduleId],
+  )
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Work Schedules"
-        description="Manage versioned attendance windows and working days. Past schedule versions remain read-only so historical DTR records are never rewritten."
+        description="Manage versioned attendance windows and working days. Past versions remain read-only."
         actions={
           <Button
             type="button"
@@ -205,16 +269,16 @@ export function SchedulesPage() {
       {notice && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+          className="flex items-center justify-between gap-3 rounded-xl border border-[var(--status-success)]/30 bg-[var(--status-success)]/10 px-4 py-3 text-sm text-[color-mix(in_srgb,var(--status-success)_60%,var(--dswd-navy))]"
         >
           <span className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="size-4 shrink-0 text-[var(--status-success)]" />
             {notice}
           </span>
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="cursor-pointer rounded p-1 text-emerald-700 hover:bg-emerald-100"
+            className="cursor-pointer rounded p-1 text-current transition-colors hover:bg-[var(--status-success)]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Dismiss notice"
           >
             <X className="size-4" />
@@ -222,79 +286,21 @@ export function SchedulesPage() {
         </div>
       )}
 
-      {/* Currently active schedule summary */}
-      {activeSchedule && (
-        <Card className="border-primary/20 bg-card shadow-sm">
-          <CardHeader className="pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Clock className="size-4 text-primary" />
-                <CardTitle className="text-base">{activeSchedule.name}</CardTitle>
-                <Badge className="bg-primary/10 text-primary hover:bg-primary/10">
-                  Active Version
-                </Badge>
-              </div>
-              <span className="text-xs text-muted-foreground">
-                Effective {formatManilaDate(activeSchedule.effective_from)}
-              </span>
-            </div>
-            <CardDescription>
-              Working days: {formatWorkingDays(activeSchedule.working_days)} · Required:{' '}
-              {formatMinutesAsHours(activeSchedule.required_minutes_per_day)} · Daily Cap:{' '}
-              {formatMinutesAsHours(activeSchedule.max_minutes_per_day)} · Grace:{' '}
-              {activeSchedule.grace_minutes} min · Scan Gap:{' '}
-              {activeSchedule.min_scan_gap_minutes ?? 10} min
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-lg border border-border bg-muted/30 p-3">
-                <p className="text-xs font-medium text-muted-foreground">Morning Time In</p>
-                <p className="mt-1 font-semibold text-foreground">
-                  {activeSchedule.morning_in_opens} – {activeSchedule.morning_in_late_after}
-                </p>
-              </div>
-              <div className="rounded-lg border border-border bg-muted/30 p-3">
-                <p className="text-xs font-medium text-muted-foreground">Morning Time Out</p>
-                <p className="mt-1 font-semibold text-foreground">
-                  {activeSchedule.morning_out_opens} – {activeSchedule.morning_out_closes}
-                </p>
-              </div>
-              <div className="rounded-lg border border-border bg-muted/30 p-3">
-                <p className="text-xs font-medium text-muted-foreground">Afternoon Time In</p>
-                <p className="mt-1 font-semibold text-foreground">
-                  Opens {activeSchedule.afternoon_in_opens} · Starts{' '}
-                  {activeSchedule.afternoon_start ?? '13:00'} (late after{' '}
-                  {activeSchedule.afternoon_in_late_after})
-                </p>
-              </div>
-              <div className="rounded-lg border border-border bg-muted/30 p-3">
-                <p className="text-xs font-medium text-muted-foreground">Afternoon Out / Close</p>
-                <p className="mt-1 font-semibold text-foreground">
-                  {activeSchedule.afternoon_out_opens} – {activeSchedule.day_closes}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
       {/* New schedule version form */}
       {showCreateForm && (
-        <Card className="border-border bg-card shadow-sm">
+        <Card className="border-border bg-card shadow-none">
           <CardHeader className="pb-4">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <CardTitle className="text-base">Create New Schedule Version</CardTitle>
                 <CardDescription>
-                  New versions apply starting on the chosen effective date without altering past
-                  records.
+                  Applies starting on the chosen effective date without altering past records.
                 </CardDescription>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCreateForm(false)}
-                className="cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-muted"
+                className="cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Close form"
               >
                 <X className="size-4" />
@@ -306,7 +312,7 @@ export function SchedulesPage() {
               {formError && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                  className="rounded-lg border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/10 px-3 py-2 text-sm text-[color-mix(in_srgb,var(--status-danger)_75%,var(--dswd-navy))]"
                 >
                   {formError}
                 </div>
@@ -327,7 +333,7 @@ export function SchedulesPage() {
                     value={form.name}
                     onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
                     placeholder="e.g., Standard Mon–Fri 8h Schedule"
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
@@ -345,15 +351,15 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, effective_from: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
               </div>
 
-              <div>
-                <span className="mb-1.5 block text-sm font-medium text-foreground">
+              <fieldset>
+                <legend className="mb-1.5 block text-sm font-medium text-foreground">
                   Working Days
-                </span>
+                </legend>
                 <div className="flex flex-wrap gap-2">
                   {WEEKDAYS.map((day) => {
                     const active = form.working_days.includes(day.value)
@@ -363,18 +369,19 @@ export function SchedulesPage() {
                         type="button"
                         onClick={() => toggleWorkingDay(day.value)}
                         aria-pressed={active}
-                        className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+                        className={cn(
+                          'cursor-pointer rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           active
                             ? 'border-primary bg-primary text-primary-foreground'
-                            : 'border-border bg-background text-muted-foreground hover:bg-muted'
-                        }`}
+                            : 'border-border bg-background text-muted-foreground hover:bg-muted',
+                        )}
                       >
                         {day.short}
                       </button>
                     )
                   })}
                 </div>
-              </div>
+              </fieldset>
 
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
@@ -392,7 +399,7 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, morning_in_opens: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -410,7 +417,7 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, morning_in_late_after: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -428,7 +435,7 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, morning_out_opens: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -446,7 +453,7 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, morning_out_closes: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -464,7 +471,7 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, afternoon_in_opens: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -482,7 +489,7 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, afternoon_start: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -500,7 +507,7 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, afternoon_in_late_after: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -518,7 +525,7 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, afternoon_out_opens: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -534,7 +541,7 @@ export function SchedulesPage() {
                     required
                     value={form.day_closes}
                     onChange={(e) => setForm((prev) => ({ ...prev, day_closes: e.target.value }))}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -554,7 +561,7 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, grace_minutes: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -574,7 +581,7 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, min_scan_gap_minutes: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
               </div>
@@ -598,7 +605,7 @@ export function SchedulesPage() {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, required_hours_per_day: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -619,7 +626,7 @@ export function SchedulesPage() {
                       setForm((prev) => ({ ...prev, max_hours_per_day: e.target.value }))
                     }
                     placeholder="No cap"
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={cn(INPUT_CLASS, 'tabular-nums')}
                   />
                 </div>
                 <div>
@@ -635,7 +642,7 @@ export function SchedulesPage() {
                     value={form.reason}
                     onChange={(e) => setForm((prev) => ({ ...prev, reason: e.target.value }))}
                     placeholder="Optional audit note"
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
@@ -662,116 +669,28 @@ export function SchedulesPage() {
         </Card>
       )}
 
-      {/* Read-only version history */}
-      <Card className="border-border bg-card shadow-sm">
-        <CardHeader className="pb-3">
-          <div className="flex items-center gap-2">
-            <History className="size-4 text-primary" />
-            <CardTitle className="text-base">Version History</CardTitle>
-          </div>
-          <CardDescription>
-            Read-only record of all schedule versions. Attendance dates resolve to the latest
-            version effective on or before that date.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {schedulesQuery.isLoading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">Loading schedules...</p>
-          ) : schedules.length === 0 ? (
-            <EmptyState
-              icon={CalendarDays}
-              title="No schedule versions yet"
-              description="Create an initial work schedule version to define scan windows and working days."
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs font-semibold text-muted-foreground uppercase">
-                    <th className="py-3 pr-4">Version</th>
-                    <th className="py-3 pr-4">Effective From</th>
-                    <th className="py-3 pr-4">Working Days</th>
-                    <th className="py-3 pr-4">Morning</th>
-                    <th className="py-3 pr-4">Afternoon</th>
-                    <th className="py-3 pr-4">Daily Hours</th>
-                    <th className="py-3">Created</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {schedules.map((item) => {
-                    const isCurrent = item.id === currentScheduleId
-                    return (
-                      <tr key={item.id} className="hover:bg-muted/30">
-                        <td className="py-3 pr-4 font-medium text-foreground">
-                          <div className="flex items-center gap-2">
-                            <span>{item.name}</span>
-                            {isCurrent && (
-                              <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
-                                Active
-                              </Badge>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3 pr-4 text-foreground">
-                          {formatManilaDate(item.effective_from)}
-                        </td>
-                        <td className="py-3 pr-4 text-muted-foreground">
-                          {formatWorkingDays(item.working_days)}
-                        </td>
-                        <td className="py-3 pr-4 text-muted-foreground">
-                          {item.morning_in_opens}–{item.morning_out_opens} (out until{' '}
-                          {item.morning_out_closes}, late &gt; {item.morning_in_late_after})
-                        </td>
-                        <td className="py-3 pr-4 text-muted-foreground">
-                          {item.afternoon_in_opens}–{item.day_closes} (out{' '}
-                          {item.afternoon_out_opens})
-                        </td>
-                        <td className="py-3 pr-4 text-muted-foreground">
-                          {formatMinutesAsHours(item.required_minutes_per_day)}
-                        </td>
-                        <td className="py-3 text-xs text-muted-foreground">
-                          <div>{item.creator?.name ?? 'System'}</div>
-                          <div>{formatManilaDateTime(item.created_at)}</div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+      {/* Clean version history table */}
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <DataTable
+          columns={columns}
+          data={schedules}
+          rowKey={(row) => row.id}
+          isLoading={schedulesQuery.isLoading}
+          error={loadError}
+          onRetry={() => void schedulesQuery.refetch()}
+          onRowClick={(row) => setSelectedSchedule(row)}
+          pagination={meta}
+          onPageChange={setPage}
+          emptyTitle="No schedule versions yet"
+          emptyDescription="Create an initial work schedule version to define scan windows and working days."
+        />
+      </div>
 
-          {meta && meta.last_page > 1 && (
-            <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
-              <span className="text-muted-foreground">
-                Page {meta.current_page} of {meta.last_page} ({meta.total} versions)
-              </span>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="cursor-pointer disabled:cursor-not-allowed"
-                >
-                  Previous
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={page >= meta.last_page}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="cursor-pointer disabled:cursor-not-allowed"
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <ViewScheduleDetails
+        schedule={selectedSchedule}
+        isCurrent={selectedSchedule !== null && selectedSchedule.id === currentScheduleId}
+        onClose={() => setSelectedSchedule(null)}
+      />
     </div>
   )
 }
