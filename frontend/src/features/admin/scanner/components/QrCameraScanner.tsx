@@ -25,6 +25,7 @@ export function QrCameraScanner({
   retrySignal = 0,
 }: QrCameraScannerProps) {
   const readerId = `qr-reader-${useId().replace(/:/g, "")}`;
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const runIdRef = useRef(0);
   const stopPromiseRef = useRef<Promise<void>>(Promise.resolve());
@@ -128,8 +129,8 @@ export function QrCameraScanner({
             qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
               const edge = Math.min(viewfinderWidth, viewfinderHeight);
               const boxSize = Math.max(
-                200,
-                Math.min(280, Math.floor(edge * 0.58)),
+                160,
+                Math.min(480, Math.floor(edge * 0.58)),
               );
               return { width: boxSize, height: boxSize };
             },
@@ -196,19 +197,51 @@ export function QrCameraScanner({
     };
   }, [readerId, externalCameraId, retrySignal, localRetry, stopScanner]);
 
+  /* html5-qrcode fixes its decode region in pixels at start; restart after a real resize
+     (fullscreen, window resize, rotation) so the region stays centered under the HUD box */
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+
+    let baseline: { w: number; h: number } | null = null;
+    let timer: number | undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width: w, height: h } = entry.contentRect;
+      if (!baseline) {
+        baseline = { w, h };
+        return;
+      }
+      if (Math.abs(w - baseline.w) < 8 && Math.abs(h - baseline.h) < 8) return;
+      baseline = { w, h };
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setLocalRetry((n) => n + 1), 400);
+    });
+    observer.observe(el);
+
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, []);
+
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#051029]">
-      {/* Edge-to-edge mirrored live video (hides library's heavy default shaded canvas) */}
+    <div
+      ref={containerRef}
+      className="relative h-full w-full overflow-hidden bg-[#051029] [container-type:size]"
+    >
+      {/* Edge-to-edge mirrored live video. Video box keeps the stream's aspect ratio (cover via
+          min-size + centering) because html5-qrcode maps its decode region with separate X/Y
+          ratios; object-cover stretched the decoded crop and broke ZXing finder detection. */}
       <div
         id={readerId}
-        className="h-full w-full [&_#qr-shaded-region]:!hidden [&_video]:!h-full [&_video]:!w-full [&_video]:!-scale-x-100 [&_video]:!object-cover"
+        className="h-full w-full [&_#qr-shaded-region]:!hidden [&_video]:!absolute [&_video]:!left-1/2 [&_video]:!top-1/2 [&_video]:!h-auto [&_video]:!w-auto [&_video]:!min-h-full [&_video]:!min-w-full [&_video]:!max-w-none [&_video]:!-translate-x-1/2 [&_video]:!-translate-y-1/2 [&_video]:!-scale-x-100"
       />
 
       {/* Minimal viewfinder HUD: subtle vignette cutout, crisp SVG corners, and scan beam */}
       {cameraStatus === "active" && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
           <div
-            className="relative size-60 overflow-hidden rounded-2xl sm:size-64"
+            className="relative aspect-square size-[clamp(11rem,58cqmin,30rem)] max-h-[68%] max-w-[68%] overflow-hidden rounded-2xl"
             style={{ boxShadow: "0 0 0 9999px rgba(5, 16, 41, 0.48)" }}
           >
             {/* Crisp corner brackets */}

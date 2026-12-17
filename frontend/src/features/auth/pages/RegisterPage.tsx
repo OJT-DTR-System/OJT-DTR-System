@@ -73,9 +73,7 @@ function PasswordRequirements({
           key={req.label}
           data-met={req.met}
           className={`inline-flex items-center gap-1.5 transition-colors ${
-            req.met
-              ? "font-medium text-emerald-700"
-              : "text-muted-foreground"
+            req.met ? "font-medium text-emerald-700" : "text-muted-foreground"
           }`}
         >
           {req.met ? (
@@ -481,8 +479,13 @@ export function RegisterPage() {
                                 onClick={() => photoInputRef.current?.click()}
                                 className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                               >
-                                <Camera className="size-3.5" aria-hidden="true" />
-                                {photoPreviewUrl ? "Change photo" : "Upload photo"}
+                                <Camera
+                                  className="size-3.5"
+                                  aria-hidden="true"
+                                />
+                                {photoPreviewUrl
+                                  ? "Change photo"
+                                  : "Upload photo"}
                               </button>
                               {photoPreviewUrl && (
                                 <button
@@ -504,7 +507,8 @@ export function RegisterPage() {
                               id="photo-hint"
                               className="text-xs text-muted-foreground"
                             >
-                              JPG, PNG, or WebP (max 2 MB). Used for your ID card and scanner greeting.
+                              JPG, PNG, or WebP (max 2 MB). Used for your ID
+                              card and scanner greeting.
                             </p>
                           </div>
                         </div>

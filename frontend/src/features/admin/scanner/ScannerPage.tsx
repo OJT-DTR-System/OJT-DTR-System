@@ -706,23 +706,23 @@ export function ScannerPage({
   /* Gate 1: One-time activation prompt when `/scanner/<claim_token>` is opened on the table laptop */
   if (pendingClaimToken) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center bg-[var(--kiosk-bg)] p-6 text-white select-none">
-        <div className="w-full max-w-md rounded-2xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface)] p-6 shadow-2xl">
+      <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-[var(--kiosk-bg)] p-4 text-white select-none sm:p-6">
+        <div className="w-full max-w-md rounded-2xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface)] p-5 shadow-2xl sm:p-6 2xl:max-w-lg 2xl:p-8">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--dswd-primary)]/35 text-sky-300 ring-1 ring-sky-400/25">
-              <ShieldCheck className="size-5" aria-hidden="true" />
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--dswd-primary)]/35 text-sky-300 ring-1 ring-sky-400/25 2xl:size-12">
+              <ShieldCheck className="size-5 2xl:size-6" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-base font-semibold tracking-tight text-white">
+              <h1 className="text-base font-semibold tracking-tight text-white 2xl:text-lg">
                 Activate Attendance Scanner
               </h1>
-              <p className="text-xs text-[var(--kiosk-text-muted)]">
+              <p className="text-xs text-[var(--kiosk-text-muted)] 2xl:text-sm">
                 DSWD OJT Daily Time Record Kiosk
               </p>
             </div>
           </div>
 
-          <p className="mt-4 text-xs leading-relaxed text-[var(--kiosk-text-soft)]">
+          <p className="mt-4 text-xs leading-relaxed text-[var(--kiosk-text-soft)] 2xl:text-sm">
             Bind this scanner session to this dedicated device. Once activated,
             this URL cannot be reused on any other computer or phone.
           </p>
@@ -731,7 +731,7 @@ export function ScannerPage({
             type="button"
             disabled={isClaiming}
             onClick={() => void handleActivateDevice()}
-            className="mt-5 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--dswd-primary)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--kiosk-primary-hover)] focus:outline-none focus:ring-2 focus:ring-sky-400/50 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-5 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--dswd-primary)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--kiosk-primary-hover)] focus:outline-none focus:ring-2 focus:ring-sky-400/50 disabled:cursor-not-allowed disabled:opacity-60 2xl:h-11 2xl:text-sm"
           >
             <ScanLine className="size-4" aria-hidden="true" />
             <span>
@@ -748,16 +748,16 @@ export function ScannerPage({
     return (
       <div
         data-testid="scanner-locked-screen"
-        className="flex h-screen w-screen flex-col items-center justify-center bg-[var(--kiosk-bg)] p-6 text-white select-none"
+        className="flex min-h-dvh w-full flex-col items-center justify-center bg-[var(--kiosk-bg)] p-4 text-white select-none sm:p-6"
       >
-        <div className="w-full max-w-md rounded-2xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface)] p-6 text-center shadow-2xl">
-          <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-[var(--status-danger)]/15 text-red-300 ring-1 ring-[var(--status-danger)]/35">
-            <Lock className="size-5" aria-hidden="true" />
+        <div className="w-full max-w-md rounded-2xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface)] p-5 text-center shadow-2xl sm:p-6 2xl:max-w-lg 2xl:p-8">
+          <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-[var(--status-danger)]/15 text-red-300 ring-1 ring-[var(--status-danger)]/35 2xl:size-14">
+            <Lock className="size-5 2xl:size-6" aria-hidden="true" />
           </div>
-          <h1 className="mt-4 text-base font-semibold tracking-tight text-white">
+          <h1 className="mt-4 text-base font-semibold tracking-tight text-white 2xl:text-lg">
             Scanner Session Inactive
           </h1>
-          <p className="mt-2 text-xs leading-relaxed text-[var(--kiosk-text-soft)]">
+          <p className="mt-2 text-xs leading-relaxed text-[var(--kiosk-text-soft)] 2xl:text-sm">
             {effectiveLockMessage}
           </p>
         </div>
@@ -788,21 +788,21 @@ export function ScannerPage({
           : "border-[var(--kiosk-border)]";
 
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--kiosk-bg)] text-white select-none">
-      {/* Compact 3-zone top bar: left kiosk identity (no admin Back link), center Manila clock, right controls */}
-      <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
+    <div className="relative flex min-h-dvh w-full flex-col bg-[var(--kiosk-bg)] text-white select-none md:h-dvh md:overflow-hidden">
+      {/* Responsive top bar: 2-row stack on mobile, 3-zone bar on medium and big screens */}
+      <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-5 sm:py-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:px-6 2xl:px-8 2xl:py-4">
+        <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2 sm:gap-2.5">
           <img
             src={dswdSquareLogo}
             alt="DSWD"
-            className="size-7 shrink-0 rounded bg-white/95 p-0.5 object-contain"
+            className="size-7 shrink-0 rounded bg-white/95 p-0.5 object-contain 2xl:size-9"
           />
           <div className="min-w-0">
-            <p className="truncate text-xs font-semibold tracking-tight text-white">
+            <p className="truncate text-xs font-semibold tracking-tight text-white sm:text-sm 2xl:text-base">
               DSWD OJT Scanner
             </p>
             {sessionExpiresAt && (
-              <p className="hidden truncate text-[10px] text-[var(--kiosk-text-muted)] tabular-nums md:block">
+              <p className="hidden truncate text-[10px] text-[var(--kiosk-text-muted)] tabular-nums lg:block 2xl:text-xs">
                 Active until {formatManilaDateTime(sessionExpiresAt)}
               </p>
             )}
@@ -810,13 +810,15 @@ export function ScannerPage({
         </div>
 
         {/* Center: isolated Asia/Manila clock + live session window badge */}
-        <ManilaClock schedule={activeSchedule} />
+        <div className="col-span-2 row-start-2 flex justify-center border-t border-[var(--kiosk-border)]/70 pt-2 md:col-span-1 md:col-start-2 md:row-start-1 md:border-t-0 md:pt-0">
+          <ManilaClock schedule={activeSchedule} />
+        </div>
 
-        <div className="flex items-center justify-end gap-2">
+        <div className="col-start-2 row-start-1 flex items-center justify-end gap-1.5 sm:gap-2 md:col-start-3">
           {/* Show connectivity badge only when offline */}
           {!isOnline && (
-            <div className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-red-500/20 px-2.5 text-xs font-medium text-red-200 ring-1 ring-red-400/30">
-              <WifiOff className="size-3.5" />
+            <div className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-red-500/20 px-2 text-xs font-medium text-red-200 ring-1 ring-red-400/30 sm:px-2.5 2xl:h-9 2xl:text-sm">
+              <WifiOff className="size-3.5 shrink-0" />
               <span className="hidden sm:inline">Offline</span>
             </div>
           )}
@@ -826,7 +828,7 @@ export function ScannerPage({
               aria-label="Select camera"
               value={selectedCameraId || cameras[0]?.id || ""}
               onChange={(e) => setSelectedCameraId(e.target.value)}
-              className="h-8 max-w-[180px] cursor-pointer truncate rounded-lg border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-elevated)] px-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-white/25"
+              className="h-8 max-w-[120px] cursor-pointer truncate rounded-lg border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-elevated)] px-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-white/25 sm:max-w-[160px] sm:px-2.5 md:max-w-[135px] lg:max-w-[180px] 2xl:h-9 2xl:max-w-[220px] 2xl:text-sm"
             >
               {cameras.map((cam, index) => (
                 <option
@@ -848,28 +850,28 @@ export function ScannerPage({
             onClick={() => void handleToggleFullscreen()}
             aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
             title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-elevated)] text-[var(--kiosk-text-bright)] transition-colors hover:bg-white/12 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/25"
+            className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-elevated)] text-[var(--kiosk-text-bright)] transition-colors hover:bg-white/12 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/25 2xl:size-9"
           >
             {isFullscreen ? (
-              <Minimize2 className="size-3.5" aria-hidden="true" />
+              <Minimize2 className="size-3.5 2xl:size-4" aria-hidden="true" />
             ) : (
-              <Maximize2 className="size-3.5" aria-hidden="true" />
+              <Maximize2 className="size-3.5 2xl:size-4" aria-hidden="true" />
             )}
           </button>
         </div>
       </header>
 
-      {/* Main 2:1 scanner / attendance logs workspace */}
-      <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 px-4 pb-4 sm:px-6 sm:pb-5 lg:grid-cols-[2fr_1fr]">
-        {/* Left column: Full-height camera viewfinder */}
-        <section className="flex min-h-0 flex-col">
+      {/* Main responsive workspace: stacked on mobile, side-by-side split on medium & big screens */}
+      <main className="grid flex-1 grid-cols-1 gap-3 px-3 pb-3 sm:gap-4 sm:px-5 sm:pb-5 md:min-h-0 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:px-6 2xl:gap-6 2xl:px-8 2xl:pb-7">
+        {/* Left column: Responsive camera viewfinder */}
+        <section className="flex flex-col md:min-h-0">
           <div
-            className={`relative min-h-[280px] flex-1 overflow-hidden rounded-xl border bg-[var(--kiosk-surface)] transition-all duration-200 ${viewfinderRingClass}`}
+            className={`relative h-[44dvh] min-h-[240px] max-h-[420px] w-full overflow-hidden rounded-xl border bg-[var(--kiosk-surface)] transition-all duration-200 sm:h-[46dvh] sm:max-h-[480px] md:h-auto md:min-h-0 md:max-h-none md:flex-1 2xl:rounded-2xl ${viewfinderRingClass}`}
           >
             {disableCamera || !isBootstrapReady ? (
               <div className="flex h-full w-full flex-col items-center justify-center bg-[var(--kiosk-surface)] text-[var(--kiosk-text-muted)]">
-                <QrCode className="size-10 opacity-40" />
-                <p className="mt-2 text-xs">
+                <QrCode className="size-10 opacity-40 2xl:size-12" />
+                <p className="mt-2 text-xs 2xl:text-sm">
                   {disableCamera
                     ? "Camera Preview Disabled"
                     : "Connecting Scanner..."}
@@ -886,28 +888,32 @@ export function ScannerPage({
 
             {/* Floating viewfinder status pill */}
             {status.kind === "ready" && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface)]/90 px-3.5 py-1.5 text-white">
+              <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center sm:bottom-4 2xl:bottom-6">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface)]/90 px-3 py-1 text-white sm:px-3.5 sm:py-1.5 lg:px-4 lg:py-2 2xl:px-5 2xl:py-2.5">
                   <span className="size-2 animate-pulse rounded-full bg-[var(--status-success)]" />
-                  <span className="text-xs font-medium">Waiting for Scan</span>
+                  <span className="text-xs font-medium lg:text-sm 2xl:text-base">
+                    Waiting for Scan
+                  </span>
                 </div>
               </div>
             )}
 
             {status.kind === "processing" && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--status-info)]/40 bg-[var(--kiosk-surface)]/90 px-3.5 py-1.5 text-sky-200">
+              <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center sm:bottom-4 2xl:bottom-6">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--status-info)]/40 bg-[var(--kiosk-surface)]/90 px-3 py-1 text-sky-200 sm:px-3.5 sm:py-1.5 lg:px-4 lg:py-2 2xl:px-5 2xl:py-2.5">
                   <span className="size-2 animate-ping rounded-full bg-[var(--status-info)]" />
-                  <span className="text-xs font-medium">Verifying QR...</span>
+                  <span className="text-xs font-medium lg:text-sm 2xl:text-base">
+                    Verifying QR...
+                  </span>
                 </div>
               </div>
             )}
 
             {status.kind === "result" && !isLateOutModal && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface)]/90 px-3.5 py-1.5 text-[var(--kiosk-text-bright)]">
+              <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center sm:bottom-4 2xl:bottom-6">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface)]/90 px-3 py-1 text-[var(--kiosk-text-bright)] sm:px-3.5 sm:py-1.5 lg:px-4 lg:py-2 2xl:px-5 2xl:py-2.5">
                   <span className="size-2 animate-pulse rounded-full bg-[var(--status-success)]" />
-                  <span className="text-xs font-medium">
+                  <span className="text-xs font-medium lg:text-sm 2xl:text-base">
                     Ready for Next Scan
                   </span>
                 </div>
@@ -918,9 +924,9 @@ export function ScannerPage({
             {isLateOutModal && status.kind === "result" && (
               <div
                 data-testid="scanner-modal-backdrop"
-                className="absolute inset-0 z-30 flex items-center justify-center bg-[var(--kiosk-surface)]/80 p-5 backdrop-blur-xs sm:p-8"
+                className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[var(--kiosk-surface)]/85 p-4 backdrop-blur-xs sm:p-6 md:absolute md:z-30 md:bg-[var(--kiosk-surface)]/80 lg:p-8"
               >
-                <div className="w-full max-w-lg">
+                <div className="w-full max-w-md lg:max-w-lg 2xl:max-w-xl">
                   <ScanStatusModal
                     result={status.result}
                     remainingSeconds={lateOutRemainingSeconds}
@@ -936,11 +942,11 @@ export function ScannerPage({
         <aside
           data-testid="scanner-status-panel"
           data-state={panelDataState}
-          className="relative flex min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-soft)]"
+          className="relative flex flex-col overflow-hidden rounded-xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-soft)] md:min-h-0 2xl:rounded-2xl"
         >
           {/* Top verdict band: state-tinted header carrying the live scan verdict */}
           <div
-            className={`flex shrink-0 items-center justify-center gap-2 border-b px-5 py-3.5 text-center transition-colors ${
+            className={`flex shrink-0 items-center justify-center gap-2 border-b px-4 py-2.5 text-center transition-colors sm:px-5 sm:py-3 2xl:px-6 2xl:py-4 ${
               status.kind === "processing"
                 ? "border-[var(--status-info)]/30 bg-[var(--status-info)]/10 text-sky-200"
                 : status.kind === "network_error"
@@ -966,7 +972,7 @@ export function ScannerPage({
                 aria-hidden="true"
               />
             )}
-            <h2 className="truncate text-sm font-semibold tracking-tight">
+            <h2 className="line-clamp-2 text-[clamp(0.875rem,1.3vmin,1.375rem)] font-semibold leading-snug tracking-tight">
               {status.kind === "ready"
                 ? "Attendance Status"
                 : status.kind === "processing"
@@ -977,17 +983,20 @@ export function ScannerPage({
             </h2>
           </div>
 
-          {/* Scrollable panel body: identity + attendance receipt */}
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-6 text-center">
+          {/* Non-scrolling panel body: identity + compact attendance receipt */}
+          <div className="flex flex-1 flex-col items-center justify-center overflow-hidden px-4 py-3 text-center sm:px-5 sm:py-4 md:min-h-0 2xl:px-7 2xl:py-6">
             {status.kind === "ready" && (
-              <div className="flex max-w-xs flex-col items-center">
-                <div className="flex size-24 items-center justify-center rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface-elevated)] text-[var(--kiosk-text-muted)]">
-                  <QrCode className="size-10 opacity-80" aria-hidden="true" />
+              <div className="flex max-w-sm flex-col items-center lg:max-w-md 2xl:max-w-xl">
+                <div className="flex size-[clamp(4.5rem,10vmin,8.5rem)] items-center justify-center rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface-elevated)] text-[var(--kiosk-text-muted)]">
+                  <QrCode
+                    className="size-[clamp(2rem,4.5vmin,3.75rem)] opacity-80"
+                    aria-hidden="true"
+                  />
                 </div>
-                <h3 className="mt-5 text-lg font-semibold text-white">
+                <h3 className="mt-4 text-[clamp(1.125rem,2.2vmin,2.25rem)] font-semibold text-white sm:mt-5">
                   Ready to Scan
                 </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-[var(--kiosk-text-muted)]">
+                <p className="mt-2 text-[clamp(0.8125rem,1.25vmin,1.125rem)] leading-relaxed text-[var(--kiosk-text-muted)]">
                   Hold your DSWD OJT QR ID steady in front of the camera to
                   record your attendance.
                 </p>
@@ -999,13 +1008,13 @@ export function ScannerPage({
                 role="status"
                 aria-live="polite"
                 data-testid="scanner-verifying-state"
-                className="flex max-w-xs flex-col items-center"
+                className="flex max-w-sm flex-col items-center lg:max-w-md 2xl:max-w-xl"
               >
                 <LoadingWave />
-                <h3 className="mt-4 text-base font-semibold text-white">
+                <h3 className="mt-4 text-[clamp(1rem,1.8vmin,1.75rem)] font-semibold text-white">
                   Checking Attendance...
                 </h3>
-                <p className="mt-1.5 text-xs text-[var(--kiosk-text-muted)]">
+                <p className="mt-1.5 text-[clamp(0.8125rem,1.2vmin,1.125rem)] text-[var(--kiosk-text-muted)]">
                   Please hold still for a moment.
                 </p>
               </div>
@@ -1015,12 +1024,15 @@ export function ScannerPage({
               <div
                 key={`err-${scanSeq}`}
                 role="alert"
-                className="animate-in fade-in zoom-in-95 flex w-full flex-col items-center duration-150"
+                className="animate-in fade-in zoom-in-95 flex w-full max-w-sm flex-col items-center duration-150 lg:max-w-md 2xl:max-w-xl"
               >
-                <div className="flex size-24 items-center justify-center rounded-full border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/15 text-red-300">
-                  <WifiOff className="size-10" aria-hidden="true" />
+                <div className="flex size-[clamp(4.5rem,10vmin,8.5rem)] items-center justify-center rounded-full border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/15 text-red-300">
+                  <WifiOff
+                    className="size-[clamp(2rem,4.5vmin,3.75rem)]"
+                    aria-hidden="true"
+                  />
                 </div>
-                <p className="mt-5 text-sm leading-relaxed text-[var(--kiosk-text-soft)]">
+                <p className="mt-4 text-[clamp(0.8125rem,1.25vmin,1.125rem)] leading-relaxed text-[var(--kiosk-text-soft)] sm:mt-5">
                   {status.message}
                 </p>
               </div>
@@ -1041,7 +1053,7 @@ export function ScannerPage({
                     ? "polite"
                     : "assertive"
                 }
-                className="animate-in fade-in zoom-in-95 flex w-full flex-col items-center duration-150"
+                className="animate-in fade-in zoom-in-95 flex w-full max-w-sm flex-col items-center duration-150 lg:max-w-md 2xl:max-w-xl"
               >
                 {/* Large intern profile photo with instant initials fallback & semantic outcome badge */}
                 <InternScanAvatar
@@ -1051,51 +1063,46 @@ export function ScannerPage({
                 />
 
                 {/* Intern identity */}
-                <h3 className="mt-4 text-xl font-bold leading-snug tracking-tight text-white sm:text-2xl">
+                <h3 className="mt-3 line-clamp-2 text-[clamp(1.375rem,3vmin,2.5rem)] font-extrabold leading-tight tracking-tight text-white">
                   {status.result.intern_name}
                 </h3>
 
-                {status.result.state === "success" && (
-                  <p className="mt-1 text-sm font-medium text-emerald-300">
-                    {getManilaGreeting()}
-                  </p>
-                )}
-
-                {/* Status badges */}
-                {(status.result.state !== "success" ||
-                  status.result.is_late ||
-                  status.result.is_late_out_scan) && (
-                  <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
-                    {status.result.state !== "success" && (
-                      <StatePill state={status.result.state} />
+                {/* Greeting + status badges on one compact row */}
+                <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2">
+                  {status.result.state === "success" && (
+                    <p className="text-xs font-medium text-emerald-300 sm:text-sm lg:text-base">
+                      {getManilaGreeting()}
+                    </p>
+                  )}
+                  {status.result.state !== "success" && (
+                    <StatePill state={status.result.state} />
+                  )}
+                  {status.result.state === "success" &&
+                    status.result.is_late && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-warning)]/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-[var(--status-warning)]/35 2xl:text-sm">
+                        <AlertTriangle
+                          className="size-3 2xl:size-3.5"
+                          aria-hidden="true"
+                        />
+                        Marked Late
+                      </span>
                     )}
-                    {status.result.state === "success" &&
-                      status.result.is_late && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-warning)]/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-[var(--status-warning)]/35">
-                          <AlertTriangle
-                            className="size-3"
-                            aria-hidden="true"
-                          />
-                          Marked Late
-                        </span>
-                      )}
-                    {status.result.state === "success" &&
-                      status.result.is_late_out_scan && (
-                        <span className="rounded-full bg-[var(--status-warning)]/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-[var(--status-warning)]/35">
-                          Late Out
-                        </span>
-                      )}
-                  </div>
-                )}
+                  {status.result.state === "success" &&
+                    status.result.is_late_out_scan && (
+                      <span className="rounded-full bg-[var(--status-warning)]/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-[var(--status-warning)]/35 2xl:text-sm">
+                        Late Out
+                      </span>
+                    )}
+                </div>
 
-                {/* Full-width 2-row attendance receipt */}
+                {/* Compact 2-row attendance receipt */}
                 {status.result.state === "success" && (
-                  <div className="mt-5 w-full overflow-hidden rounded-xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-elevated)]">
-                    <div className="px-4 py-3 text-center">
-                      <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--kiosk-text-muted)]">
+                  <div className="mt-3 w-full overflow-hidden rounded-xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-elevated)] sm:mt-4">
+                    <div className="px-3 py-2 text-center sm:px-4 sm:py-2.5 2xl:px-5 2xl:py-3.5">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--kiosk-text-muted)] xl:text-xs">
                         Credited Time
                       </p>
-                      <p className="mt-0.5 text-2xl font-bold tabular-nums tracking-tight text-white">
+                      <p className="mt-0.5 text-[clamp(1.375rem,2.8vmin,2.75rem)] font-bold tabular-nums tracking-tight text-white">
                         {status.result.credited_time ??
                           status.result.recorded_time ??
                           "—"}
@@ -1104,25 +1111,25 @@ export function ScannerPage({
                         status.result.recorded_at &&
                         status.result.credited_at !==
                           status.result.recorded_at && (
-                          <p className="mt-0.5 text-xs tabular-nums text-[var(--kiosk-text-muted)]">
+                          <p className="text-xs tabular-nums text-[var(--kiosk-text-muted)] lg:text-sm">
                             Scanned {status.result.recorded_time}
                           </p>
                         )}
                     </div>
                     <div className="grid grid-cols-2 divide-x divide-[var(--kiosk-border)] border-t border-[var(--kiosk-border)] text-left">
-                      <div className="px-4 py-2.5">
-                        <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--kiosk-text-muted)]">
+                      <div className="px-3 py-2 sm:px-4 sm:py-2.5 2xl:px-5 2xl:py-3">
+                        <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--kiosk-text-muted)] xl:text-xs">
                           Action
                         </p>
-                        <p className="mt-0.5 text-sm font-semibold text-white">
+                        <p className="mt-0.5 text-sm font-semibold text-white lg:text-base 2xl:text-lg">
                           {status.result.action ?? "—"}
                         </p>
                       </div>
-                      <div className="px-4 py-2.5">
-                        <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--kiosk-text-muted)]">
+                      <div className="px-3 py-2 sm:px-4 sm:py-2.5 2xl:px-5 2xl:py-3">
+                        <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--kiosk-text-muted)] xl:text-xs">
                           Session
                         </p>
-                        <p className="mt-0.5 text-sm font-semibold text-white">
+                        <p className="mt-0.5 text-sm font-semibold text-white lg:text-base 2xl:text-lg">
                           {status.result.session_label ?? "—"}
                         </p>
                       </div>
@@ -1133,7 +1140,7 @@ export function ScannerPage({
                 {/* Duplicate cooldown guidance */}
                 {status.result.state === "duplicate" &&
                   status.result.session_label && (
-                    <p className="mt-4 w-full rounded-xl border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 px-4 py-3 text-xs font-medium leading-relaxed text-amber-200">
+                    <p className="mt-4 w-full rounded-xl border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/10 px-4 py-3 text-xs font-medium leading-relaxed text-amber-200 2xl:text-sm">
                       {status.result.retry_after_seconds &&
                       status.result.retry_after_seconds > 0
                         ? `${status.result.session_label} already recorded. Please wait ${
@@ -1151,12 +1158,15 @@ export function ScannerPage({
               <div
                 key={`anon-${scanSeq}`}
                 role="alert"
-                className="animate-in fade-in zoom-in-95 flex w-full flex-col items-center duration-150"
+                className="animate-in fade-in zoom-in-95 flex w-full max-w-sm flex-col items-center duration-150 lg:max-w-md 2xl:max-w-xl"
               >
-                <div className="flex size-24 items-center justify-center rounded-full border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/15 text-red-300">
-                  <XCircle className="size-10" aria-hidden="true" />
+                <div className="flex size-[clamp(4.5rem,10vmin,8.5rem)] items-center justify-center rounded-full border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/15 text-red-300">
+                  <XCircle
+                    className="size-[clamp(2rem,4.5vmin,3.75rem)]"
+                    aria-hidden="true"
+                  />
                 </div>
-                <p className="mt-5 text-sm leading-relaxed text-[var(--kiosk-text-soft)]">
+                <p className="mt-4 text-[clamp(0.8125rem,1.25vmin,1.125rem)] leading-relaxed text-[var(--kiosk-text-soft)] sm:mt-5">
                   Please present a valid, active DSWD OJT QR ID card.
                 </p>
               </div>
@@ -1166,11 +1176,11 @@ export function ScannerPage({
           {/* Pinned footer action for normal results & errors */}
           {(status.kind === "result" || status.kind === "network_error") &&
             !isLateOutModal && (
-              <div className="shrink-0 border-t border-[var(--kiosk-border)] px-5 py-3.5">
+              <div className="shrink-0 border-t border-[var(--kiosk-border)] px-4 py-2.5 sm:px-5 sm:py-3 2xl:px-6 2xl:py-3.5">
                 <button
                   type="button"
                   onClick={resetToReady}
-                  className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--kiosk-border-strong)] bg-white/10 px-4 text-sm font-medium text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                  className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--kiosk-border-strong)] bg-white/10 px-4 text-xs font-medium text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:h-10 sm:text-sm xl:h-11 xl:text-base 2xl:h-12"
                 >
                   <RotateCcw className="size-4" aria-hidden="true" />
                   {status.kind === "network_error"
@@ -1233,22 +1243,24 @@ function ManilaClock({ schedule }: { schedule: WorkSchedule | null }) {
   };
 
   return (
-    <div className="flex items-center justify-center gap-3">
+    <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 lg:gap-x-3">
       <div className="flex items-baseline font-mono leading-none tabular-nums tracking-tight">
-        <span className="text-2xl font-bold text-white sm:text-3xl">{hm}</span>
-        <span className="text-lg font-medium text-[var(--kiosk-text-muted)] sm:text-xl">
+        <span className="text-xl font-bold text-white sm:text-2xl lg:text-3xl 2xl:text-4xl">
+          {hm}
+        </span>
+        <span className="text-base font-medium text-[var(--kiosk-text-muted)] sm:text-lg lg:text-xl 2xl:text-2xl">
           :{seconds}
         </span>
-        <span className="ml-1.5 text-xs font-semibold tracking-wider text-[var(--kiosk-text-muted)] sm:text-sm">
+        <span className="ml-1 text-[11px] font-semibold tracking-wider text-[var(--kiosk-text-muted)] sm:ml-1.5 sm:text-xs lg:text-sm 2xl:text-base">
           {period}
         </span>
       </div>
 
       {sessionStatus && (
         <>
-          <span aria-hidden="true" className="h-4 w-px bg-white/15" />
+          <span aria-hidden="true" className="h-3.5 w-px bg-white/15 sm:h-4" />
           <span
-            className={`text-xs font-semibold tracking-tight sm:text-sm ${labelStyles[sessionStatus.tone]}`}
+            className={`text-xs font-semibold tracking-tight lg:text-sm 2xl:text-base ${labelStyles[sessionStatus.tone]}`}
           >
             {sessionStatus.label}
           </span>
@@ -1273,7 +1285,7 @@ function ManilaDate() {
   }, []);
 
   return (
-    <span className="hidden pl-1.5 text-xs font-medium text-[var(--kiosk-text-muted)] sm:inline">
+    <span className="hidden whitespace-nowrap pl-1.5 text-xs font-medium text-[var(--kiosk-text-muted)] lg:inline 2xl:text-sm">
       {dateLabel}
     </span>
   );
@@ -1293,19 +1305,20 @@ function InternScanAvatar({
   const [failed, setFailed] = useState(false);
   const showImage = Boolean(photoUrl) && !failed;
 
+  const borderClass =
+    state === "success"
+      ? "border-[var(--status-success)]/80"
+      : state === "completed"
+        ? "border-[var(--status-info)]/80"
+        : state === "duplicate" || state === "invalid_time"
+          ? "border-[var(--status-warning)]/80"
+          : "border-[var(--status-danger)]/80";
+
   return (
     <div
       role={showImage ? undefined : "img"}
       aria-label={showImage ? undefined : `${name} avatar`}
-      className={`relative flex size-32 items-center justify-center rounded-full border-[3px] bg-gradient-to-br from-[var(--kiosk-avatar-from)] to-[var(--kiosk-avatar-to)] text-4xl font-bold tracking-wide text-white shadow-lg sm:size-36 ${
-        state === "success"
-          ? "border-[var(--status-success)]/80"
-          : state === "completed"
-            ? "border-[var(--status-info)]/80"
-            : state === "duplicate" || state === "invalid_time"
-              ? "border-[var(--status-warning)]/80"
-              : "border-[var(--status-danger)]/80"
-      }`}
+      className={`relative flex size-[clamp(7.5rem,20vmin,14.5rem)] items-center justify-center rounded-2xl border-[3px] bg-gradient-to-br from-[var(--kiosk-avatar-from)] to-[var(--kiosk-avatar-to)] text-[clamp(2rem,5vmin,3.75rem)] font-bold tracking-wide text-white ${borderClass}`}
     >
       <span aria-hidden={showImage}>{getInternInitials(name)}</span>
       {showImage && (
@@ -1314,12 +1327,12 @@ function InternScanAvatar({
           alt={name}
           onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
-          className={`absolute inset-0 size-full rounded-full object-cover transition-opacity duration-150 ${
+          className={`absolute inset-0 size-full rounded-[13px] object-cover transition-opacity duration-150 ${
             loaded ? "opacity-100" : "opacity-0"
           }`}
         />
       )}
-      <span className="absolute right-0.5 bottom-0.5 z-10 flex size-9 items-center justify-center rounded-full border-2 border-[var(--kiosk-surface)] bg-[var(--kiosk-bg)] shadow-md">
+      <span className="absolute -right-2.5 -bottom-2.5 z-10 flex size-[clamp(2rem,4vmin,3.25rem)] items-center justify-center rounded-xl border-2 border-[var(--kiosk-surface)] bg-[var(--kiosk-bg)]">
         <ResultStateIcon state={state} />
       </span>
     </div>

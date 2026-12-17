@@ -28,40 +28,40 @@ export function ScanStatusModal({
       aria-live="assertive"
       aria-labelledby="late-out-modal-title"
       data-testid="late-out-modal"
-      className="animate-in fade-in zoom-in-95 relative flex w-full flex-col items-center overflow-hidden rounded-2xl border-2 border-amber-400 bg-amber-50 p-7 text-center shadow-2xl duration-150 sm:p-8"
+      className="animate-in fade-in zoom-in-95 relative flex w-full flex-col items-center overflow-hidden rounded-2xl border-2 border-amber-400 bg-amber-50 p-5 text-center shadow-2xl duration-150 sm:p-7 2xl:p-9"
     >
-      <div className="animate-scan-badge-pop flex size-16 items-center justify-center rounded-full bg-amber-500 text-white shadow-md">
-        <AlertTriangle className="size-8" aria-hidden="true" />
+      <div className="animate-scan-badge-pop flex size-12 items-center justify-center rounded-full bg-amber-500 text-white shadow-md sm:size-16 2xl:size-20">
+        <AlertTriangle className="size-6 sm:size-8 2xl:size-10" aria-hidden="true" />
       </div>
 
       <h2
         id="late-out-modal-title"
-        className="mt-5 text-2xl font-bold tracking-tight text-amber-950 sm:text-[26px]"
+        className="mt-3.5 text-lg font-bold tracking-tight text-amber-950 sm:mt-5 sm:text-2xl 2xl:text-3xl"
       >
         Morning Time-Out Recorded ({creditedTime})
       </h2>
 
       {result.intern_name && (
-        <p className="mt-2 text-lg font-semibold text-[#172554]">
+        <p className="mt-1.5 text-base font-semibold text-[#172554] sm:mt-2 sm:text-lg 2xl:text-xl">
           {result.intern_name}
         </p>
       )}
 
       {result.recorded_time && (
-        <p className="mt-1 text-sm font-medium text-amber-900/80 tabular-nums">
+        <p className="mt-1 text-xs font-medium text-amber-900/80 tabular-nums sm:text-sm 2xl:text-base">
           Scanned at {result.recorded_time} · Counted until {creditedTime}
         </p>
       )}
 
       <div
         data-testid="late-out-notice"
-        className="mt-6 flex w-full flex-col items-center gap-2 rounded-xl border border-[#003DA5]/25 bg-[#EFF6FF] px-5 py-4 text-[#172554]"
+        className="mt-4 flex w-full flex-col items-center gap-1.5 rounded-xl border border-[#003DA5]/25 bg-[#EFF6FF] px-4 py-3 text-[#172554] sm:mt-6 sm:gap-2 sm:px-5 sm:py-4 2xl:px-6 2xl:py-5"
       >
-        <div className="flex items-center gap-2 text-base font-bold text-[#003DA5] sm:text-lg">
-          <ScanLine className="size-5 shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-2 text-sm font-bold text-[#003DA5] sm:text-base lg:text-lg 2xl:text-xl">
+          <ScanLine className="size-4 shrink-0 sm:size-5" aria-hidden="true" />
           <span>Hold on — scan again in {secondsDisplay}s for Afternoon Time-In.</span>
         </div>
-        <p className="text-xs font-medium text-[#1E3A8A]/85 sm:text-sm">
+        <p className="text-xs font-medium text-[#1E3A8A]/85 sm:text-sm 2xl:text-base">
           Scanner will unlock automatically when ready.
         </p>
       </div>
