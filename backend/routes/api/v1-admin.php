@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\HolidayController;
 use App\Http\Controllers\Api\V1\Admin\IdTemplateController;
 use App\Http\Controllers\Api\V1\Admin\InternController;
+use App\Http\Controllers\Api\V1\Admin\NotificationController;
 use App\Http\Controllers\Api\V1\Admin\OfficeController;
 use App\Http\Controllers\Api\V1\Admin\QrCodeController;
 use App\Http\Controllers\Api\V1\Admin\RegistrationController;
@@ -22,6 +23,11 @@ Route::prefix('admin')
     ->middleware(['auth:sanctum', 'approved', 'role:admin', 'ability:admin:full'])
     ->group(function (): void {
         Route::get('/dashboard', [DashboardController::class, 'show']);
+
+        // Admin in-app notifications (static read-all path before parameterized {notification}).
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+        Route::post('/notifications/{notification}/read', [NotificationController::class, 'markAsRead']);
 
         Route::get('/registrations', [RegistrationController::class, 'index']);
         Route::post('/registrations/{user}/approve', [RegistrationController::class, 'approve']);

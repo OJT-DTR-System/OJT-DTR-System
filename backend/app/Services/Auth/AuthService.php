@@ -11,6 +11,7 @@ use App\Exceptions\Auth\AccountNotApprovedException;
 use App\Models\InternProfile;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\NotificationService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -21,6 +22,7 @@ class AuthService
 {
     public function __construct(
         private readonly AuditLogger $auditLogger,
+        private readonly NotificationService $notificationService,
     ) {}
 
     /**
@@ -67,7 +69,12 @@ class AuthService
 
                 $profile->load('office');
 
-                return $user->setRelation('internProfile', $profile);
+                $intern = $user->setRelation('internProfile', $profile);
+
+                // Notify active admin account(s) of the newly submitted registration.
+                $this->notificationService->notifyAdminsOfRegistration($intern);
+
+                return $intern;
             });
         } catch (\Throwable $e) {
             if ($photoPath !== null) {

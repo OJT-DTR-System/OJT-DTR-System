@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { internsApi } from "@/lib/api/endpoints/interns";
 import { registrationsApi } from "@/lib/api/endpoints/registrations";
+import { ADMIN_NOTIFICATIONS_QUERY_KEY } from "@/features/admin/notifications/useAdminNotifications";
 import { ApiError } from "@/lib/api/errors";
 import { formatManilaDate } from "@/lib/date/manila";
 import { cn } from "@/lib/utils";
@@ -84,6 +85,9 @@ export function RegistrationsPage() {
         queryKey: ["admin", "registrations"],
       });
       void queryClient.invalidateQueries({ queryKey: ["admin", "interns"] });
+      void queryClient.invalidateQueries({
+        queryKey: ADMIN_NOTIFICATIONS_QUERY_KEY,
+      });
       setNotice(
         `Approved ${updated.name}${updated.intern_profile?.intern_code ? ` (${updated.intern_profile.intern_code})` : ""}.`,
       );
@@ -105,6 +109,9 @@ export function RegistrationsPage() {
     onSuccess: (updated) => {
       void queryClient.invalidateQueries({
         queryKey: ["admin", "registrations"],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ADMIN_NOTIFICATIONS_QUERY_KEY,
       });
       setNotice(`Rejected registration for ${updated.name}.`);
       setRejectTarget(null);
@@ -129,6 +136,9 @@ export function RegistrationsPage() {
         queryKey: ["admin", "registrations"],
       });
       void queryClient.invalidateQueries({ queryKey: ["admin", "interns"] });
+      void queryClient.invalidateQueries({
+        queryKey: ADMIN_NOTIFICATIONS_QUERY_KEY,
+      });
       setNotice(`Archived ${updated.name}.`);
       setArchiveTarget(null);
       setArchiveReason("");

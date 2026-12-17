@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -19,15 +20,29 @@ vi.mock("@/app/providers/AuthProvider", () => ({
   useAuth: () => mockUseAuth(),
 }));
 
+vi.mock("@/lib/api/endpoints/notifications", () => ({
+  notificationsApi: {
+    list: vi.fn().mockResolvedValue({ unread_count: 0, data: [] }),
+    markAsRead: vi.fn().mockResolvedValue({}),
+    markAllAsRead: vi.fn().mockResolvedValue({ marked_count: 0, unread_count: 0 }),
+  },
+}));
+
 function renderHeader() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
   return render(
-    <MemoryRouter initialEntries={["/admin"]}>
-      <Header onOpenMobileMenu={vi.fn()} />
-      <Routes>
-        <Route path="/admin" element={<div>Admin Home</div>} />
-        <Route path="/admin/settings" element={<div>Settings Route</div>} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/admin"]}>
+        <Header onOpenMobileMenu={vi.fn()} />
+        <Routes>
+          <Route path="/admin" element={<div>Admin Home</div>} />
+          <Route path="/admin/settings" element={<div>Settings Route</div>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

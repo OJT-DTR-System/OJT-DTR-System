@@ -19,6 +19,7 @@ class RegistrationService
     public function __construct(
         private readonly AuditLogger $auditLogger,
         private readonly QrCodeService $qrCodeService,
+        private readonly NotificationService $notificationService,
     ) {}
 
     /**
@@ -82,6 +83,9 @@ class RegistrationService
                 ipAddress: $ipAddress,
             );
 
+            // Auto-mark matching unread registration notification as read.
+            $this->notificationService->markRegistrationReviewed($admin, $user->id);
+
             return $user->fresh('internProfile');
         });
     }
@@ -114,6 +118,9 @@ class RegistrationService
                 reason: $reason,
                 ipAddress: $ipAddress,
             );
+
+            // Auto-mark matching unread registration notification as read.
+            $this->notificationService->markRegistrationReviewed($admin, $user->id);
 
             return $user->fresh('internProfile');
         });

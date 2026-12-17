@@ -13,6 +13,7 @@ import { Fragment } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AdminNotificationsPopover } from "@/features/admin/notifications/AdminNotificationsPopover";
 
 interface HeaderProps {
   onOpenMobileMenu: () => void;
@@ -124,43 +125,46 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        {/* ponytail: static empty notifications popover; swap for query-backed list when notification endpoints ship */}
-        <Popover.Root>
-          <Popover.Trigger
-            aria-label="Notifications"
-            className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-accent data-[popup-open]:text-accent-foreground"
-          >
-            <Bell className="size-[18px]" />
-          </Popover.Trigger>
-          <Popover.Portal>
-            <Popover.Positioner sideOffset={10} align="end" className="z-50">
-              <Popover.Popup className="w-80 origin-top-right overflow-hidden rounded-xl border border-border bg-card shadow-lg ring-1 ring-black/5 outline-none transition-[opacity,transform] duration-200 ease-out data-[starting-style]:-translate-y-1.5 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:-translate-y-1.5 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 motion-reduce:transition-none">
-                <div className="flex items-center justify-between border-b border-border/80 px-4 py-3">
-                  <Popover.Title className="text-xs font-semibold text-foreground">
-                    Notifications
-                  </Popover.Title>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                    0 unread
-                  </span>
-                </div>
-                <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"
-                  >
-                    <BellOff className="size-4" />
-                  </span>
-                  <Popover.Description className="mt-2.5 text-xs font-medium text-foreground">
-                    No new notifications.
-                  </Popover.Description>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    You&apos;re all caught up for now.
-                  </p>
-                </div>
-              </Popover.Popup>
-            </Popover.Positioner>
-          </Popover.Portal>
-        </Popover.Root>
+        {user?.role === "admin" ? (
+          <AdminNotificationsPopover />
+        ) : (
+          <Popover.Root>
+            <Popover.Trigger
+              aria-label="Notifications"
+              className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-accent data-[popup-open]:text-accent-foreground"
+            >
+              <Bell className="size-[18px]" />
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Positioner sideOffset={10} align="end" className="z-50">
+                <Popover.Popup className="w-80 origin-top-right overflow-hidden rounded-xl border border-border bg-card shadow-lg ring-1 ring-black/5 outline-none transition-[opacity,transform] duration-200 ease-out data-[starting-style]:-translate-y-1.5 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:-translate-y-1.5 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 motion-reduce:transition-none">
+                  <div className="flex items-center justify-between border-b border-border/80 px-4 py-3">
+                    <Popover.Title className="text-xs font-semibold text-foreground">
+                      Notifications
+                    </Popover.Title>
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      0 unread
+                    </span>
+                  </div>
+                  <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"
+                    >
+                      <BellOff className="size-4" />
+                    </span>
+                    <Popover.Description className="mt-2.5 text-xs font-medium text-foreground">
+                      No new notifications.
+                    </Popover.Description>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      You&apos;re all caught up for now.
+                    </p>
+                  </div>
+                </Popover.Popup>
+              </Popover.Positioner>
+            </Popover.Portal>
+          </Popover.Root>
+        )}
 
         <span
           aria-hidden="true"
