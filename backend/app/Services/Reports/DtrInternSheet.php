@@ -51,15 +51,15 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
             [''],
             ['Intern Name', (string) $intern['printable_name'], 'Intern Code', (string) $intern['intern_code']],
             ['School', (string) ($intern['school'] ?? ''), 'Course', (string) ($intern['course'] ?? '')],
-            ['Period', "{$this->from} to {$this->to}", 'Required Hours', (float) $intern['required_hours']],
+            ['Period', CarbonImmutable::parse($this->from, 'Asia/Manila')->format('j F Y').' – '.CarbonImmutable::parse($this->to, 'Asia/Manila')->format('j F Y'), 'Required Hours', (float) $intern['required_hours']],
             [''],
             [
                 'Date',
                 'Day',
-                'AM Arrival',
-                'AM Departure',
-                'PM Arrival',
-                'PM Departure',
+                'Time-In',
+                'Lunch Time-Out',
+                'Lunch Time-In',
+                'Time-Out',
                 'Rendered Hours',
                 'Credited Hours',
                 'Undertime',
@@ -83,7 +83,7 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
             $statusLabel = AttendanceStatus::tryFrom($status)?->label() ?? ucfirst($status);
 
             $rows[] = [
-                $date->toDateString(),
+                $date->format('j F Y'),
                 $date->format('D'),
                 $this->formatTime($entry['morning_in']),
                 $this->formatTime($entry['morning_out']),
@@ -159,6 +159,6 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
 
         return CarbonImmutable::parse((string) $timestamp)
             ->setTimezone('Asia/Manila')
-            ->format('h:i a');
+            ->format('g:i A');
     }
 }

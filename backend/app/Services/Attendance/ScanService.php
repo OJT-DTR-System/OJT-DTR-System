@@ -18,6 +18,7 @@ use App\Models\QrCode;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Services\Hours\OjtProgressService;
+use App\Services\NotificationService;
 use App\Services\Schedule\ScheduleService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -27,10 +28,14 @@ use Illuminate\Support\Facades\DB;
 class ScanService
 {
     /**
-     * Minimum seconds between Morning Out and Afternoon In so a single camera flash
-     * cannot fire twice, while still allowing immediate afternoon scan after missed AM Out.
+     * Minimum seconds to prevent accidental double-flash scans once an out window opens.
      */
     private const int INTER_SESSION_COOLDOWN_SECONDS = 5;
+
+    /**
+     * Minimum seconds required between Morning Out (lunch-out) and Afternoon In (lunch-in).
+     */
+    private const int MIN_LUNCH_BREAK_GAP_SECONDS = 120;
 
     public function __construct(
         private readonly ScheduleService $scheduleService,
@@ -39,6 +44,7 @@ class ScanService
         private readonly LateCalculator $lateCalculator,
         private readonly DaySummaryService $daySummaryService,
         private readonly OjtProgressService $ojtProgressService,
+        private readonly NotificationService $notificationService,
     ) {}
 
     /**
@@ -194,7 +200,13 @@ class ScanService
 
             $isLate = $this->lateCalculator->isLate($manilaNow, $schedule, $session);
             $creditedAt = $this->creditedTimeResolver->creditTimestamp($manilaNow, $session, $schedule);
-            $isLateOutScan = $this->creditedTimeResolver->isLateOutTimestamp($manilaNow, $session, $schedule, ScanMethod::Qr);
+            $isLateOutScan = false;
+            [$warning, $flaggedForReview, $flagReason] = $this->evaluateScanFlag(
+                $manilaNow,
+                $session,
+                $schedule,
+                $effectiveScans,
+            );
 
             if ($day === null) {
                 $day = AttendanceDay::create([
@@ -237,6 +249,16 @@ class ScanService
             $this->daySummaryService->recalculate($day);
             $this->ojtProgressService->recalculate($lockedIntern, $manilaNow);
 
+            if ($flaggedForReview && $flagReason !== null) {
+                $this->notificationService->notifyAdminsOfFlaggedScan(
+                    intern: $lockedIntern,
+                    internName: $displayName,
+                    session: $session,
+                    recordedAtManila: $manilaNow,
+                    reason: $flagReason,
+                );
+            }
+
             return new ScanResult(
                 state: ScanResultState::Success,
                 internName: $displayName,
@@ -249,6 +271,8 @@ class ScanService
                 isLateOutScan: $isLateOutScan,
                 workDate: $workDate,
                 scanId: $scan->id,
+                warning: $warning,
+                flaggedForReview: $flaggedForReview,
             );
         });
     }
@@ -336,7 +360,8 @@ class ScanService
      * time since it is shorter than the allowed cooldown, or null when the scan may proceed.
      *
      * Uses min_scan_gap_minutes for early In -> Out before the scheduled out window opens,
-     * and drops to the 5-second camera-bounce cooldown once the out window opens (or for AM Out -> PM In).
+     * drops to the 5-second camera-bounce cooldown once the out window opens,
+     * and enforces the 2-minute minimum lunch break gap for AM Out -> PM In.
      *
      * @param  array<string, AttendanceScan>  $effectiveScans
      * @return ?array{session: AttendanceSession, retry_after_seconds: int}
@@ -364,7 +389,7 @@ class ScanService
                     ? $outWindowCooldown
                     : $inToOutGapSeconds,
             ],
-            AttendanceSession::AfternoonIn => [AttendanceSession::MorningOut, self::INTER_SESSION_COOLDOWN_SECONDS],
+            AttendanceSession::AfternoonIn => [AttendanceSession::MorningOut, self::MIN_LUNCH_BREAK_GAP_SECONDS],
             AttendanceSession::MorningIn => [null, 0],
         };
 
@@ -383,6 +408,60 @@ class ScanService
             'session' => $previousSession,
             'retry_after_seconds' => max(1, $minGapSeconds - $elapsedSeconds),
         ];
+    }
+
+    /**
+     * Evaluate whether a successful scan warrants a kiosk warning and admin review flag (TC-62, TC-64).
+     *
+     * @param  array<string, AttendanceScan>  $effectiveScans
+     * @return array{0: ?string, 1: bool, 2: ?string}
+     */
+    private function evaluateScanFlag(
+        CarbonImmutable $manilaNow,
+        AttendanceSession $session,
+        WorkSchedule $schedule,
+        array $effectiveScans,
+    ): array {
+        $lunchStart = CarbonImmutable::parse("{$manilaNow->toDateString()} {$schedule->morning_out_opens}", 'Asia/Manila');
+
+        // TC-62 (before 12:00 PM): first scan within 60 minutes before lunch warns intern and flags admin.
+        if (
+            $session === AttendanceSession::MorningIn
+            && $manilaNow->greaterThanOrEqualTo($lunchStart->subHour())
+        ) {
+            return [
+                'Recorded as Morning Time-In. Scan again for Morning Out to credit hours, or request an Admin DTR correction if you missed your earlier Time-In.',
+                true,
+                'Late Morning Time-In near lunch window',
+            ];
+        }
+
+        // TC-62 / TC-56 (at/after 12:00 PM with no morning scans): recorded as Afternoon In with warning & admin flag.
+        if (
+            $session === AttendanceSession::AfternoonIn
+            && ! isset($effectiveScans[AttendanceSession::MorningIn->value])
+            && ! isset($effectiveScans[AttendanceSession::MorningOut->value])
+        ) {
+            return [
+                'No Morning Time-In found. Recorded as Afternoon Time-In — request an Admin DTR correction for your missed morning.',
+                true,
+                'Afternoon Time-In recorded with no Morning attendance',
+            ];
+        }
+
+        // TC-64: allow early Morning Out past cooldown, but flag scans more than 30 minutes before lunch for admin review.
+        if (
+            $session === AttendanceSession::MorningOut
+            && $manilaNow->lessThan($lunchStart->subMinutes(30))
+        ) {
+            return [
+                'Early Morning Time-Out recorded and flagged for Admin review.',
+                true,
+                'Early Morning Time-Out before scheduled lunch window',
+            ];
+        }
+
+        return [null, false, null];
     }
 
     /**

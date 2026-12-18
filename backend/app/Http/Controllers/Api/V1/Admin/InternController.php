@@ -39,7 +39,9 @@ class InternController extends Controller
             perPage: $perPage,
         );
 
-        return UserResource::collection($interns);
+        return UserResource::collection($interns)->additional([
+            'summary' => $this->internService->getProgressSummary(),
+        ]);
     }
 
     public function show(User $intern): UserResource

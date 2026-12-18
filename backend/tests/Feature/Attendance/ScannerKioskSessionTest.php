@@ -77,7 +77,25 @@ afterEach(function (): void {
     CarbonImmutable::setTestNow();
 });
 
-it('serves fixed scanner kiosk endpoints directly without claim tokens or expiry', function (): void {
+it('blocks unauthenticated and non-admin callers from fixed scanner kiosk endpoints', function (): void {
+    $admin = createKioskAdmin();
+    createKioskSchedule($admin);
+    $qr = createApprovedKioskIntern($admin);
+
+    // Unauthenticated callers are blocked from fixed /scanner endpoints.
+    $this->getJson('/api/v1/scanner/status')->assertUnauthorized();
+    $this->getJson('/api/v1/scanner/bootstrap')->assertUnauthorized();
+    $this->postJson('/api/v1/scanner/scan', ['token' => $qr->token])->assertUnauthorized();
+    $this->getJson('/api/v1/scanner/recent')->assertUnauthorized();
+
+    // Intern role is forbidden from accessing /scanner endpoints.
+    $internUser = $qr->internProfile->user;
+    $internToken = $internUser->createToken('web')->plainTextToken;
+    $this->withToken($internToken)->getJson('/api/v1/scanner/status')->assertForbidden();
+    $this->withToken($internToken)->postJson('/api/v1/scanner/scan', ['token' => $qr->token])->assertForbidden();
+});
+
+it('serves fixed scanner kiosk endpoints to authenticated admins with no expiry or claim tokens', function (): void {
     $mondayManila = CarbonImmutable::create(2026, 6, 15, 8, 5, 0, 'Asia/Manila');
     Carbon::setTestNow($mondayManila);
     CarbonImmutable::setTestNow($mondayManila);
@@ -86,31 +104,35 @@ it('serves fixed scanner kiosk endpoints directly without claim tokens or expiry
     createKioskSchedule($admin);
     $qr = createApprovedKioskIntern($admin);
 
-    // Kiosk status and bootstrap work directly on the fixed /scanner endpoints with authoritative server time.
-    $this->getJson('/api/v1/scanner/status')
+    // Authenticated admin accesses fixed /scanner endpoints with no expiry or claim token.
+    $adminWebToken = $admin->createToken('web', ['admin:full'])->plainTextToken;
+
+    $this->withToken($adminWebToken)
+        ->getJson('/api/v1/scanner/status')
         ->assertOk()
         ->assertJsonPath('data.active', true)
         ->assertJsonPath('data.expires_at', null)
         ->assertJsonPath('data.server_time', $mondayManila->toIso8601String())
         ->assertJsonPath('data.server_timestamp_ms', $mondayManila->getTimestampMs());
 
-    $this->getJson('/api/v1/scanner/bootstrap')
+    $this->withToken($adminWebToken)
+        ->getJson('/api/v1/scanner/bootstrap')
         ->assertOk()
         ->assertJsonPath('data.session_expires_at', null)
         ->assertJsonPath('data.server_time', $mondayManila->toIso8601String())
         ->assertJsonPath('data.server_timestamp_ms', $mondayManila->getTimestampMs());
 
-    // Kiosk scans record attendance directly without needing a generated link or admin token.
-    $this->postJson('/api/v1/scanner/scan', ['token' => $qr->token])
+    $this->withToken($adminWebToken)
+        ->postJson('/api/v1/scanner/scan', ['token' => $qr->token])
         ->assertOk()
         ->assertJsonPath('data.state', 'success');
 
-    $this->getJson('/api/v1/scanner/recent')
+    $this->withToken($adminWebToken)
+        ->getJson('/api/v1/scanner/recent')
         ->assertOk()
         ->assertJsonCount(1, 'data');
 
     // Admin session status reports always active with no expiry and reflects latest scan time.
-    $adminWebToken = $admin->createToken('web', ['admin:full'])->plainTextToken;
     $this->withToken($adminWebToken)
         ->getJson('/api/v1/admin/scanner/session')
         ->assertOk()

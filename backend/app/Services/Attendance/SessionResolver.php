@@ -35,6 +35,7 @@ class SessionResolver
         $date = $localTime->toDateString();
         $lunchStart = $this->parseWindowTime($date, $schedule->morning_out_opens);
         $afternoonInOpens = $this->parseWindowTime($date, $schedule->afternoon_in_opens);
+        $afternoonOutOpens = $this->parseWindowTime($date, $schedule->afternoon_out_opens);
         $dayCloses = $this->parseWindowTime($date, $schedule->day_closes);
 
         // Reject scans strictly after day_closes.
@@ -42,18 +43,14 @@ class SessionResolver
             return null;
         }
 
-        // Morning-absent exception for Full Day: if no morning scan exists at or after lunch start,
-        // morning stays blank (absent) and scans at or after afternoon_in_opens fill afternoon slots.
+        // Morning-absent exception for Full Day (TC-56): if no morning scan exists at or after lunch start
+        // (morning_out_opens), morning stays blank and scans fill Afternoon In, then Afternoon Out.
         $hasMorningIn = isset($effectiveScans[AttendanceSession::MorningIn->value]);
         $hasMorningOut = isset($effectiveScans[AttendanceSession::MorningOut->value]);
 
         if ($arrangement === AttendanceArrangement::FullDay && ! $hasMorningIn && ! $hasMorningOut) {
             if ($localTime->lessThan($lunchStart)) {
                 return AttendanceSession::MorningIn;
-            }
-
-            if ($localTime->lessThan($afternoonInOpens)) {
-                return null;
             }
 
             if (! isset($effectiveScans[AttendanceSession::AfternoonIn->value])) {
@@ -80,12 +77,14 @@ class SessionResolver
             return null;
         }
 
-        // Enforce time gates for opening Morning In (before lunch) and Afternoon In (at or after afternoon_in_opens).
+        // Enforce time gates for opening Morning In (before lunch) and Afternoon In (open..before afternoon_out_opens, TC-83).
         // Morning Out and Afternoon Out are always eligible up to day_closes (in-to-out cooldown handled by ScanService).
         return match ($nextSession) {
             AttendanceSession::MorningIn => $localTime->lessThan($lunchStart) ? AttendanceSession::MorningIn : null,
             AttendanceSession::MorningOut => AttendanceSession::MorningOut,
-            AttendanceSession::AfternoonIn => $localTime->greaterThanOrEqualTo($afternoonInOpens) ? AttendanceSession::AfternoonIn : null,
+            AttendanceSession::AfternoonIn => $localTime->greaterThanOrEqualTo($afternoonInOpens) && $localTime->lessThan($afternoonOutOpens)
+                ? AttendanceSession::AfternoonIn
+                : null,
             AttendanceSession::AfternoonOut => AttendanceSession::AfternoonOut,
         };
     }

@@ -31,49 +31,25 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { dashboardApi } from "@/lib/api/endpoints/dashboard";
+import {
+  formatManilaDate,
+  formatManilaDateTime,
+  formatManilaFullDate,
+  getManilaTodayIso,
+} from "@/lib/date/manila";
 import { cn } from "@/lib/utils";
 import type { User } from "@/types/auth";
 
-/* Module-scoped formatters anchored to Asia/Manila */
-const TODAY_MANILA_FORMATTER = new Intl.DateTimeFormat("en-PH", {
-  timeZone: "Asia/Manila",
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
-const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat("en-PH", {
-  timeZone: "Asia/Manila",
-  month: "short",
-  day: "numeric",
-});
-
-const ACTIVITY_TIME_FORMATTER = new Intl.DateTimeFormat("en-PH", {
-  timeZone: "Asia/Manila",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
 function getTodayManilaLabel(): string {
-  return TODAY_MANILA_FORMATTER.format(new Date());
+  return formatManilaFullDate(getManilaTodayIso());
 }
 
 function formatShortDate(isoDate: string): string {
-  const parsed = new Date(`${isoDate}T00:00:00+08:00`);
-  return Number.isNaN(parsed.getTime())
-    ? isoDate
-    : SHORT_DATE_FORMATTER.format(parsed);
+  return formatManilaDate(isoDate);
 }
 
 function formatActivityTimestamp(isoTimestamp: string | null): string {
-  if (!isoTimestamp) return "—";
-  const parsed = new Date(isoTimestamp);
-  return Number.isNaN(parsed.getTime())
-    ? isoTimestamp
-    : ACTIVITY_TIME_FORMATTER.format(parsed);
+  return formatManilaDateTime(isoTimestamp);
 }
 
 /* Convert dot-notation audit action keys into readable titles */

@@ -24,5 +24,7 @@ final readonly class ScanResult
         public ?string $workDate = null,
         public ?int $scanId = null,
         public ?int $retryAfterSeconds = null,
+        public ?string $warning = null,
+        public bool $flaggedForReview = false,
     ) {}
 }

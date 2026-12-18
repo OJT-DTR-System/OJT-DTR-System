@@ -99,7 +99,11 @@ export const appRoutes: RouteObject[] = [
   {
     element: <RootLayout />,
     children: [
-      { path: "/scanner", element: <ScannerPage /> },
+      {
+        path: "/scanner",
+        element: <ProtectedRoute allowedRole="admin" />,
+        children: [{ index: true, element: <ScannerPage /> }],
+      },
       {
         element: <KioskLockGuard />,
         children: [

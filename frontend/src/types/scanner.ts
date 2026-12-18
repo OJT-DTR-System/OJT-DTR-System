@@ -33,14 +33,30 @@ export interface ScanResult {
   work_date: string | null
   scan_id: number | null
   retry_after_seconds?: number | null
+  warning?: string | null
+  flagged_for_review?: boolean
 }
 
 export interface ScannerBootstrap {
   active_schedule: WorkSchedule | null
   recent_scans: ScanResult[]
   session_expires_at?: string | null
+  timezone?: string
   server_time?: string
   server_timestamp_ms?: number
+}
+
+export interface FailedScanLogItem {
+  id: number
+  recorded_at: string
+  recorded_time: string
+  work_date: string
+  reason: string
+  token_preview: string | null
+  intern_code: string | null
+  intern_name: string | null
+  ip_address: string | null
+  recorded_by_name: string | null
 }
 
 export type ScannerSessionStatus = 'inactive' | 'pending' | 'active'

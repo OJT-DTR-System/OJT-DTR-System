@@ -277,3 +277,68 @@ it('includes credited OJT progress and remaining hours on the admin intern list 
         ->assertJsonPath('data.intern_profile.remaining_hours', 400)
         ->assertJsonPath('data.intern_profile.progress_percent', 20);
 });
+
+it('includes completed DTR and OJT progress summary on admin interns index (TC-145)', function (): void {
+    $admin = User::factory()->admin()->create();
+    Sanctum::actingAs($admin);
+
+    $today = Carbon\CarbonImmutable::now('Asia/Manila')->toDateString();
+    $schedule = App\Models\WorkSchedule::create([
+        'name' => 'Default Schedule',
+        'effective_from' => '2026-01-01',
+        'working_days' => '1,2,3,4,5',
+        'morning_in_opens' => '07:00:00',
+        'morning_in_late_after' => '08:00:00',
+        'morning_out_opens' => '12:00:00',
+        'afternoon_in_opens' => '12:45:00',
+        'afternoon_start' => '13:00:00',
+        'afternoon_in_late_after' => '13:15:00',
+        'afternoon_out_opens' => '18:00:00',
+        'day_closes' => '19:00:00',
+        'grace_minutes' => 0,
+        'min_scan_gap_minutes' => 10,
+        'required_minutes_per_day' => 600,
+        'max_minutes_per_day' => 600,
+        'created_by' => $admin->id,
+    ]);
+
+    $activeIntern1 = User::factory()->intern()->create(['account_status' => AccountStatus::Active]);
+    $profile1 = InternProfile::factory()->for($activeIntern1)->create([
+        'intern_code' => 'OJT-2026-9001',
+        'ojt_status' => OjtStatus::Ongoing,
+    ]);
+
+    $activeIntern2 = User::factory()->intern()->create(['account_status' => AccountStatus::Active]);
+    $profile2 = InternProfile::factory()->for($activeIntern2)->create([
+        'intern_code' => 'OJT-2026-9002',
+        'ojt_status' => OjtStatus::Completed,
+    ]);
+
+    AttendanceDay::create([
+        'intern_profile_id' => $profile1->id,
+        'work_date' => $today,
+        'work_schedule_id' => $schedule->id,
+        'arrangement' => AttendanceArrangement::FullDay,
+        'rendered_minutes' => 480,
+        'undertime_minutes' => 0,
+        'status' => AttendanceStatus::Present,
+    ]);
+
+    AttendanceDay::create([
+        'intern_profile_id' => $profile2->id,
+        'work_date' => $today,
+        'work_schedule_id' => $schedule->id,
+        'arrangement' => AttendanceArrangement::FullDay,
+        'rendered_minutes' => 0,
+        'undertime_minutes' => 0,
+        'status' => AttendanceStatus::Incomplete,
+    ]);
+
+    $this->getJson('/api/v1/admin/interns')
+        ->assertOk()
+        ->assertJsonPath('summary.total_interns', 2)
+        ->assertJsonPath('summary.active_interns', 2)
+        ->assertJsonPath('summary.completed_ojt', 1)
+        ->assertJsonPath('summary.today_completed_dtr', 1)
+        ->assertJsonPath('summary.today_incomplete_dtr', 1);
+});

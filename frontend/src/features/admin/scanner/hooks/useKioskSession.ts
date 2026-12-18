@@ -6,10 +6,17 @@ import {
 } from "@/lib/api/endpoints/scanner";
 
 const SERVER_TIME_RESYNC_MS = 5 * 60_000;
+export const MAX_CLOCK_DRIFT_MS = 2 * 60_000;
 
 export interface ServerTimeAnchor {
   serverMs: number;
   perfMs: number;
+}
+
+export interface ClockAlert {
+  kind: "unavailable" | "drift";
+  message: string;
+  driftSeconds?: number;
 }
 
 /* Compute current server time from monotonic performance.now() so OS clock changes cannot skew it */
@@ -29,6 +36,7 @@ export function useKioskSession() {
   );
   const [serverTimeAnchor, setServerTimeAnchor] =
     useState<ServerTimeAnchor | null>(null);
+  const [clockAlert, setClockAlert] = useState<ClockAlert | null>(null);
 
   /* Lock this browser/tab to kiosk mode immediately so navigating to /admin or /login returns 403 */
   useEffect(() => {
@@ -48,7 +56,7 @@ export function useKioskSession() {
     refetchInterval: SERVER_TIME_RESYNC_MS,
   });
 
-  /* Anchor kiosk clock to server timestamp using monotonic performance.now() */
+  /* Anchor kiosk clock to server timestamp using monotonic performance.now() and detect clock drift/failure (TC-179) */
   useEffect(() => {
     if (!bootstrapData) return;
 
@@ -60,11 +68,32 @@ export function useKioskSession() {
           ? Date.parse(bootstrapData.server_time)
           : Number.NaN;
 
-    if (!Number.isNaN(parsedServerMs)) {
-      setServerTimeAnchor({
-        serverMs: parsedServerMs,
-        perfMs: performance.now(),
+    if (Number.isNaN(parsedServerMs)) {
+      setServerTimeAnchor(null);
+      setClockAlert({
+        kind: "unavailable",
+        message:
+          "Authoritative server time is unavailable. Scanning is paused — do not rely on device clock.",
       });
+      return;
+    }
+
+    setServerTimeAnchor({
+      serverMs: parsedServerMs,
+      perfMs: performance.now(),
+    });
+
+    const driftMs = Math.abs(Date.now() - parsedServerMs);
+    if (driftMs > MAX_CLOCK_DRIFT_MS) {
+      const driftSeconds = Math.round(driftMs / 1000);
+      setClockAlert({
+        kind: "drift",
+        driftSeconds,
+        message:
+          "Clock discrepancy detected between kiosk and server. Attendance continues using authoritative server time — check server/device clock sync.",
+      });
+    } else {
+      setClockAlert(null);
     }
   }, [bootstrapData, dataUpdatedAt]);
 
@@ -150,6 +179,7 @@ export function useKioskSession() {
 
   return {
     activeSchedule,
+    clockAlert,
     handleToggleFullscreen,
     isBootstrapConnectionError,
     isBootstrapFetching,

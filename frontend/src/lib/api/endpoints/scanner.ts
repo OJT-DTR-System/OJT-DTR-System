@@ -1,7 +1,8 @@
 import { queryOptions } from '@tanstack/react-query'
 import { apiClient, getAuthToken } from '@/lib/api/client'
-import type { ResourceEnvelope } from '@/types/api'
+import type { PaginatedResponse, ResourceEnvelope } from '@/types/api'
 import type {
+  FailedScanLogItem,
   ScannerBootstrap,
   ScannerSession,
   ScanResult,
@@ -29,10 +30,7 @@ export function clearKioskLock(): void {
   window.localStorage.removeItem(KIOSK_LOCK_STORAGE_KEY)
 }
 
-/* Strip any admin web bearer token so /scanner requests remain isolated */
-const KIOSK_ISOLATED_HEADERS: HeadersInit = { Authorization: '' }
-
-/* Fixed public scanner URL helper */
+/* Fixed authenticated scanner URL helper */
 export function buildFixedScannerUrl(): string {
   const origin =
     typeof window !== 'undefined'
@@ -46,7 +44,6 @@ export const scannerApi = {
   bootstrap: async (): Promise<ScannerBootstrap> => {
     const response = await apiClient.get<ResourceEnvelope<ScannerBootstrap>>(
       '/scanner/bootstrap',
-      { headers: KIOSK_ISOLATED_HEADERS },
     )
     return response.data
   },
@@ -56,7 +53,6 @@ export const scannerApi = {
     const response = await apiClient.post<ResourceEnvelope<ScanResult>>(
       '/scanner/scan',
       { token },
-      { headers: KIOSK_ISOLATED_HEADERS },
     )
     return response.data
   },
@@ -64,7 +60,6 @@ export const scannerApi = {
   recent: async (): Promise<ScanResult[]> => {
     const response = await apiClient.get<ResourceEnvelope<ScanResult[]>>(
       '/scanner/recent',
-      { headers: KIOSK_ISOLATED_HEADERS },
     )
     return response.data
   },
@@ -84,6 +79,18 @@ export const scannerApi = {
     )
     return response.data
   },
+
+  /* Fetch persisted failed, invalid, or rate-limited QR scan attempts (TC-141) */
+  listFailedScans: (params: { date?: string; reason?: string; per_page?: number } = {}) => {
+    const searchParams = new URLSearchParams()
+    if (params.date) searchParams.set('date', params.date)
+    if (params.reason) searchParams.set('reason', params.reason)
+    if (params.per_page) searchParams.set('per_page', String(params.per_page))
+    const qs = searchParams.toString()
+    return apiClient.get<PaginatedResponse<FailedScanLogItem>>(
+      `/admin/scanner/failed-scans${qs ? `?${qs}` : ''}`,
+    )
+  },
 }
 
 /* Shared TanStack Query config for ScannerPage hydration */
@@ -100,4 +107,12 @@ export const adminScannerRecentQueryOptions = () =>
     queryKey: ['admin', 'scanner', 'recent'] as const,
     queryFn: () => scannerApi.adminRecent(),
     staleTime: 5_000,
+  })
+
+/* Shared TanStack Query config for persisted failed QR scan attempts */
+export const adminFailedScansQueryOptions = (perPage = 10) =>
+  queryOptions({
+    queryKey: ['admin', 'scanner', 'failed-scans', { perPage }] as const,
+    queryFn: () => scannerApi.listFailedScans({ per_page: perPage }),
+    staleTime: 10_000,
   })

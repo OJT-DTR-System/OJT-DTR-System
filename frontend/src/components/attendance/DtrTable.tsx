@@ -150,20 +150,10 @@ function ScanSlotCell({
     )
   }
 
-  const creditedTime = slot.credited_time ?? slot.recorded_time
-
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums text-foreground">
       <span className="whitespace-nowrap">{slot.recorded_time}</span>
       {slot.is_late && <LateBadge />}
-      {slot.is_late_out_scan && (
-        <span
-          title={`Scanned late at ${slot.recorded_time}; counted until ${creditedTime}. Request an admin edit only if needed.`}
-          className="inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--status-warning)_36%,transparent)] bg-[color-mix(in_srgb,var(--status-warning)_14%,var(--card))] px-1.5 py-0.5 text-xs font-semibold leading-none text-[color-mix(in_srgb,var(--status-warning)_48%,var(--dswd-navy))]"
-        >
-          Late Out
-        </span>
-      )}
       {slot.method !== 'qr' && (
         <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium leading-none text-foreground">
           {METHOD_LABELS[slot.method]}
@@ -200,10 +190,10 @@ export function DtrTable({
             <thead>
               <tr className="border-b border-border bg-muted/40 text-muted-foreground">
                 <th className="px-4 py-2.5 font-medium">Date</th>
-                <th className="px-3 py-2.5 font-medium">AM In</th>
-                <th className="px-3 py-2.5 font-medium">AM Out</th>
-                <th className="px-3 py-2.5 font-medium">PM In</th>
-                <th className="px-3 py-2.5 font-medium">PM Out</th>
+                <th className="px-3 py-2.5 font-medium">Time-In</th>
+                <th className="px-3 py-2.5 font-medium">Lunch Time-Out</th>
+                <th className="px-3 py-2.5 font-medium">Lunch Time-In</th>
+                <th className="px-3 py-2.5 font-medium">Time-Out</th>
                 <th className="py-2.5 pl-3 pr-6 text-right font-medium">
                   Hours
                 </th>
@@ -284,16 +274,16 @@ export function DtrTable({
                 Date
               </th>
               <th scope="col" className="px-3 py-2.5 font-medium">
-                AM In
+                Time-In
               </th>
               <th scope="col" className="px-3 py-2.5 font-medium">
-                AM Out
+                Lunch Time-Out
               </th>
               <th scope="col" className="px-3 py-2.5 font-medium">
-                PM In
+                Lunch Time-In
               </th>
               <th scope="col" className="px-3 py-2.5 font-medium">
-                PM Out
+                Time-Out
               </th>
               <th scope="col" className="py-2.5 pl-3 pr-6 text-right font-medium">
                 Hours
@@ -457,7 +447,7 @@ export function DtrTable({
 
               <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
-                  <div className="text-xs text-muted-foreground">AM In</div>
+                  <div className="text-xs text-muted-foreground">Time-In</div>
                   <div className="mt-0.5">
                     <ScanSlotCell
                       slot={record.morning_in}
@@ -467,7 +457,7 @@ export function DtrTable({
                 </div>
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
                   <div className="text-xs text-muted-foreground">
-                    AM Out
+                    Lunch Time-Out
                   </div>
                   <div className="mt-0.5">
                     <ScanSlotCell
@@ -477,7 +467,7 @@ export function DtrTable({
                   </div>
                 </div>
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
-                  <div className="text-xs text-muted-foreground">PM In</div>
+                  <div className="text-xs text-muted-foreground">Lunch Time-In</div>
                   <div className="mt-0.5">
                     <ScanSlotCell
                       slot={record.afternoon_in}
@@ -487,7 +477,7 @@ export function DtrTable({
                 </div>
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
                   <div className="text-xs text-muted-foreground">
-                    PM Out
+                    Time-Out
                   </div>
                   <div className="mt-0.5">
                     <ScanSlotCell

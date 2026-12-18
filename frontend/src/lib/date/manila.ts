@@ -1,19 +1,25 @@
 const MANILA_TIMEZONE = 'Asia/Manila'
 
-const dateFormatter = new Intl.DateTimeFormat('en-PH', {
+const dateFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: MANILA_TIMEZONE,
-  year: 'numeric',
-  month: 'short',
   day: 'numeric',
+  month: 'long',
+  year: 'numeric',
 })
 
-const dateTimeFormatter = new Intl.DateTimeFormat('en-PH', {
+const fullDateFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: MANILA_TIMEZONE,
-  year: 'numeric',
-  month: 'short',
+  weekday: 'long',
   day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
+
+const timeFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: MANILA_TIMEZONE,
   hour: 'numeric',
   minute: '2-digit',
+  hour12: true,
 })
 
 const weekdayFormatter = new Intl.DateTimeFormat('en-PH', {
@@ -35,11 +41,25 @@ export function formatManilaDate(value: string | null | undefined): string {
   return dateFormatter.format(date)
 }
 
+export function formatManilaFullDate(value: string | null | undefined): string {
+  if (!value) return '—'
+  const date = value.length === 10 ? new Date(`${value}T00:00:00+08:00`) : new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return fullDateFormatter.format(date)
+}
+
+export function formatManilaTime(value: string | null | undefined): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return timeFormatter.format(date)
+}
+
 export function formatManilaDateTime(value: string | null | undefined): string {
   if (!value) return '—'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return dateTimeFormatter.format(date)
+  return `${dateFormatter.format(date)}, ${timeFormatter.format(date)}`
 }
 
 export function formatManilaWeekday(value: string | null | undefined): string {

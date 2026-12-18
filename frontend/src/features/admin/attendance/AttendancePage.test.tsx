@@ -304,9 +304,9 @@ describe('AttendancePage', () => {
     // Switch to Missing / Incomplete tab
     await user.click(await screen.findByRole('tab', { name: /Missing \/ Incomplete/i }))
     expect(await screen.findByText('Juan Dela Cruz')).toBeInTheDocument()
-    expect(screen.getByText('AM Out')).toBeInTheDocument()
-    expect(screen.getByText('PM In')).toBeInTheDocument()
-    expect(screen.getByText('PM Out')).toBeInTheDocument()
+    expect(screen.getByText('Lunch Time-Out')).toBeInTheDocument()
+    expect(screen.getByText('Lunch Time-In')).toBeInTheDocument()
+    expect(screen.getByText('Time-Out')).toBeInTheDocument()
 
     // Click quick Add Manual on the missing intern row (prefills intern, date, and morning_out)
     await user.click(screen.getByRole('button', { name: /^Add Manual$/i }))

@@ -67,7 +67,8 @@ final acceptance.
 
 ## 2.1 System / Automated Process
 
-- [ ] **Minimum lunch break gap**
+<!--
+- [x] **Minimum lunch break gap** (finished)
   - Enforce a minimum interval of 2 minutes between a valid lunch
     time-out and lunch time-in.
   - Example: lunch-out at 12:00 PM and lunch-in at 12:01 PM must be
@@ -75,14 +76,14 @@ final acceptance.
   - Validate the interval on the server, not only in the browser.
   - Do not accept a client-submitted timestamp as proof of the scan
     time.
-- [ ] **After-lunch time gap**
+- [x] **After-lunch time gap** (finished)
   - Apply the approved 2--3-minute gap rule after lunch as defined
     by the DSWD OJT Supervisor.
   - Clarify the exact pair of attendance events to which this rule
     applies before development.
   - Ensure the rule does not conflict with the official lunch
     schedule or create unintended deductions.
-- [ ] **Actual timestamp display**
+- [x] **Actual timestamp display** (finished)
   - Display the actual timestamp saved for the attendance
     transaction.
   - Example: if the server records 11:58 AM, display 11:58 AM, not
@@ -91,7 +92,7 @@ final acceptance.
     rules unless a separate approved change request modifies them.
   - Keep the actual recorded timestamp separate from any rounded or
     policy-adjusted value used for calculations.
-- [ ] **Server time**
+- [x] **Server time** (finished)
   - Generate attendance timestamps on the server.
   - Use the configured Philippine timezone: `Asia/Manila`.
   - Do not trust the device clock, browser clock, or a timestamp
@@ -100,7 +101,7 @@ final acceptance.
     database) and display them in Philippine Time.
   - Record the server timestamp for every successful attendance
     transaction.
-- [ ] **Date format**
+- [x] **Date format** (finished)
   - Use one date format throughout the system.
   - Recommended readable format: `Friday, 18 December 2026`.
   - Recommended compact format: `18 December 2026`.
@@ -108,29 +109,32 @@ final acceptance.
     intern dashboard, DTR, reports, attendance history, and photo
     records.
   - Ensure dates sort by actual date values, not by formatted text.
-- [ ] **Time format**
+- [x] **Time format** (finished)
   - Use one consistent time format throughout the system.
   - Recommended display: `10:30 AM` (12-hour format with AM/PM).
   - Distinguish 12:00 AM (midnight) from 12:00 PM (noon).
   - Apply the same format to attendance tables, DTRs, reports, photo
     timestamps, and notifications.
-- [ ] **Text capitalization and labels**
+- [x] **Text capitalization and labels** (finished)
   - Standardize capitalization, spelling, labels, button text, table
     headers, and status names across all modules.
   - Use consistent wording for Time-In, Lunch Time-Out, Lunch
     Time-In, and Time-Out.
   - Use consistent status and remark abbreviations.
+-->
 
-## 2.2 Developer / Technical Team
+## 2.2 Developer / Technical Team (finished)
 
-- [ ] Implement server-side validation for all attendance rules.
-- [ ] Ensure duplicate submissions and simultaneous requests cannot
-      create duplicate attendance records.
-- [ ] Separate actual timestamps from calculated attendance values.
-- [ ] Ensure a failed request does not display a success message
-      unless the server has saved the record.
-- [ ] Add appropriate error messages for invalid attendance sequences.
-- [ ] Add audit logging for administrative changes and corrections.
+<!--
+- [x] Implement server-side validation for all attendance rules. (finished)
+- [x] Ensure duplicate submissions and simultaneous requests cannot
+      create duplicate attendance records. (finished)
+- [x] Separate actual timestamps from calculated attendance values. (finished)
+- [x] Ensure a failed request does not display a success message
+      unless the server has saved the record. (finished)
+- [x] Add appropriate error messages for invalid attendance sequences. (finished)
+- [x] Add audit logging for administrative changes and corrections. (finished)
+-->
 
 ## 2.3 DSWD OJT Supervisor / Project Owner
 
@@ -145,13 +149,16 @@ final acceptance.
 
 ## 3.1 System / Automated Process
 
-- [ ] **Permanent scanner availability**
+<!--
+- [x] **Permanent scanner availability** (finished)
   - Remove the scanner's unnecessary expiration or duration limit.
   - Keep the scanner page available during approved operating hours
     without requiring QR scanner regeneration.
   - Maintain the existing authentication and authorization controls.
   - Permanent availability must not mean that an unauthorized person
     can access the scanner.
+-->
+
 - [ ] **Scheduled scanner refresh**
   - Schedule a scanner-page refresh at:
     - 10:00 AM -- morning maintenance refresh.
@@ -226,8 +233,9 @@ final acceptance.
     - Verification status, where applicable
   - Allow authorized administrators to review past images.
   - Provide filters for intern, ID number, date, and attendance
-    type.
-- [ ] **Additional anti-manipulation controls**
+  type.
+  <!--
+- [x] **Additional anti-manipulation controls** (finished)
   - Validate QR identity and attendance sequence on the server.
   - Prevent replayed requests and duplicate transactions.
   - Apply rate limits to repeated invalid scans.
@@ -239,6 +247,7 @@ final acceptance.
   - If stronger verification is required, consider an approved
     liveness check or supervised identity review. Ordinary photo
     capture alone cannot guarantee that an image is live.
+    -->
 
 ## 4.2 Intern
 
@@ -265,12 +274,13 @@ final acceptance.
 
 ## 5.1 Developer / Technical Team
 
-- [ ] **Remove intern print function**
+<!--
+- [x] **Remove intern print function** (finished)
   - Remove the print function from the intern interface, as
     requested.
   - Ensure that the intern role cannot access the print action
     through a hidden button or direct route.
-- [ ] **DTR remarks**
+- [x] **DTR remarks** (finished)
   - Add a remarks column to the DTR.
   - Use approved abbreviations consistently.
 
@@ -286,22 +296,30 @@ final acceptance.
   - Confirm whether multiple remarks may appear on one date.
   - Ensure remarks are generated from approved rules and can be
     reviewed by authorized administrators.
+-->
 
 - [ ] **Intern ID number**
   - Display the intern's ID number on the DTR.
   - Ensure that the ID is linked to the correct intern account.
-- [ ] **Attendance record display**
+  <!--
+- [x] **Attendance record display** (finished)
   - Show Morning Time-In, Lunch Time-Out, Lunch Time-In, and
     Afternoon Time-Out.
   - Display the actual recorded timestamps.
   - Clearly identify missing or incomplete attendance records.
+    -->
 
 ## 5.2 Intern
 
-- [ ] View only their own attendance history and DTR.
+<!--
+- [x] View only their own attendance history and DTR. (finished)
+-->
+
 - [ ] Check their own remarks and attendance status.
 - [ ] Submit a correction request or explanation when allowed.
-- [ ] Do not access another intern's DTR or attendance photos.
+<!--
+- [x] Do not access another intern's DTR or attendance photos. (finished)
+      -->
 
 # 6. Admin Dashboard and Attendance Management
 
@@ -327,16 +345,18 @@ final acceptance.
   - Identify manually encoded/imported entries where possible.
   - Prevent imported records from being mistaken for live QR scans.
   - Verify imported data against the physical logbook.
-- [ ] **DTR remarks management**
+  <!--
+- [x] **DTR remarks management** (finished)
   - Review late, undertime, absent, and missing-record remarks.
   - Review requests for corrections.
   - Record the reason, administrator, date, and before/after values
     for approved corrections.
-- [ ] **Audit trail**
+- [x] **Audit trail** (finished)
   - Keep a history of attendance edits, corrections, approvals, and
     administrative actions.
   - Do not silently overwrite original attendance data.
   - Record who made a change, when it was made, and why.
+    -->
 
 ## 6.2 DSWD OJT Supervisor / Project Owner
 
@@ -1356,14 +1376,18 @@ Defect / Issue Reference
 # 12. Final Acceptance Checklist
 
 - [ ] All approved changes have been implemented.
-- [ ] Server time is used for attendance transactions.
-- [ ] Actual timestamps display correctly.
-- [ ] Lunch gap and attendance sequence rules work as approved.
-- [ ] Duplicate and replayed attendance requests are prevented.
+<!--
+- [x] Server time is used for attendance transactions. (finished)
+- [x] Actual timestamps display correctly. (finished)
+- [x] Lunch gap and attendance sequence rules work as approved. (finished)
+- [x] Duplicate and replayed attendance requests are prevented. (finished)
+      -->
 - [ ] Photo evidence is linked to the correct transaction and
       protected.
 - [ ] Admin can review flagged attendance records.
-- [ ] Interns can only access their own DTR.
+<!--
+- [x] Interns can only access their own DTR. (finished)
+      -->
 - [ ] DTR remarks and ID numbers display correctly.
 - [ ] Attendance progress is calculated accurately.
 - [ ] Logbook data is reconciled and identifiable.
@@ -1534,5 +1558,7 @@ Interns may submit a correction request when they notice that their recorded DTR
 - [ ] Rejection and clarification decisions include administrator remarks.
 - [ ] The corrected record displays the approved time.
 - [ ] The original value and all correction details remain available in the audit history.
-- [ ] Interns cannot edit official DTR records directly or change another intern's records.
+<!--
+- [x] Interns cannot edit official DTR records directly or change another intern's records. (finished)
+      -->
 - [ ] The intern can track the request status and view the final outcome.

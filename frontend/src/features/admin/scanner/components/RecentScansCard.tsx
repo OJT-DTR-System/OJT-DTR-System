@@ -24,10 +24,10 @@ type RecentFilter = "all" | "issues";
 const MAX_VISIBLE_SCANS = 15;
 
 const SESSION_SHORT_LABELS: Record<AttendanceSession, string> = {
-  morning_in: "Morning In",
-  morning_out: "Morning Out",
-  afternoon_in: "Afternoon In",
-  afternoon_out: "Afternoon Out",
+  morning_in: "Time-In",
+  morning_out: "Lunch Time-Out",
+  afternoon_in: "Lunch Time-In",
+  afternoon_out: "Time-Out",
 };
 
 const STATUS_TONE = {
@@ -46,9 +46,6 @@ function resolveStatusBadge(scan: ScanResult): {
   className: string;
 } {
   if (scan.state === "success") {
-    if (scan.is_late_out_scan) {
-      return { label: "Late Out", className: STATUS_TONE.warning };
-    }
     if (scan.is_late) {
       return { label: "Late", className: STATUS_TONE.warning };
     }
@@ -239,7 +236,7 @@ export function RecentScansCard({
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {visibleScans.map((scan, index) => {
-                    const primaryTime = scan.credited_time ?? scan.recorded_time;
+                    const primaryTime = scan.recorded_time ?? scan.credited_time;
                     const sessionLabel = scan.session
                       ? SESSION_SHORT_LABELS[scan.session]
                       : "—";

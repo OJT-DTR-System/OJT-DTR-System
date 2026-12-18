@@ -104,7 +104,7 @@ it('credits early afternoon_in at afternoon_start and keeps actual time at/after
         ->and($latePmIn->format('H:i:s'))->toBe('13:20:00');
 });
 
-it('identifies late morning_out QR scans strictly after morning_out_closes only', function (): void {
+it('never flags late morning_out scans per TC-60 policy', function (): void {
     $resolver = new CreditedTimeResolver;
     $schedule = makeCreditSchedule();
 
@@ -113,7 +113,7 @@ it('identifies late morning_out QR scans strictly after morning_out_closes only'
         ->and($resolver->isLateOutTimestamp(CarbonImmutable::parse('2026-12-14 12:20:00', 'Asia/Manila'), AttendanceSession::MorningOut, $schedule))
         ->toBeFalse()
         ->and($resolver->isLateOutTimestamp(CarbonImmutable::parse('2026-12-14 12:20:01', 'Asia/Manila'), AttendanceSession::MorningOut, $schedule))
-        ->toBeTrue()
+        ->toBeFalse()
         ->and($resolver->isLateOutTimestamp(CarbonImmutable::parse('2026-12-14 13:15:00', 'Asia/Manila'), AttendanceSession::MorningOut, $schedule, ScanMethod::Correction))
         ->toBeFalse()
         ->and($resolver->isLateOutTimestamp(CarbonImmutable::parse('2026-12-14 13:15:00', 'Asia/Manila'), AttendanceSession::AfternoonIn, $schedule))

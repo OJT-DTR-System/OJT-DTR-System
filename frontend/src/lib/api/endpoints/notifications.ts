@@ -2,17 +2,23 @@ import { apiClient } from "@/lib/api/client";
 import type { ResourceEnvelope } from "@/types/api";
 
 export interface RegistrationNotificationData {
-  user_id: number;
+  user_id?: number;
+  intern_profile_id?: number;
   intern_name: string;
-  email: string;
-  school: string | null;
-  office_name: string | null;
-  submitted_at: string;
+  intern_code?: string | null;
+  email?: string;
+  school?: string | null;
+  office_name?: string | null;
+  submitted_at?: string;
+  work_date?: string;
+  scan_type?: string;
+  recorded_time?: string;
+  reason?: string;
 }
 
 export interface AdminNotification {
   id: string;
-  type: "new_registration" | string;
+  type: "new_registration" | "attendance_flagged" | string;
   data: RegistrationNotificationData;
   read_at: string | null;
   created_at: string;

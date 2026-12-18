@@ -22,6 +22,7 @@ export function ScanStatusModal({
 }: ScanStatusModalProps) {
   const modalRef = useRef<HTMLDivElement | null>(null);
   const secondsDisplay = Math.max(1, remainingSeconds);
+  const actualTime = result.recorded_time ?? result.credited_time ?? "12:00 PM";
   const creditedTime = result.credited_time ?? "12:00 PM";
 
   /* Move focus into alertdialog on mount so assistive tech announces it once without leaking focus */
@@ -48,7 +49,7 @@ export function ScanStatusModal({
         id="late-out-modal-title"
         className="mt-3.5 text-lg font-bold tracking-tight text-white sm:mt-5 sm:text-2xl 2xl:text-3xl"
       >
-        Morning Time-Out Recorded ({creditedTime})
+        Lunch Time-Out Recorded ({actualTime})
       </h2>
 
       {result.intern_name && (
@@ -71,7 +72,7 @@ export function ScanStatusModal({
       >
         <div className="flex items-center gap-2 text-sm font-bold text-[var(--dswd-yellow)] sm:text-base lg:text-lg 2xl:text-xl">
           <ScanLine className="size-4 shrink-0 sm:size-5" aria-hidden="true" />
-          <span>Hold on — scan again in {secondsDisplay}s for Afternoon Time-In.</span>
+          <span>Hold on — scan again in {secondsDisplay}s for Lunch Time-In.</span>
         </div>
         <p className="text-xs font-medium text-[var(--kiosk-text-soft)] sm:text-sm 2xl:text-base">
           Scanner will unlock automatically when ready.

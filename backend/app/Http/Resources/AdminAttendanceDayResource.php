@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Enums\AttendanceSession;
+use App\Enums\ScanMethod;
 use App\Models\AttendanceDay;
 use App\Models\AttendanceScan;
 use App\Models\WorkSchedule;
 use App\Services\Attendance\CreditedTimeResolver;
+use App\Services\Attendance\InternDtrService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -28,15 +30,24 @@ class AdminAttendanceDayResource extends JsonResource
             : [];
         $schedule = $this->relationLoaded('workSchedule') ? $this->workSchedule : null;
         $creditedTimeResolver = new CreditedTimeResolver;
+        $undertimeMinutes = $this->undertime_minutes ?? 0;
+        $remarks = InternDtrService::resolveRemarks(
+            status: $this->status->value,
+            arrangement: $this->arrangement,
+            effectiveScans: $effectiveScans,
+            undertimeMinutes: $undertimeMinutes,
+        );
 
         return [
             'id' => $this->id,
             'work_date' => $this->work_date->toDateString(),
             'arrangement' => $this->arrangement->value,
             'status' => $this->status->value,
+            'remarks' => $remarks,
+            'remarks_text' => $remarks !== [] ? implode(', ', $remarks) : '—',
             'rendered_minutes' => $this->rendered_minutes,
             'rendered_hours' => round($this->rendered_minutes / 60, 2),
-            'undertime_minutes' => $this->undertime_minutes ?? 0,
+            'undertime_minutes' => $undertimeMinutes,
             'intern' => $this->whenLoaded('internProfile', function (): array {
                 $fullName = trim(implode(' ', array_filter([
                     $this->internProfile->first_name,
@@ -84,7 +95,12 @@ class AdminAttendanceDayResource extends JsonResource
 
         $manila = CarbonImmutable::instance($scan->recorded_at)->setTimezone('Asia/Manila');
         $credited = $schedule !== null ? $creditedTimeResolver->credit($scan, $schedule) : $manila;
-        $isLateOutScan = $schedule !== null && $creditedTimeResolver->isLateOutScan($scan, $schedule);
+        $isFlaggedEarlyOut = $scan->scan_type === AttendanceSession::MorningOut
+            && $scan->method === ScanMethod::Qr
+            && $schedule !== null
+            && $manila->lessThan(
+                CarbonImmutable::parse("{$manila->toDateString()} {$schedule->morning_out_opens}", 'Asia/Manila')->subMinutes(30),
+            );
 
         return [
             'id' => $scan->id,
@@ -93,7 +109,8 @@ class AdminAttendanceDayResource extends JsonResource
             'recorded_time_24' => $manila->format('H:i'),
             'credited_at' => $credited->toIso8601String(),
             'credited_time' => $credited->format('g:i A'),
-            'is_late_out_scan' => $isLateOutScan,
+            'is_late_out_scan' => false,
+            'is_flagged_early_out' => $isFlaggedEarlyOut,
             'is_late' => $scan->is_late,
             'method' => $scan->method->value,
             'reason' => $scan->reason,

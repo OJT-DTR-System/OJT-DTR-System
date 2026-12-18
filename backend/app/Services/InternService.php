@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\AccountStatus;
+use App\Enums\AttendanceStatus;
 use App\Enums\OjtStatus;
 use App\Enums\UserRole;
+use App\Models\AttendanceDay;
 use App\Models\InternProfile;
 use App\Models\Office;
 use App\Models\User;
 use App\Services\Hours\OjtProgressService;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
@@ -82,6 +85,71 @@ class InternService
         $this->attachCompletedMinutes(...$paginator->items());
 
         return $paginator;
+    }
+
+    /**
+     * Compute aggregate intern OJT and today's DTR completion counts for the Admin Interns page (TC-145).
+     *
+     * @return array{
+     *     total_interns: int,
+     *     active_interns: int,
+     *     completed_ojt: int,
+     *     today_date: string,
+     *     today_completed_dtr: int,
+     *     today_incomplete_dtr: int,
+     * }
+     */
+    public function getProgressSummary(): array
+    {
+        $approvedStatuses = [AccountStatus::Active, AccountStatus::Disabled];
+        $todayDate = CarbonImmutable::now('Asia/Manila')->toDateString();
+        $nextDate = CarbonImmutable::now('Asia/Manila')->addDay()->toDateString();
+
+        $totalInterns = User::query()
+            ->where('role', UserRole::Intern)
+            ->whereIn('account_status', $approvedStatuses)
+            ->count();
+
+        $activeInterns = User::query()
+            ->where('role', UserRole::Intern)
+            ->where('account_status', AccountStatus::Active)
+            ->count();
+
+        $completedOjt = InternProfile::query()
+            ->where('ojt_status', OjtStatus::Completed)
+            ->whereHas('user', fn (Builder $query) => $query->whereIn('account_status', $approvedStatuses))
+            ->count();
+
+        $completedDayStatuses = [
+            AttendanceStatus::Present->value,
+            AttendanceStatus::Late->value,
+            AttendanceStatus::Undertime->value,
+            AttendanceStatus::HalfDay->value,
+        ];
+
+        $todayStatusCounts = AttendanceDay::query()
+            ->where('work_date', '>=', $todayDate)
+            ->where('work_date', '<', $nextDate)
+            ->whereHas('internProfile.user', fn (Builder $query) => $query->where('account_status', AccountStatus::Active))
+            ->selectRaw('status, COUNT(DISTINCT intern_profile_id) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $todayCompletedDtr = 0;
+        foreach ($completedDayStatuses as $statusValue) {
+            $todayCompletedDtr += (int) ($todayStatusCounts[$statusValue] ?? 0);
+        }
+
+        $todayIncompleteDtr = (int) ($todayStatusCounts[AttendanceStatus::Incomplete->value] ?? 0);
+
+        return [
+            'total_interns' => $totalInterns,
+            'active_interns' => $activeInterns,
+            'completed_ojt' => $completedOjt,
+            'today_date' => $todayDate,
+            'today_completed_dtr' => $todayCompletedDtr,
+            'today_incomplete_dtr' => $todayIncompleteDtr,
+        ];
     }
 
     /**

@@ -23,10 +23,10 @@ interface InternDailyViewDialogProps {
 }
 
 const SESSION_META: Array<{ key: AttendanceSessionType; label: string }> = [
-  { key: 'morning_in', label: 'Morning Time In' },
-  { key: 'morning_out', label: 'Morning Time Out' },
-  { key: 'afternoon_in', label: 'Afternoon Time In' },
-  { key: 'afternoon_out', label: 'Afternoon Time Out' },
+  { key: 'morning_in', label: 'Time-In' },
+  { key: 'morning_out', label: 'Lunch Time-Out' },
+  { key: 'afternoon_in', label: 'Lunch Time-In' },
+  { key: 'afternoon_out', label: 'Time-Out' },
 ]
 
 const STATUS_BADGE: Record<AdminAttendanceStatus, { label: string; className: string }> = {
@@ -124,16 +124,16 @@ export function InternDailyViewDialog({
                         <div className="mt-1 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-sm font-semibold text-foreground">
-                              {slot.credited_time ?? slot.recorded_time}
+                              {slot.recorded_time}
                             </span>
                             {slot.is_late && (
                               <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">
                                 Late
                               </Badge>
                             )}
-                            {slot.is_late_out_scan && (
+                            {slot.is_flagged_early_out && (
                               <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">
-                                Late Out Scan
+                                Early Out (Review)
                               </Badge>
                             )}
                             <Badge variant="outline" className="text-[10px] uppercase">
@@ -142,7 +142,7 @@ export function InternDailyViewDialog({
                           </div>
                           {slot.credited_time && slot.credited_time !== slot.recorded_time && (
                             <div className="text-[11px] text-muted-foreground">
-                              Scanned at {slot.recorded_time}
+                              Counted as {slot.credited_time}
                             </div>
                           )}
                         </div>

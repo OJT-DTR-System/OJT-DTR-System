@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/card";
 import { RecentScansCard } from "@/features/admin/scanner/components/RecentScansCard";
 import {
+  adminFailedScansQueryOptions,
   adminScannerRecentQueryOptions,
   buildFixedScannerUrl,
 } from "@/lib/api/endpoints/scanner";
@@ -46,6 +47,18 @@ export function AdminScannerPage() {
     refetchInterval: 5_000,
   });
 
+  /* Poll persisted failed/invalid/rate-limited QR scan attempts (TC-99, TC-141) */
+  const {
+    data: failedScansPage,
+    isLoading: isFailedLoading,
+    isError: isFailedError,
+    refetch: refetchFailed,
+  } = useQuery({
+    ...adminFailedScansQueryOptions(10),
+    refetchInterval: 15_000,
+  });
+  const failedScans = failedScansPage?.data ?? [];
+
   /* Compute today's scan summary metrics for the snapshot card */
   const scanSummary = useMemo(() => {
     let recorded = 0;
@@ -55,7 +68,7 @@ export function AdminScannerPage() {
     for (const scan of recentScans) {
       if (scan.state === "success") {
         recorded += 1;
-        if (scan.is_late || scan.is_late_out_scan) late += 1;
+        if (scan.is_late) late += 1;
       } else {
         issues += 1;
       }
@@ -300,6 +313,70 @@ export function AdminScannerPage() {
 
         {/* Bottom section: Streamlined chronological recent scans feed */}
         <RecentScansCard scans={recentScans} isLoading={isRecentLoading} />
+
+        {/* Persisted failed, invalid, and rate-limited QR scan attempts (TC-99, TC-141) */}
+        <Card data-testid="failed-scans-card">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border/60 pb-3">
+            <div>
+              <CardTitle className="text-sm font-semibold">
+                Failed Scan Attempts
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Recent invalid, rejected, or rate-limited QR scan attempts
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 cursor-pointer text-xs"
+              onClick={() => void refetchFailed()}
+            >
+              Refresh
+            </Button>
+          </CardHeader>
+          <CardContent className="pt-3">
+            {isFailedLoading ? (
+              <p className="text-xs text-muted-foreground">
+                Loading failed scan attempts...
+              </p>
+            ) : isFailedError ? (
+              <p className="text-xs text-destructive">
+                Unable to load failed scan attempts. Click Refresh to retry.
+              </p>
+            ) : failedScans.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No failed or invalid scan attempts recorded.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border/60 text-xs">
+                {failedScans.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-foreground">
+                        {entry.intern_name
+                          ? `${entry.intern_name}${entry.intern_code ? ` (${entry.intern_code})` : ""}`
+                          : entry.token_preview
+                            ? `Token: ${entry.token_preview}`
+                            : "Unknown QR"}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground tabular-nums">
+                        {entry.work_date} · {entry.recorded_time}
+                        {entry.ip_address ? ` · ${entry.ip_address}` : ""}
+                      </p>
+                    </div>
+                    <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                      {entry.reason.replace(/_/g, " ")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

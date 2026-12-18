@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { Bell, BellOff, CheckCheck, UserPlus } from "lucide-react";
+import { AlertTriangle, Bell, BellOff, CheckCheck, UserPlus } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAdminNotifications } from "@/features/admin/notifications/useAdminNotifications";
@@ -51,6 +51,11 @@ export function AdminNotificationsPopover() {
   function handleSelectNotification(item: AdminNotification) {
     if (item.read_at === null) {
       markAsRead(item.id);
+    }
+    if (item.type === "attendance_flagged") {
+      setOpen(false);
+      void navigate("/admin/attendance");
+      return;
     }
     goToRegistrations();
   }
@@ -135,12 +140,14 @@ export function AdminNotificationsPopover() {
                 >
                   {notifications.map((item) => {
                     const isUnread = item.read_at === null;
-                    const contextLine = [
-                      item.data.school,
-                      item.data.office_name,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ");
+                    const isAttendanceFlag = item.type === "attendance_flagged";
+                    const contextLine = isAttendanceFlag
+                      ? [item.data.reason, item.data.recorded_time]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : [item.data.school, item.data.office_name]
+                          .filter(Boolean)
+                          .join(" · ");
 
                     return (
                       <li key={item.id}>
@@ -158,12 +165,18 @@ export function AdminNotificationsPopover() {
                             aria-hidden="true"
                             className={cn(
                               "mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full",
-                              isUnread
-                                ? "bg-primary/12 text-primary"
-                                : "bg-muted text-muted-foreground",
+                              isAttendanceFlag
+                                ? "bg-amber-100 text-amber-800"
+                                : isUnread
+                                  ? "bg-primary/12 text-primary"
+                                  : "bg-muted text-muted-foreground",
                             )}
                           >
-                            <UserPlus className="size-4" />
+                            {isAttendanceFlag ? (
+                              <AlertTriangle className="size-4" />
+                            ) : (
+                              <UserPlus className="size-4" />
+                            )}
                           </span>
 
                           <div className="min-w-0 flex-1">
@@ -184,7 +197,9 @@ export function AdminNotificationsPopover() {
                             </div>
 
                             <p className="mt-0.5 text-[11px] font-medium text-foreground/80">
-                              New intern registration
+                              {isAttendanceFlag
+                                ? "Attendance flagged for review"
+                                : "New intern registration"}
                             </p>
 
                             {contextLine && (

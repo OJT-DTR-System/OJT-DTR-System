@@ -348,7 +348,7 @@ describe('ScannerPage', () => {
     expect(screen.getByTestId('scanner-status-panel')).toHaveAttribute('data-state', 'ready')
   })
 
-  it('shows the 5s Late Morning Time-Out modal and auto-closes when cooldown completes', async () => {
+  it('does not show Late Out modal (TC-60) and renders advisory warning banner for flagged scans (TC-62 / TC-64)', async () => {
     mockedScan.mockResolvedValueOnce({
       state: 'success',
       message: 'Attendance Successfully Recorded',
@@ -358,44 +358,26 @@ describe('ScannerPage', () => {
       session_label: 'Morning Time Out',
       action: 'Time Out',
       is_late: false,
-      is_late_out_scan: true,
-      recorded_at: '2026-12-14T13:02:00+08:00',
-      recorded_time: '1:02:00 PM',
-      credited_at: '2026-12-14T12:00:00+08:00',
-      credited_time: '12:00 PM',
+      is_late_out_scan: false,
+      recorded_at: '2026-12-14T09:00:00+08:00',
+      recorded_time: '9:00 AM',
+      credited_at: '2026-12-14T09:00:00+08:00',
+      credited_time: '9:00 AM',
       work_date: '2026-12-14',
       scan_id: 101,
+      warning: 'Early Morning Time-Out recorded and flagged for Admin review.',
+      flagged_for_review: true,
     })
 
-    renderScanner({ autoResetMs: 3000, lateOutCooldownMs: 5000 })
+    renderScanner({ autoResetMs: 3000 })
     await waitForCameraReady()
 
-    vi.useFakeTimers()
+    await emitCameraScan('early-out-token')
 
-    await emitCameraScan('late-out-token')
-
-    expect(screen.getByTestId('late-out-modal')).toBeInTheDocument()
-    expect(screen.getByText('Morning Time-Out Recorded (12:00 PM)')).toBeInTheDocument()
-    expect(
-      screen.getByText('Hold on — scan again in 5s for Afternoon Time-In.'),
-    ).toBeInTheDocument()
-
-    // Escape does not dismiss early while backend 5s cooldown is active
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.getByTestId('late-out-modal')).toBeInTheDocument()
-
-    await act(async () => {
-      vi.advanceTimersByTime(2000)
-    })
-    expect(
-      screen.getByText('Hold on — scan again in 3s for Afternoon Time-In.'),
-    ).toBeInTheDocument()
-
-    await act(async () => {
-      vi.advanceTimersByTime(3000)
-    })
     expect(screen.queryByTestId('late-out-modal')).not.toBeInTheDocument()
-    expect(screen.getByTestId('scanner-status-panel')).toHaveAttribute('data-state', 'ready')
+    expect(screen.getByTestId('scanner-warning-banner')).toHaveTextContent(
+      'Early Morning Time-Out recorded and flagged for Admin review.',
+    )
   })
 
   it('displays intern profile for 15s by default and replaces it immediately when another QR is scanned', async () => {

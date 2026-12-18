@@ -94,17 +94,30 @@ it('blocks afternoon_in before afternoon_in_opens and rejects scans after day cl
         ->toBeNull();
 });
 
-it('allows morning-absent interns to record afternoon_in at or after afternoon_in_opens, then afternoon_out', function (): void {
+it('allows morning-absent interns to record afternoon_in at or after lunch start, then afternoon_out (TC-56)', function (): void {
     $resolver = new SessionResolver;
     $schedule = makeSchedule();
 
-    // No AM scans: lunch gap (12:00-12:44) is closed; 12:45+ records AfternoonIn, then AfternoonOut.
+    // No AM scans: 12:00 PM+ records AfternoonIn, then AfternoonOut.
     expect($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:15:00', 'Asia/Manila'), $schedule))
-        ->toBeNull()
+        ->toBe(AttendanceSession::AfternoonIn)
         ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 12:50:00', 'Asia/Manila'), $schedule))
         ->toBe(AttendanceSession::AfternoonIn)
         ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 18:00:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, makeEffectiveScans([AttendanceSession::AfternoonIn])))
         ->toBe(AttendanceSession::AfternoonOut);
+});
+
+it('rejects afternoon_in at or after afternoon_out_opens so AM-only days stay half_day (TC-83)', function (): void {
+    $resolver = new SessionResolver;
+    $schedule = makeSchedule();
+    $withMorning = makeEffectiveScans([AttendanceSession::MorningIn, AttendanceSession::MorningOut]);
+
+    expect($resolver->resolve(CarbonImmutable::parse('2026-12-14 17:59:59', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, $withMorning))
+        ->toBe(AttendanceSession::AfternoonIn)
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 18:00:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, $withMorning))
+        ->toBeNull()
+        ->and($resolver->resolve(CarbonImmutable::parse('2026-12-14 18:30:00', 'Asia/Manila'), $schedule, AttendanceArrangement::FullDay, $withMorning))
+        ->toBeNull();
 });
 
 it('returns null on a non-working day', function (): void {

@@ -81,5 +81,17 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('scanner-claim', static function (Request $request): Limit {
             return Limit::perMinute(10)->by('scanner-claim:'.(string) $request->ip());
         });
+
+        // Rate limit QR scan submissions per authenticated user/IP to prevent automated flood requests.
+        RateLimiter::for('scanner-scan', static function (Request $request): Limit {
+            $key = 'scanner-scan:'.($request->user()?->id ?? (string) $request->ip());
+
+            return Limit::perMinute(60)->by($key)->response(
+                static fn (Request $req, array $headers) => response()->json([
+                    'message' => 'Too many scan requests. Please wait '.($headers['Retry-After'] ?? 60).' seconds.',
+                    'retry_after' => (int) ($headers['Retry-After'] ?? 60),
+                ], 429, $headers)
+            );
+        });
     }
 }

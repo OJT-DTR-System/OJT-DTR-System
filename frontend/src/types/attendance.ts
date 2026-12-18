@@ -40,6 +40,8 @@ export interface DtrRecord {
   arrangement: AttendanceArrangementType
   status: DtrDayStatus
   display_status?: TodayDisplayStatus
+  remarks?: string[]
+  remarks_text?: string
   rendered_minutes: number
   rendered_hours: number
   undertime_minutes?: number
@@ -150,6 +152,7 @@ export interface AdminScanSlot {
   credited_at?: string
   credited_time?: string
   is_late_out_scan?: boolean
+  is_flagged_early_out?: boolean
   is_late: boolean
   method: ScanMethod
   reason: string | null
@@ -183,6 +186,8 @@ export interface AdminAttendanceDay {
   work_date: string
   arrangement: AttendanceArrangementType
   status: AdminAttendanceStatus
+  remarks?: string[]
+  remarks_text?: string
   rendered_minutes: number
   rendered_hours: number
   undertime_minutes?: number
@@ -236,4 +241,25 @@ export interface CorrectAttendancePayload {
   is_voided?: boolean
   recorded_time?: string | null
   reason: string
+}
+
+export interface LogbookImportRowResult {
+  row_number: number
+  intern_code: string
+  intern_name: string | null
+  work_date: string
+  status: 'valid' | 'partial' | 'skipped' | 'error'
+  slots_to_import: AttendanceSessionType[]
+  skipped_slots: string[]
+  errors: string[]
+}
+
+export interface LogbookImportResult {
+  dry_run: boolean
+  total_rows: number
+  valid_rows: number
+  imported_scans: number
+  skipped_slots: number
+  error_rows: number
+  rows: LogbookImportRowResult[]
 }

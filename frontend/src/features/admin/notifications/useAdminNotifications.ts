@@ -71,18 +71,42 @@ export function useAdminNotifications({
     if (newlyArrived.length === 0) return;
 
     if (newlyArrived.length === 1) {
+      const item = newlyArrived[0];
+      const isAttendanceFlag = item.type === "attendance_flagged";
       toast.info({
-        title: "New intern registration",
-        description: formatNotificationContext(newlyArrived[0]),
-        actionLabel: onReviewRegistrations ? "Review" : undefined,
-        onAction: onReviewRegistrations,
+        title: isAttendanceFlag
+          ? "Attendance flagged for review"
+          : "New intern registration",
+        description: isAttendanceFlag
+          ? [item.data.intern_name, item.data.reason, item.data.recorded_time]
+              .filter(Boolean)
+              .join(" · ")
+          : formatNotificationContext(item),
+        actionLabel:
+          !isAttendanceFlag && onReviewRegistrations ? "Review" : undefined,
+        onAction: !isAttendanceFlag ? onReviewRegistrations : undefined,
       });
     } else {
+      const allAttendanceFlags = newlyArrived.every(
+        (item) => item.type === "attendance_flagged",
+      );
+      const allRegistrations = newlyArrived.every(
+        (item) => item.type === "new_registration",
+      );
       toast.info({
-        title: `${newlyArrived.length} new intern registrations`,
-        description: "Pending review in Registrations.",
-        actionLabel: onReviewRegistrations ? "Review" : undefined,
-        onAction: onReviewRegistrations,
+        title: allAttendanceFlags
+          ? `${newlyArrived.length} flagged attendance scans`
+          : allRegistrations
+            ? `${newlyArrived.length} new intern registrations`
+            : `${newlyArrived.length} new admin notifications`,
+        description: allAttendanceFlags
+          ? "Review flagged scans in Attendance."
+          : allRegistrations
+            ? "Pending review in Registrations."
+            : "Pending review in Notifications.",
+        actionLabel:
+          !allAttendanceFlags && onReviewRegistrations ? "Review" : undefined,
+        onAction: !allAttendanceFlags ? onReviewRegistrations : undefined,
       });
     }
   }, [enabled, onReviewRegistrations, query.data]);

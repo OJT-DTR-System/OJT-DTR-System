@@ -148,7 +148,7 @@ class InternDtrService
                     'session_label' => $scan->scan_type->label(),
                     'action' => $scan->scan_type->actionLabel(),
                     'recorded_at' => $recordedAtManila->toIso8601String(),
-                    'recorded_time' => $recordedAtManila->format('g:i:s A'),
+                    'recorded_time' => $recordedAtManila->format('g:i A'),
                     'credited_at' => $creditedAtManila->toIso8601String(),
                     'credited_time' => $creditedAtManila->format('g:i A'),
                     'is_late_out_scan' => $isLateOutScan,
@@ -378,6 +378,59 @@ class InternDtrService
     }
 
     /**
+     * Resolve standardized DTR remark abbreviations (U, L, A, M, P) from authoritative day status and scans.
+     * Supports multiple remarks on one date (e.g., ['L', 'U'] or ['L', 'M']).
+     *
+     * @param  array<string, AttendanceScan>  $effectiveScans
+     * @return list<string>
+     */
+    public static function resolveRemarks(
+        string $status,
+        AttendanceArrangementEnum $arrangement,
+        array $effectiveScans,
+        int $undertimeMinutes = 0,
+        bool $isHoliday = false,
+    ): array {
+        if ($status === 'absent') {
+            return ['A'];
+        }
+
+        if ($isHoliday && $effectiveScans === []) {
+            return [];
+        }
+
+        $remarks = [];
+
+        $morningIn = $effectiveScans[AttendanceSession::MorningIn->value] ?? null;
+        $afternoonIn = $effectiveScans[AttendanceSession::AfternoonIn->value] ?? null;
+        if ($status === AttendanceStatus::Late->value || ($morningIn?->is_late ?? false) || ($afternoonIn?->is_late ?? false)) {
+            $remarks[] = 'L';
+        }
+
+        if ($status === AttendanceStatus::Undertime->value || $undertimeMinutes > 0) {
+            $remarks[] = 'U';
+        }
+
+        $hasMissingRequired = false;
+        foreach (AttendanceSession::requiredForArrangement($arrangement) as $requiredSession) {
+            if (! isset($effectiveScans[$requiredSession->value])) {
+                $hasMissingRequired = true;
+                break;
+            }
+        }
+
+        if ($status === AttendanceStatus::Incomplete->value || $hasMissingRequired) {
+            $remarks[] = 'M';
+        }
+
+        if ($remarks === []) {
+            $remarks[] = 'P';
+        }
+
+        return $remarks;
+    }
+
+    /**
      * Format the printable DTR Remarks column: HOLIDAY stamp, Absent note, compact Undertime ("U - 16m"),
      * Half Day label, or daily total hours/minutes (e.g. "10h").
      */
@@ -533,11 +586,20 @@ class InternDtrService
         $undertimeMinutes = $day?->undertime_minutes ?? 0;
         $creditedMinutes = $countsTowardHours ? $renderedMinutes : 0;
         $primaryHoliday = $holidays->first();
+        $remarks = self::resolveRemarks(
+            status: $status,
+            arrangement: $arrangement,
+            effectiveScans: $effectiveScans,
+            undertimeMinutes: $undertimeMinutes,
+            isHoliday: $holidays->isNotEmpty(),
+        );
 
         $entry = [
             'work_date' => $workDate,
             'arrangement' => $arrangement->value,
             'status' => $status,
+            'remarks' => $remarks,
+            'remarks_text' => $remarks !== [] ? implode(', ', $remarks) : '—',
             'rendered_minutes' => $renderedMinutes,
             'rendered_hours' => round($renderedMinutes / 60, 2),
             'undertime_minutes' => $undertimeMinutes,

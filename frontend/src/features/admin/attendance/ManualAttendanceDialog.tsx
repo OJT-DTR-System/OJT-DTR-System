@@ -21,10 +21,10 @@ interface ManualAttendanceDialogProps {
 }
 
 const SESSION_OPTIONS: Array<{ value: AttendanceSessionType; label: string; defaultTime: string }> = [
-  { value: 'morning_in', label: 'Morning Time In', defaultTime: '08:00' },
-  { value: 'morning_out', label: 'Morning Time Out', defaultTime: '12:00' },
-  { value: 'afternoon_in', label: 'Afternoon Time In', defaultTime: '13:00' },
-  { value: 'afternoon_out', label: 'Afternoon Time Out', defaultTime: '17:00' },
+  { value: 'morning_in', label: 'Time-In', defaultTime: '08:00' },
+  { value: 'morning_out', label: 'Lunch Time-Out', defaultTime: '12:00' },
+  { value: 'afternoon_in', label: 'Lunch Time-In', defaultTime: '13:00' },
+  { value: 'afternoon_out', label: 'Time-Out', defaultTime: '17:00' },
 ]
 
 /* Return today's YYYY-MM-DD date string in Asia/Manila */

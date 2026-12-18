@@ -510,3 +510,60 @@ it('corrects and voids scans immutably, recalculates OJT completion status, writ
     expect(AttendanceScan::query()->count())->toBe($scanCountBefore);
     expect(AuditLog::query()->count())->toBe($auditCountBefore);
 });
+
+it('rejects out-of-order timestamps on manual attendance and corrections (TC-174)', function (): void {
+    $admin = User::factory()->admin()->create();
+    createAttendanceTestSchedule($admin);
+    Sanctum::actingAs($admin);
+
+    $internUser = User::factory()->intern()->create(['account_status' => AccountStatus::Active]);
+    $profile = InternProfile::factory()->for($internUser)->create([
+        'required_minutes' => 480,
+        'ojt_status' => OjtStatus::Ongoing,
+    ]);
+
+    // Record valid Morning In at 08:00.
+    $this->postJson('/api/v1/admin/attendance/manual', [
+        'intern_profile_id' => $profile->id,
+        'work_date' => '2026-06-08',
+        'scan_type' => AttendanceSession::MorningIn->value,
+        'recorded_time' => '08:00',
+        'reason' => 'Manual morning time-in',
+    ])->assertCreated();
+
+    // Manual Morning Out at 07:30 (< 08:00) must be rejected.
+    $this->postJson('/api/v1/admin/attendance/manual', [
+        'intern_profile_id' => $profile->id,
+        'work_date' => '2026-06-08',
+        'scan_type' => AttendanceSession::MorningOut->value,
+        'recorded_time' => '07:30',
+        'reason' => 'Invalid earlier morning out',
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['recorded_time']);
+
+    // Record valid Morning Out at 12:00.
+    $outResponse = $this->postJson('/api/v1/admin/attendance/manual', [
+        'intern_profile_id' => $profile->id,
+        'work_date' => '2026-06-08',
+        'scan_type' => AttendanceSession::MorningOut->value,
+        'recorded_time' => '12:00',
+        'reason' => 'Manual lunch out',
+    ])->assertCreated();
+
+    $morningOutId = (int) $outResponse->json('data.morning_out.id');
+
+    // Correcting Morning Out to 07:45 (< 08:00 Morning In) must be rejected.
+    $this->postJson("/api/v1/admin/attendance/{$morningOutId}/correct", [
+        'recorded_time' => '07:45',
+        'reason' => 'Attempt invalid chronological correction',
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['recorded_time']);
+
+    // Voiding the Morning Out scan remains allowed.
+    $this->postJson("/api/v1/admin/attendance/{$morningOutId}/correct", [
+        'is_voided' => true,
+        'reason' => 'Void duplicate manual entry',
+    ])->assertOk();
+});

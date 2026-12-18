@@ -141,7 +141,7 @@ class DtrReportService
         return [
             'from' => $from,
             'to' => $to,
-            'generated_at' => $manilaNow->format('M j, Y g:i A'),
+            'generated_at' => $manilaNow->format('j F Y, g:i A'),
             'office' => 'DSWD Field Office 10',
             'address' => 'Masterson Ave., Carmen, Cagayan de Oro City',
             'intern_reports' => $internReports,
@@ -234,7 +234,7 @@ class DtrReportService
 
         return CarbonImmutable::parse((string) $timestamp)
             ->setTimezone('Asia/Manila')
-            ->format('h:i a');
+            ->format('g:i A');
     }
 
     /**

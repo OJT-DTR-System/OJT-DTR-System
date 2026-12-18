@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
 import { auditApi } from '@/lib/api/endpoints/audit'
 import { ApiError } from '@/lib/api/errors'
-import { formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
+import { formatManilaDate, formatManilaDateTime, formatManilaTime } from '@/lib/date/manila'
 import { cn } from '@/lib/utils'
 import type { AuditLog } from '@/types/audit'
 
@@ -224,20 +224,6 @@ function summarizeChangeFields(entry: AuditLog): string {
     .map((row) => row.label)
     .join(', ')
   return changedRows.length > 2 ? `${visible} +${changedRows.length - 2} more` : visible
-}
-
-const manilaTimeFormatter = new Intl.DateTimeFormat('en-PH', {
-  timeZone: 'Asia/Manila',
-  hour: 'numeric',
-  minute: '2-digit',
-})
-
-/* Format Asia/Manila clock time for compact two-line timestamp cells */
-function formatManilaTime(value: string | null | undefined): string {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return manilaTimeFormatter.format(date)
 }
 
 /* Token-backed semantic pill badge for audit actions */

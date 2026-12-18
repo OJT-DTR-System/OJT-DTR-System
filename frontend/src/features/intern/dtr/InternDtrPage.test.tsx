@@ -166,16 +166,16 @@ describe('InternDtrPage', () => {
       screen.getByRole('columnheader', { name: 'Date' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('columnheader', { name: 'AM In' }),
+      screen.getByRole('columnheader', { name: 'Time-In' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('columnheader', { name: 'AM Out' }),
+      screen.getByRole('columnheader', { name: 'Lunch Time-Out' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('columnheader', { name: 'PM In' }),
+      screen.getByRole('columnheader', { name: 'Lunch Time-In' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('columnheader', { name: 'PM Out' }),
+      screen.getByRole('columnheader', { name: 'Time-Out' }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('columnheader', { name: 'Hours' }),

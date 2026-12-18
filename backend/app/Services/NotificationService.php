@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\AccountStatus;
+use App\Enums\AttendanceSession;
 use App\Enums\UserRole;
+use App\Models\InternProfile;
 use App\Models\User;
+use App\Notifications\AttendanceFlaggedNotification;
 use App\Notifications\NewInternRegistrationNotification;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -30,6 +33,31 @@ class NotificationService
         }
 
         Notification::send($admins, new NewInternRegistrationNotification($intern));
+    }
+
+    /**
+     * Notify active admins when a QR scan is flagged for review (e.g., early lunch-out or late/missing morning scan).
+     */
+    public function notifyAdminsOfFlaggedScan(
+        InternProfile $intern,
+        string $internName,
+        AttendanceSession $session,
+        CarbonImmutable $recordedAtManila,
+        string $reason,
+    ): void {
+        $admins = User::query()
+            ->where('role', UserRole::Admin)
+            ->where('account_status', AccountStatus::Active)
+            ->get();
+
+        if ($admins->isEmpty()) {
+            return;
+        }
+
+        Notification::send(
+            $admins,
+            new AttendanceFlaggedNotification($intern, $internName, $session, $recordedAtManila, $reason),
+        );
     }
 
     /**

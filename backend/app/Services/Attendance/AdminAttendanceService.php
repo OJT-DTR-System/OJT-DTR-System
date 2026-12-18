@@ -22,6 +22,7 @@ use App\Services\Schedule\ScheduleService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -305,6 +306,8 @@ class AdminAttendanceService
                 ]);
             }
 
+            $this->assertChronologicalOrder($effectiveScans, $session, $manilaTime);
+
             // If a voided scan chain already exists for this session, chain onto its tail to preserve the unique original index.
             $correctsScanId = $this->findSessionChainTailId($existingScans, $session);
 
@@ -395,6 +398,10 @@ class AdminAttendanceService
                     "{$day->work_date->toDateString()} {$data['recorded_time']}",
                     'Asia/Manila',
                 );
+                $existingScans = $day->scans()->orderBy('id')->get();
+                $effectiveScans = AttendanceDay::resolveEffectiveScans($existingScans);
+                $this->assertChronologicalOrder($effectiveScans, $scan->scan_type, $manilaTime);
+
                 $recordedAtUtc = $manilaTime->utc();
                 $isLate = $this->lateCalculator->isLate($manilaTime, $day->workSchedule, $scan->scan_type);
             }
@@ -459,6 +466,45 @@ class AdminAttendanceService
     }
 
     /**
+     * Ensure manual/corrected scan timestamps stay strictly chronological across sessions (TC-174).
+     *
+     * @param  array<string, AttendanceScan>  $effectiveScans
+     *
+     * @throws ValidationException
+     */
+    private function assertChronologicalOrder(
+        array $effectiveScans,
+        AttendanceSession $targetSession,
+        CarbonImmutable $candidateTime,
+    ): void {
+        $orderedSessions = [
+            AttendanceSession::MorningIn,
+            AttendanceSession::MorningOut,
+            AttendanceSession::AfternoonIn,
+            AttendanceSession::AfternoonOut,
+        ];
+
+        $times = [];
+        foreach ($orderedSessions as $session) {
+            if ($session === $targetSession) {
+                $times[] = $candidateTime->setTimezone('Asia/Manila');
+            } elseif (isset($effectiveScans[$session->value])) {
+                $times[] = CarbonImmutable::instance($effectiveScans[$session->value]->recorded_at)->setTimezone('Asia/Manila');
+            }
+        }
+
+        for ($i = 1; $i < count($times); $i++) {
+            if (! $times[$i - 1]->lessThan($times[$i])) {
+                throw ValidationException::withMessages([
+                    'recorded_time' => [
+                        'Recorded time must stay in chronological order (Morning In < Morning Out < Afternoon In < Afternoon Out).',
+                    ],
+                ]);
+            }
+        }
+    }
+
+    /**
      * Find the latest scan ID in an existing chain for a session (used when re-recording after a void).
      *
      * @param  iterable<int, AttendanceScan>  $scans
@@ -512,6 +558,353 @@ class AdminAttendanceService
             'school' => $intern->school,
             'course' => $intern->course,
         ];
+    }
+
+    /**
+     * Validate (dry_run) or bulk-import physical logbook attendance entries from a CSV file.
+     * Preserves original date/time in Asia/Manila (stored as UTC), tags entries as Manual,
+     * and never overwrites existing effective scans (such as live QR scans).
+     *
+     * @return array<string, mixed>
+     */
+    public function importLogbook(
+        User $admin,
+        UploadedFile $file,
+        bool $dryRun = false,
+        string $defaultReason = 'Physical logbook import',
+        ?string $ipAddress = null,
+    ): array {
+        $handle = fopen($file->getRealPath(), 'rb');
+        if ($handle === false) {
+            throw ValidationException::withMessages([
+                'file' => ['Unable to read the uploaded CSV file.'],
+            ]);
+        }
+
+        try {
+            $rawHeaders = fgetcsv($handle);
+            if (! is_array($rawHeaders) || $rawHeaders === []) {
+                throw ValidationException::withMessages([
+                    'file' => ['The CSV file is empty or missing a header row.'],
+                ]);
+            }
+
+            // Strip UTF-8 BOM and normalize header names to lowercase snake_case.
+            $headers = array_map(static function (?string $header): string {
+                $clean = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header) ?? '';
+
+                return strtolower(trim($clean));
+            }, $rawHeaders);
+
+            if (! in_array('intern_code', $headers, true) || ! in_array('work_date', $headers, true)) {
+                throw ValidationException::withMessages([
+                    'file' => ['CSV must include "intern_code" and "work_date" header columns.'],
+                ]);
+            }
+
+            $rawRows = [];
+            $rowNumber = 1;
+            while (($cols = fgetcsv($handle)) !== false) {
+                $rowNumber++;
+
+                // Skip completely blank lines.
+                if (array_filter($cols, static fn (?string $v): bool => trim((string) $v) !== '') === []) {
+                    continue;
+                }
+
+                $assoc = [];
+                foreach ($headers as $idx => $key) {
+                    if ($key !== '') {
+                        $assoc[$key] = trim((string) ($cols[$idx] ?? ''));
+                    }
+                }
+                $rawRows[] = ['row_number' => $rowNumber, 'data' => $assoc];
+            }
+        } finally {
+            fclose($handle);
+        }
+
+        if ($rawRows === []) {
+            throw ValidationException::withMessages([
+                'file' => ['The CSV file contains no data rows to import.'],
+            ]);
+        }
+
+        // Batch-load all referenced interns by lowercase intern_code (zero N+1).
+        $codes = array_values(array_unique(array_filter(array_map(
+            static fn (array $r): string => strtolower($r['data']['intern_code'] ?? ''),
+            $rawRows,
+        ))));
+
+        $internsByCode = InternProfile::query()
+            ->with('user')
+            ->whereIn(DB::raw('LOWER(intern_code)'), $codes)
+            ->get()
+            ->keyBy(static fn (InternProfile $intern): string => strtolower((string) $intern->intern_code));
+
+        $slotColumns = [
+            'morning_in' => AttendanceSession::MorningIn,
+            'morning_out' => AttendanceSession::MorningOut,
+            'afternoon_in' => AttendanceSession::AfternoonIn,
+            'afternoon_out' => AttendanceSession::AfternoonOut,
+        ];
+
+        $rowResults = [];
+        $plannedWrites = [];
+        $seenInCsv = [];
+        $validRows = 0;
+        $errorRows = 0;
+        $totalImportedScans = 0;
+        $totalSkippedSlots = 0;
+
+        foreach ($rawRows as $entry) {
+            $num = $entry['row_number'];
+            $data = $entry['data'];
+            $internCode = $data['intern_code'] ?? '';
+            $workDate = $data['work_date'] ?? '';
+            $rowReason = ($data['reason'] ?? '') !== '' ? $data['reason'] : $defaultReason;
+
+            $errors = [];
+            $skipped = [];
+            $slotsToImport = [];
+
+            /** @var InternProfile|null $intern */
+            $intern = $internCode !== '' ? $internsByCode->get(strtolower($internCode)) : null;
+            if ($intern === null) {
+                $errors[] = "Intern code \"{$internCode}\" was not found.";
+            } elseif ($intern->user === null || $intern->user->account_status !== AccountStatus::Active) {
+                $errors[] = "Intern \"{$internCode}\" is not an active approved account.";
+            }
+
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $workDate)) {
+                $errors[] = "Invalid work_date \"{$workDate}\" (expected YYYY-MM-DD).";
+            }
+
+            $schedule = ($errors === []) ? $this->scheduleService->resolveForDate($workDate) : null;
+            if ($errors === [] && $schedule === null) {
+                $errors[] = "No work schedule is configured for {$workDate}.";
+            }
+
+            // Parse time slots provided on this row.
+            $parsedSlots = [];
+            foreach ($slotColumns as $col => $session) {
+                $rawTime = $data[$col] ?? '';
+                if ($rawTime === '') {
+                    continue;
+                }
+
+                $parsedTime = ($workDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $workDate))
+                    ? $this->parseLogbookTime($workDate, $rawTime)
+                    : null;
+
+                if ($parsedTime === null) {
+                    $errors[] = "Invalid {$col} time \"{$rawTime}\" (use HH:MM or h:mm AM/PM).";
+                } else {
+                    $parsedSlots[$session->value] = ['session' => $session, 'manila_time' => $parsedTime];
+                }
+            }
+
+            if ($errors === [] && $parsedSlots === []) {
+                $errors[] = 'At least one time slot (morning_in, morning_out, afternoon_in, or afternoon_out) is required.';
+            }
+
+            $internName = $intern !== null
+                ? trim(implode(' ', array_filter([$intern->first_name, $intern->last_name])))
+                : null;
+
+            if ($errors !== []) {
+                $errorRows++;
+                $rowResults[] = [
+                    'row_number' => $num,
+                    'intern_code' => $internCode,
+                    'intern_name' => $internName,
+                    'work_date' => $workDate,
+                    'status' => 'error',
+                    'slots_to_import' => [],
+                    'skipped_slots' => [],
+                    'errors' => $errors,
+                ];
+
+                continue;
+            }
+
+            // Check existing effective scans in DB so live QR or prior manual scans are never overwritten.
+            $existingDay = AttendanceDay::query()
+                ->with(['scans' => fn ($q) => $q->orderBy('id')])
+                ->where('intern_profile_id', $intern->id)
+                ->whereDate('work_date', $workDate)
+                ->first();
+
+            $existingEffective = $existingDay !== null ? $existingDay->effectiveScans() : [];
+
+            foreach ($parsedSlots as $sessionKey => $slotData) {
+                $csvKey = "{$intern->id}|{$workDate}|{$sessionKey}";
+
+                if (isset($existingEffective[$sessionKey])) {
+                    $existingMethod = $existingEffective[$sessionKey]->method->value;
+                    $skipped[] = "{$sessionKey} already recorded ({$existingMethod})";
+                    $totalSkippedSlots++;
+
+                    continue;
+                }
+
+                if (isset($seenInCsv[$csvKey])) {
+                    $skipped[] = "{$sessionKey} duplicated in CSV";
+                    $totalSkippedSlots++;
+
+                    continue;
+                }
+
+                $seenInCsv[$csvKey] = true;
+                $slotsToImport[] = $sessionKey;
+                $totalImportedScans++;
+                $plannedWrites[] = [
+                    'intern' => $intern,
+                    'work_date' => $workDate,
+                    'schedule' => $schedule,
+                    'session' => $slotData['session'],
+                    'manila_time' => $slotData['manila_time'],
+                    'reason' => $rowReason,
+                ];
+            }
+
+            if ($slotsToImport !== []) {
+                $validRows++;
+            }
+
+            $rowStatus = match (true) {
+                $slotsToImport !== [] && $skipped === [] => 'valid',
+                $slotsToImport !== [] && $skipped !== [] => 'partial',
+                default => 'skipped',
+            };
+
+            $rowResults[] = [
+                'row_number' => $num,
+                'intern_code' => $intern->intern_code,
+                'intern_name' => $internName,
+                'work_date' => $workDate,
+                'status' => $rowStatus,
+                'slots_to_import' => $slotsToImport,
+                'skipped_slots' => $skipped,
+                'errors' => [],
+            ];
+        }
+
+        if (! $dryRun && $plannedWrites !== []) {
+            DB::transaction(function () use ($plannedWrites, $admin, $defaultReason, $ipAddress, $totalImportedScans, $validRows, $totalSkippedSlots): void {
+                $affectedDays = [];
+                $affectedInternIds = [];
+
+                foreach ($plannedWrites as $write) {
+                    /** @var InternProfile $intern */
+                    $intern = $write['intern'];
+                    /** @var \App\Models\WorkSchedule $schedule */
+                    $schedule = $write['schedule'];
+                    /** @var AttendanceSession $session */
+                    $session = $write['session'];
+                    /** @var CarbonImmutable $manilaTime */
+                    $manilaTime = $write['manila_time'];
+                    $workDate = $write['work_date'];
+
+                    $lockedIntern = InternProfile::query()->whereKey($intern->id)->lockForUpdate()->firstOrFail();
+                    $affectedInternIds[$lockedIntern->id] = $lockedIntern;
+
+                    $day = AttendanceDay::query()
+                        ->where('intern_profile_id', $lockedIntern->id)
+                        ->whereDate('work_date', $workDate)
+                        ->first();
+
+                    if ($day === null) {
+                        $arrangement = AttendanceArrangement::query()
+                            ->where('intern_profile_id', $lockedIntern->id)
+                            ->whereDate('work_date', $workDate)
+                            ->first()?->arrangement ?? AttendanceArrangementEnum::FullDay;
+
+                        $day = AttendanceDay::create([
+                            'intern_profile_id' => $lockedIntern->id,
+                            'work_date' => $workDate,
+                            'work_schedule_id' => $schedule->id,
+                            'arrangement' => $arrangement,
+                            'status' => AttendanceStatus::Incomplete,
+                            'rendered_minutes' => 0,
+                        ]);
+                    }
+
+                    $existingScans = $day->scans()->orderBy('id')->get();
+                    $correctsScanId = $this->findSessionChainTailId($existingScans, $session);
+                    $isLate = $this->lateCalculator->isLate($manilaTime, $schedule, $session);
+
+                    AttendanceScan::create([
+                        'attendance_day_id' => $day->id,
+                        'scan_type' => $session,
+                        'recorded_at' => $manilaTime->utc(),
+                        'method' => ScanMethod::Manual,
+                        'is_late' => $isLate,
+                        'recorded_by' => $admin->id,
+                        'corrects_scan_id' => $correctsScanId,
+                        'is_voided' => false,
+                        'reason' => $write['reason'],
+                    ]);
+
+                    $affectedDays[$day->id] = $day;
+                }
+
+                // Recalculate daily summaries and OJT progress once per affected day/intern.
+                foreach ($affectedDays as $day) {
+                    $day->load(['scans' => fn ($query) => $query->orderBy('id'), 'workSchedule']);
+                    $this->daySummaryService->recalculate($day);
+                }
+
+                foreach ($affectedInternIds as $lockedIntern) {
+                    $this->ojtProgressService->recalculate($lockedIntern);
+                }
+
+                $this->auditLogger->log(
+                    actor: $admin,
+                    action: 'attendance.logbook_imported',
+                    subject: $admin,
+                    oldValues: null,
+                    newValues: [
+                        'valid_rows' => $validRows,
+                        'imported_scans' => $totalImportedScans,
+                        'skipped_slots' => $totalSkippedSlots,
+                        'affected_days' => count($affectedDays),
+                    ],
+                    reason: $defaultReason,
+                    ipAddress: $ipAddress,
+                );
+            });
+        }
+
+        return [
+            'dry_run' => $dryRun,
+            'total_rows' => count($rawRows),
+            'valid_rows' => $validRows,
+            'imported_scans' => $totalImportedScans,
+            'skipped_slots' => $totalSkippedSlots,
+            'error_rows' => $errorRows,
+            'rows' => $rowResults,
+        ];
+    }
+
+    /**
+     * Parse a logbook time string (24-hour HH:MM[:SS] or 12-hour g:i A) in Asia/Manila.
+     */
+    private function parseLogbookTime(string $workDate, string $rawTime): ?CarbonImmutable
+    {
+        $trimmed = trim($rawTime);
+        foreach (['H:i', 'H:i:s', 'g:i A', 'g:i a', 'h:i A', 'h:i a'] as $format) {
+            try {
+                $parsed = CarbonImmutable::createFromFormat("Y-m-d {$format}", "{$workDate} {$trimmed}", 'Asia/Manila');
+                if ($parsed !== false && $parsed->toDateString() === $workDate) {
+                    return $parsed;
+                }
+            } catch (\Throwable) {
+                // Try next accepted time format.
+            }
+        }
+
+        return null;
     }
 
     /**

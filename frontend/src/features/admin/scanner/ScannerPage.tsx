@@ -29,10 +29,7 @@ import {
   ResultStateIcon,
   StatePill,
 } from "./components/ScannerFeedback";
-import {
-  ScanStatusModal,
-  type KioskStatus,
-} from "./components/ScanStatusModal";
+import type { KioskStatus } from "./components/ScanStatusModal";
 import {
   getAnchoredServerDate,
   useKioskSession,
@@ -41,7 +38,6 @@ import { playScanFeedbackTone, type FeedbackTone } from "./utils/feedbackAudio";
 
 const AUTO_RESET_MS = 15_000;
 const SAME_TOKEN_DEBOUNCE_MS = 2500;
-const LATE_OUT_COOLDOWN_MS = 5000;
 
 function toneForResultState(state: ScanResultState): FeedbackTone {
   if (state === "success") return "success";
@@ -68,28 +64,20 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 export interface ScannerPageProps {
   /** Override auto-reset duration in milliseconds (useful for tests). */
   autoResetMs?: number;
-  /** Override late morning time-out cooldown duration in milliseconds (useful for tests). */
-  lateOutCooldownMs?: number;
   /** Disable live camera initialization (useful for tests). */
   disableCamera?: boolean;
 }
 
 export function ScannerPage({
   autoResetMs = AUTO_RESET_MS,
-  lateOutCooldownMs = LATE_OUT_COOLDOWN_MS,
   disableCamera = false,
 }: ScannerPageProps) {
   const [status, setStatus] = useState<KioskStatus>({ kind: "ready" });
   const [cameras, setCameras] = useState<CameraDevice[]>([]);
   const [selectedCameraId, setSelectedCameraId] = useState("");
   const [scanSeq, setScanSeq] = useState(0);
-  const [lateOutRemainingSeconds, setLateOutRemainingSeconds] = useState(
-    Math.ceil(lateOutCooldownMs / 1000),
-  );
 
   const resetTimerRef = useRef<number | null>(null);
-  const lateOutTickRef = useRef<number | null>(null);
-  const resetDeadlineRef = useRef<number | null>(null);
   const isBusyRef = useRef(false);
   const lastScannedRef = useRef<{ token: string; at: number } | null>(null);
 
@@ -98,11 +86,6 @@ export function ScannerPage({
       window.clearTimeout(resetTimerRef.current);
       resetTimerRef.current = null;
     }
-    if (lateOutTickRef.current !== null) {
-      window.clearInterval(lateOutTickRef.current);
-      lateOutTickRef.current = null;
-    }
-    resetDeadlineRef.current = null;
   }, []);
 
   const resetToReady = useCallback(() => {
@@ -114,6 +97,7 @@ export function ScannerPage({
 
   const {
     activeSchedule,
+    clockAlert,
     handleToggleFullscreen,
     isBootstrapConnectionError,
     isBootstrapFetching,
@@ -132,7 +116,6 @@ export function ScannerPage({
   const scheduleAutoReset = useCallback(
     (durationMs = autoResetMs) => {
       clearResetTimer();
-      resetDeadlineRef.current = Date.now() + durationMs;
       resetTimerRef.current = window.setTimeout(() => {
         resetToReady();
       }, durationMs);
@@ -140,17 +123,9 @@ export function ScannerPage({
     [autoResetMs, clearResetTimer, resetToReady],
   );
 
-  const isLateOutModal =
-    status.kind === "result" &&
-    status.result.state === "success" &&
-    Boolean(status.result.is_late_out_scan);
-
   /* Allow Esc (always) or Space/Enter (when not focused on a header control) to dismiss feedback */
   useEffect(() => {
-    if (
-      (status.kind !== "result" && status.kind !== "network_error") ||
-      isLateOutModal
-    ) {
+    if (status.kind !== "result" && status.kind !== "network_error") {
       return;
     }
 
@@ -172,7 +147,7 @@ export function ScannerPage({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isLateOutModal, resetToReady, status.kind]);
+  }, [resetToReady, status.kind]);
 
   /* Submit scanned QR token to backend single-source-of-truth endpoint */
   const handleScanToken = useCallback(
@@ -200,26 +175,9 @@ export function ScannerPage({
         setStatus({ kind: "result", result });
         playScanFeedbackTone(toneForResultState(result.state));
 
-        if (result.state === "success" && result.is_late_out_scan) {
-          const initialSeconds = Math.max(
-            1,
-            Math.ceil(lateOutCooldownMs / 1000),
-          );
-          setLateOutRemainingSeconds(initialSeconds);
-          scheduleAutoReset(lateOutCooldownMs);
-          lateOutTickRef.current = window.setInterval(() => {
-            if (resetDeadlineRef.current === null) return;
-            const remaining = Math.max(
-              0,
-              Math.ceil((resetDeadlineRef.current - Date.now()) / 1000),
-            );
-            setLateOutRemainingSeconds(remaining);
-          }, 250);
-        } else {
-          // Allow another intern's QR to immediately replace the 15s profile card
-          isBusyRef.current = false;
-          scheduleAutoReset(autoResetMs);
-        }
+        // Allow another intern's QR to immediately replace the 15s profile card
+        isBusyRef.current = false;
+        scheduleAutoReset(autoResetMs);
       } catch (err) {
         const message =
           err instanceof ApiError
@@ -233,12 +191,7 @@ export function ScannerPage({
         scheduleAutoReset(autoResetMs);
       }
     },
-    [
-      autoResetMs,
-      clearResetTimer,
-      lateOutCooldownMs,
-      scheduleAutoReset,
-    ],
+    [autoResetMs, clearResetTimer, scheduleAutoReset],
   );
 
   const handleCamerasLoaded = useCallback((loaded: CameraDevice[]) => {
@@ -252,7 +205,10 @@ export function ScannerPage({
     [handleScanToken],
   );
 
-  const isPaused = status.kind === "processing" || isLateOutModal || !isOnline;
+  const isPaused =
+    status.kind === "processing" ||
+    !isOnline ||
+    clockAlert?.kind === "unavailable";
   const panelDataState =
     status.kind === "result" ? status.result.state : status.kind;
 
@@ -264,7 +220,7 @@ export function ScannerPage({
         ? "danger"
         : status.kind === "result"
           ? status.result.state === "success"
-            ? status.result.is_late_out_scan
+            ? status.result.warning
               ? "warning"
               : "success"
             : status.result.state === "completed"
@@ -367,6 +323,22 @@ export function ScannerPage({
         </div>
       </header>
 
+      {/* Technical alert banner when server clock is unavailable or out of sync (TC-179) */}
+      {clockAlert && (
+        <div
+          role="alert"
+          data-testid="scanner-clock-alert"
+          className={`mx-3 mb-2 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium sm:mx-5 lg:mx-6 2xl:mx-8 ${
+            clockAlert.kind === "unavailable"
+              ? "border-[var(--status-danger)]/50 bg-[var(--status-danger)]/20 text-[var(--kiosk-danger-text)]"
+              : "border-[var(--status-warning)]/50 bg-[var(--status-warning)]/20 text-[var(--kiosk-warning-text)]"
+          }`}
+        >
+          <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+          <span>{clockAlert.message}</span>
+        </div>
+      )}
+
       {/* Main responsive workspace: stacked on mobile, side-by-side split on medium & big screens */}
       <main className="grid flex-1 grid-cols-1 gap-3 px-3 pb-3 sm:gap-4 sm:px-5 sm:pb-5 md:min-h-0 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:px-6 2xl:gap-6 2xl:px-8 2xl:pb-7">
         {/* Left column: Responsive camera viewfinder */}
@@ -464,7 +436,7 @@ export function ScannerPage({
               </div>
             )}
 
-            {isOnline && status.kind === "result" && !isLateOutModal && (
+            {isOnline && status.kind === "result" && (
               <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center sm:bottom-4 2xl:bottom-6">
                 <div className="inline-flex items-center gap-2 rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface)]/90 px-3 py-1 text-[var(--kiosk-text-bright)] sm:px-3.5 sm:py-1.5 lg:px-4 lg:py-2 2xl:px-5 2xl:py-2.5">
                   <span
@@ -474,22 +446,6 @@ export function ScannerPage({
                   <span className="text-xs font-medium lg:text-sm 2xl:text-base">
                     Ready for Next Scan
                   </span>
-                </div>
-              </div>
-            )}
-
-            {/* Modal overlay shown ONLY for missed Morning Time-Out (synced to 5s backend cooldown) */}
-            {isLateOutModal && status.kind === "result" && (
-              <div
-                data-testid="scanner-modal-backdrop"
-                className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[var(--kiosk-surface)]/90 p-4 sm:p-6 md:absolute md:z-30 md:bg-[var(--kiosk-surface)]/85 lg:p-8"
-              >
-                <div className="w-full max-w-md lg:max-w-lg 2xl:max-w-xl">
-                  <ScanStatusModal
-                    result={status.result}
-                    remainingSeconds={lateOutRemainingSeconds}
-                    cooldownMs={lateOutCooldownMs}
-                  />
                 </div>
               </div>
             )}
@@ -649,32 +605,42 @@ export function ScannerPage({
                         Marked Late
                       </span>
                     )}
-                  {status.result.state === "success" &&
-                    status.result.is_late_out_scan && (
-                      <span className="rounded-full bg-[var(--status-warning)]/20 px-2.5 py-0.5 text-xs font-semibold text-[var(--kiosk-warning-text)] ring-1 ring-[var(--status-warning)]/35 2xl:text-sm">
-                        Late Out
-                      </span>
-                    )}
                 </div>
+
+                {/* Advisory warning banner for flagged scans (TC-62 / TC-64) */}
+                {status.result.state === "success" &&
+                  status.result.warning && (
+                    <div
+                      role="alert"
+                      data-testid="scanner-warning-banner"
+                      className="mt-3 flex w-full items-start gap-2 rounded-xl border border-[var(--status-warning)]/40 bg-[var(--status-warning)]/15 px-3 py-2 text-left text-xs leading-relaxed text-[var(--kiosk-warning-text)]"
+                    >
+                      <AlertTriangle
+                        className="mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{status.result.warning}</span>
+                    </div>
+                  )}
 
                 {/* Compact 2-row attendance receipt */}
                 {status.result.state === "success" && (
                   <div className="mt-3 w-full overflow-hidden rounded-xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-elevated)] sm:mt-4">
                     <div className="px-3 py-2 text-center sm:px-4 sm:py-2.5 2xl:px-5 2xl:py-3.5">
                       <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--kiosk-text-muted)] xl:text-xs">
-                        Credited Time
+                        Recorded Time
                       </p>
                       <p className="mt-0.5 text-[clamp(1.375rem,2.8vmin,2.75rem)] font-bold tabular-nums tracking-tight text-white">
-                        {status.result.credited_time ??
-                          status.result.recorded_time ??
+                        {status.result.recorded_time ??
+                          status.result.credited_time ??
                           "—"}
                       </p>
-                      {status.result.credited_at &&
-                        status.result.recorded_at &&
-                        status.result.credited_at !==
-                          status.result.recorded_at && (
+                      {status.result.credited_time &&
+                        status.result.recorded_time &&
+                        status.result.credited_time !==
+                          status.result.recorded_time && (
                           <p className="text-xs tabular-nums text-[var(--kiosk-text-muted)] lg:text-sm">
-                            Scanned {status.result.recorded_time}
+                            Counted as {status.result.credited_time}
                           </p>
                         )}
                     </div>
@@ -736,8 +702,7 @@ export function ScannerPage({
           </div>
 
           {/* Pinned footer action for normal results & errors */}
-          {(status.kind === "result" || status.kind === "network_error") &&
-            !isLateOutModal && (
+          {(status.kind === "result" || status.kind === "network_error") && (
               <div className="shrink-0 border-t border-[var(--kiosk-border)] px-4 py-2.5 sm:px-5 sm:py-3 2xl:px-6 2xl:py-3.5">
                 <button
                   type="button"
@@ -753,8 +718,7 @@ export function ScannerPage({
             )}
 
           {/* Bottom auto-reset countdown bar on the right panel for normal results & errors */}
-          {(status.kind === "result" || status.kind === "network_error") &&
-            !isLateOutModal && (
+          {(status.kind === "result" || status.kind === "network_error") && (
               <div className="absolute inset-x-0 bottom-0 h-1 bg-[var(--kiosk-border)]">
                 <div
                   key={`bar-${scanSeq}`}

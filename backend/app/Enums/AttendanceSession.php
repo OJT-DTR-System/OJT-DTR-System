@@ -30,8 +30,8 @@ enum AttendanceSession: string
     public function actionLabel(): string
     {
         return match ($this) {
-            self::MorningIn, self::AfternoonIn => 'Time In',
-            self::MorningOut, self::AfternoonOut => 'Time Out',
+            self::MorningIn, self::AfternoonIn => 'Time-In',
+            self::MorningOut, self::AfternoonOut => 'Time-Out',
         };
     }
 

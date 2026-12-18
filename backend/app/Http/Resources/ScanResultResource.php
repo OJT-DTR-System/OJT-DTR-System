@@ -33,13 +33,15 @@ class ScanResultResource extends JsonResource
             'action' => $result->session?->actionLabel(),
             'is_late' => $result->isLate,
             'recorded_at' => $result->recordedAt?->setTimezone('Asia/Manila')->toIso8601String(),
-            'recorded_time' => $result->recordedAt?->setTimezone('Asia/Manila')->format('g:i:s A'),
+            'recorded_time' => $result->recordedAt?->setTimezone('Asia/Manila')->format('g:i A'),
             'credited_at' => $result->creditedAt?->setTimezone('Asia/Manila')->toIso8601String(),
             'credited_time' => $result->creditedAt?->setTimezone('Asia/Manila')->format('g:i A'),
             'is_late_out_scan' => $result->isLateOutScan,
             'work_date' => $result->workDate,
             'scan_id' => $result->scanId,
             'retry_after_seconds' => $result->retryAfterSeconds,
+            'warning' => $result->warning,
+            'flagged_for_review' => $result->flaggedForReview,
         ];
     }
 }

@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { internsApi } from '@/lib/api/endpoints/interns'
 import { officesApi } from '@/lib/api/endpoints/offices'
 import { ApiError } from '@/lib/api/errors'
+import { formatDurationMinutes } from '@/lib/date/manila'
 import type { AccountStatus, OjtStatus, User } from '@/types/auth'
 
 type AccountFilterValue = Extract<AccountStatus, 'active' | 'disabled'>
@@ -241,25 +242,36 @@ export function InternsPage() {
             return <span className="text-xs text-muted-foreground">—</span>
           }
 
-          /* Render completed/required hours with remaining time and percentage */
-          if (profile.completed_hours === undefined) {
+          /* Render completed/required duration from backend minutes with remaining time and percentage */
+          const requiredDuration = formatDurationMinutes(profile.required_minutes)
+          if (profile.completed_minutes === undefined) {
             return (
-              <p className="text-[13px] font-medium text-foreground">
-                {profile.required_hours} hrs
+              <p
+                aria-label={requiredDuration.accessible}
+                className="text-[13px] font-medium text-foreground"
+              >
+                {requiredDuration.short}
               </p>
             )
           }
 
           const percent = Math.min(100, Math.max(0, profile.progress_percent ?? 0))
-          const remainingHours = profile.remaining_hours ?? 0
+          const completedDuration = formatDurationMinutes(profile.completed_minutes)
+          const remainingDuration = formatDurationMinutes(profile.remaining_minutes ?? 0)
 
           return (
             <div>
-              <p className="text-[13px] font-medium text-foreground">
-                {profile.completed_hours}/{profile.required_hours} hrs
+              <p
+                aria-label={`${completedDuration.accessible} of ${requiredDuration.accessible}`}
+                className="text-[13px] font-medium text-foreground"
+              >
+                {completedDuration.short} / {requiredDuration.short}
               </p>
-              <p className="text-xs text-muted-foreground">
-                {remainingHours} hrs left · {Math.round(percent)}%
+              <p
+                aria-label={`${remainingDuration.accessible} left, ${Math.round(percent)} percent`}
+                className="text-xs text-muted-foreground"
+              >
+                {remainingDuration.short} left · {Math.round(percent)}%
               </p>
             </div>
           )
@@ -381,6 +393,46 @@ export function InternsPage() {
             <X className="size-3.5" />
           </button>
         </div>
+      )}
+
+      {/* Compact intern DTR & OJT completion progress strip (TC-145) */}
+      {internsQuery.data?.summary && (
+        <section
+          aria-label="Intern completion progress"
+          data-testid="interns-progress-summary"
+          className="grid gap-3 sm:grid-cols-2"
+        >
+          <div className="flex items-center justify-between rounded-xl border border-border/80 bg-card px-4 py-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">
+                Today&apos;s Completed DTR
+              </p>
+              <p className="mt-0.5 text-lg font-bold tabular-nums text-foreground">
+                {internsQuery.data.summary.today_completed_dtr} /{' '}
+                {internsQuery.data.summary.active_interns} Interns
+              </p>
+            </div>
+            <Badge variant="outline" className="tabular-nums text-xs">
+              {internsQuery.data.summary.today_incomplete_dtr} incomplete
+            </Badge>
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-border/80 bg-card px-4 py-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">
+                OJT Completed
+              </p>
+              <p className="mt-0.5 text-lg font-bold tabular-nums text-foreground">
+                {internsQuery.data.summary.completed_ojt} /{' '}
+                {internsQuery.data.summary.total_interns} Interns
+              </p>
+            </div>
+            <CheckCircle2
+              className="size-5 text-[var(--status-success)]"
+              aria-hidden="true"
+            />
+          </div>
+        </section>
       )}
 
       {/* Main directory surface powered by the global DataTable component */}

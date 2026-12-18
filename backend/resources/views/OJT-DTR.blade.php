@@ -34,10 +34,9 @@
             'copies'  => $defaultCopies,
         ]];
 
-    // "Dec. 1, 2026" (May has no period)
+    // "18 December 2026"
     $fmt = function ($d) {
-        $m = $d->format('M');
-        return $m . ($m === 'May' ? '' : '.') . ' ' . $d->format('j, Y');
+        return $d->format('j F Y');
     };
 
     $firstMonth = \Carbon\Carbon::parse($sheets[0]['month'] ?? now())->startOfMonth();

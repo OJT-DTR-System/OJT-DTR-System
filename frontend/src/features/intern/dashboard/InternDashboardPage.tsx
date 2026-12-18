@@ -365,14 +365,6 @@ function TodaySlotCell({
               {slot.recorded_time}
             </span>
             {slot.is_late && <LateBadge />}
-            {slot.is_late_out_scan && (
-              <span
-                title={`Scanned late at ${slot.recorded_time}; counted until ${slot.credited_time ?? "12:00 PM"}`}
-                className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800"
-              >
-                Late Out
-              </span>
-            )}
           </>
         ) : (
           <span className="font-medium text-muted-foreground">—</span>
@@ -584,22 +576,22 @@ export function InternDashboardPage() {
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <TodaySlotCell
-              label="AM IN"
+              label="Time-In"
               slot={today.morning_in}
               excluded={todayExcludeAm}
             />
             <TodaySlotCell
-              label="AM OUT"
+              label="Lunch Time-Out"
               slot={today.morning_out}
               excluded={todayExcludeAm}
             />
             <TodaySlotCell
-              label="PM IN"
+              label="Lunch Time-In"
               slot={today.afternoon_in}
               excluded={todayExcludePm}
             />
             <TodaySlotCell
-              label="PM OUT"
+              label="Time-Out"
               slot={today.afternoon_out}
               excluded={todayExcludePm}
             />

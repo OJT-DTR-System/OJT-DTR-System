@@ -45,12 +45,14 @@ Route::prefix('admin')
 
         Route::get('/scanner/session', [ScannerSessionController::class, 'show']);
         Route::get('/scanner/bootstrap', [ScannerController::class, 'bootstrap']);
-        Route::post('/scanner/scan', [ScannerController::class, 'scan']);
+        Route::post('/scanner/scan', [ScannerController::class, 'scan'])->middleware('throttle:scanner-scan');
         Route::get('/scanner/recent', [ScannerController::class, 'recent']);
+        Route::get('/scanner/failed-scans', [ScannerController::class, 'failedScans']);
 
         Route::get('/attendance', [AttendanceController::class, 'index']);
         Route::get('/attendance/missing', [AttendanceController::class, 'missing']);
         Route::post('/attendance/manual', [AttendanceController::class, 'storeManual']);
+        Route::post('/attendance/import-logbook', [AttendanceController::class, 'importLogbook']);
         Route::post('/attendance/{scan}/correct', [AttendanceController::class, 'correct']);
 
         Route::get('/schedules', [ScheduleController::class, 'index']);

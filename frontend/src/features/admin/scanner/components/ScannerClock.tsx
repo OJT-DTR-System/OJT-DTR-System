@@ -32,11 +32,12 @@ const MANILA_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
   hour12: true,
 });
 
-const MANILA_DATE_FORMATTER = new Intl.DateTimeFormat("en-PH", {
+const MANILA_DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Manila",
-  weekday: "short",
-  month: "short",
+  weekday: "long",
   day: "numeric",
+  month: "long",
+  year: "numeric",
 });
 
 const MANILA_HOUR_FORMATTER = new Intl.DateTimeFormat("en-US", {
@@ -144,11 +145,9 @@ function getDisplaySessionStatus(
 
 function resolveDisplayNow(
   serverTimeAnchor: ServerTimeAnchor | null,
-  isBootstrapReady: boolean,
+  _isBootstrapReady: boolean,
 ): Date | null {
-  const anchored = getAnchoredServerDate(serverTimeAnchor);
-  if (anchored) return anchored;
-  return isBootstrapReady ? new Date() : null;
+  return getAnchoredServerDate(serverTimeAnchor);
 }
 
 /* Self-contained live Asia/Manila time + session window indicator anchored to server time */

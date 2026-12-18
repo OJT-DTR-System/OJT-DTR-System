@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   AlertTriangle,
@@ -11,168 +11,189 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Upload,
   X,
-} from 'lucide-react'
-import { useState } from 'react'
-import { EmptyState } from '@/components/common/EmptyState'
-import { PageHeader } from '@/components/layout/PageHeader'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ArrangementDialog } from '@/features/admin/attendance/ArrangementDialog'
-import { CorrectAttendanceDialog } from '@/features/admin/attendance/CorrectAttendanceDialog'
-import { InternDailyViewDialog } from '@/features/admin/attendance/InternDailyViewDialog'
-import { ManualAttendanceDialog } from '@/features/admin/attendance/ManualAttendanceDialog'
-import { arrangementsApi } from '@/lib/api/endpoints/arrangements'
-import { attendanceApi } from '@/lib/api/endpoints/attendance'
-import { ApiError } from '@/lib/api/errors'
-import { formatDurationMinutes, formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
+} from "lucide-react";
+import { useState } from "react";
+import { EmptyState } from "@/components/common/EmptyState";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { ArrangementDialog } from "@/features/admin/attendance/ArrangementDialog";
+import { CorrectAttendanceDialog } from "@/features/admin/attendance/CorrectAttendanceDialog";
+import { ImportLogbookDialog } from "@/features/admin/attendance/ImportLogbookDialog";
+import { InternDailyViewDialog } from "@/features/admin/attendance/InternDailyViewDialog";
+import { ManualAttendanceDialog } from "@/features/admin/attendance/ManualAttendanceDialog";
+import { arrangementsApi } from "@/lib/api/endpoints/arrangements";
+import { attendanceApi } from "@/lib/api/endpoints/attendance";
+import { ApiError } from "@/lib/api/errors";
+import {
+  formatDurationMinutes,
+  formatManilaDate,
+  formatManilaDateTime,
+} from "@/lib/date/manila";
 import type {
   AdminAttendanceDay,
   AdminAttendanceStatus,
   AdminScanSlot,
   AttendanceSessionType,
-} from '@/types/attendance'
-import type { AttendanceArrangementType } from '@/types/schedule'
+} from "@/types/attendance";
+import type { AttendanceArrangementType } from "@/types/schedule";
 
-type AttendanceTab = 'records' | 'missing' | 'arrangements'
+type AttendanceTab = "records" | "missing" | "arrangements";
 
-const ARRANGEMENT_BADGE: Record<AttendanceArrangementType, { label: string; className: string }> = {
+const ARRANGEMENT_BADGE: Record<
+  AttendanceArrangementType,
+  { label: string; className: string }
+> = {
   full_day: {
-    label: 'Full Day',
-    className: 'bg-blue-100 text-blue-800 hover:bg-blue-100',
+    label: "Full Day",
+    className: "bg-blue-100 text-blue-800 hover:bg-blue-100",
   },
   morning_only: {
-    label: 'Morning Only',
-    className: 'bg-amber-100 text-amber-800 hover:bg-amber-100',
+    label: "Morning Only",
+    className: "bg-amber-100 text-amber-800 hover:bg-amber-100",
   },
   afternoon_only: {
-    label: 'Afternoon Only',
-    className: 'bg-purple-100 text-purple-800 hover:bg-purple-100',
+    label: "Afternoon Only",
+    className: "bg-purple-100 text-purple-800 hover:bg-purple-100",
   },
-}
+};
 
-const STATUS_BADGE: Record<AdminAttendanceStatus, { label: string; className: string }> = {
+const STATUS_BADGE: Record<
+  AdminAttendanceStatus,
+  { label: string; className: string }
+> = {
   present: {
-    label: 'Present',
-    className: 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100',
+    label: "Present",
+    className: "bg-emerald-100 text-emerald-800 hover:bg-emerald-100",
   },
   late: {
-    label: 'Late',
-    className: 'bg-amber-100 text-amber-800 hover:bg-amber-100',
+    label: "Late",
+    className: "bg-amber-100 text-amber-800 hover:bg-amber-100",
   },
   undertime: {
-    label: 'Undertime',
-    className: 'bg-orange-100 text-orange-800 hover:bg-orange-100',
+    label: "Undertime",
+    className: "bg-orange-100 text-orange-800 hover:bg-orange-100",
   },
   half_day: {
-    label: 'Half Day',
-    className: 'bg-sky-100 text-sky-800 hover:bg-sky-100',
+    label: "Half Day",
+    className: "bg-sky-100 text-sky-800 hover:bg-sky-100",
   },
   incomplete: {
-    label: 'Incomplete',
-    className: 'bg-orange-100 text-orange-800 hover:bg-orange-100',
+    label: "Incomplete",
+    className: "bg-orange-100 text-orange-800 hover:bg-orange-100",
   },
   absent: {
-    label: 'Absent',
-    className: 'bg-red-100 text-red-800 hover:bg-red-100',
+    label: "Absent",
+    className: "bg-red-100 text-red-800 hover:bg-red-100",
   },
-}
+};
 
 const SESSION_SHORT_LABELS: Record<AttendanceSessionType, string> = {
-  morning_in: 'AM In',
-  morning_out: 'AM Out',
-  afternoon_in: 'PM In',
-  afternoon_out: 'PM Out',
-}
+  morning_in: "Time-In",
+  morning_out: "Lunch Time-Out",
+  afternoon_in: "Lunch Time-In",
+  afternoon_out: "Time-Out",
+};
 
 /* Return today's YYYY-MM-DD date string in Asia/Manila */
 function getTodayManilaDate(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Manila',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 }
 
 /* Extract a user-facing message from an API or network error */
 function getApiErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
-    return error.message
+    return error.message;
   }
-  if (error instanceof Error && error.message.trim() !== '') {
-    return error.message
+  if (error instanceof Error && error.message.trim() !== "") {
+    return error.message;
   }
-  return fallback
+  return fallback;
 }
 
 /* Render a compact table cell for a single session scan slot */
 function ScanSlotCell({ slot }: { slot: AdminScanSlot | null }) {
   if (!slot) {
-    return <span className="text-muted-foreground">—</span>
+    return <span className="text-muted-foreground">—</span>;
   }
-
-  const displayTime = slot.credited_time ?? slot.recorded_time
 
   return (
     <div className="inline-flex flex-col leading-tight">
-      <span className="font-medium text-foreground">{displayTime}</span>
+      <span className="font-medium text-foreground">{slot.recorded_time}</span>
       {slot.is_late && (
-        <span className="text-[10px] font-semibold text-amber-700 uppercase">Late</span>
+        <span className="text-[10px] font-semibold text-amber-700 uppercase">
+          Late
+        </span>
       )}
-      {slot.is_late_out_scan && (
+      {slot.is_flagged_early_out && (
         <span
-          title={`Scanned late at ${slot.recorded_time}; counted until ${displayTime}`}
+          title={`Early Morning Time-Out at ${slot.recorded_time}; flagged for Admin review`}
           className="text-[10px] font-semibold text-amber-700"
         >
-          Late Out
+          Early Out (Review)
         </span>
       )}
     </div>
-  )
+  );
 }
 
 export function AttendancePage() {
-  const [activeTab, setActiveTab] = useState<AttendanceTab>('records')
-  const [notice, setNotice] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<AttendanceTab>("records");
+  const [notice, setNotice] = useState<string | null>(null);
 
   /* Tab 1: Attendance Records filter & pagination state */
-  const [recordSearch, setRecordSearch] = useState('')
-  const [recordDate, setRecordDate] = useState('')
-  const [recordStatus, setRecordStatus] = useState('')
-  const [incompleteOnly, setIncompleteOnly] = useState(false)
-  const [recordPage, setRecordPage] = useState(1)
+  const [recordSearch, setRecordSearch] = useState("");
+  const [recordDate, setRecordDate] = useState("");
+  const [recordStatus, setRecordStatus] = useState("");
+  const [incompleteOnly, setIncompleteOnly] = useState(false);
+  const [recordPage, setRecordPage] = useState(1);
 
   /* Tab 2: Missing / Incomplete filter state */
-  const [missingDate, setMissingDate] = useState(getTodayManilaDate)
-  const [missingSearch, setMissingSearch] = useState('')
+  const [missingDate, setMissingDate] = useState(getTodayManilaDate);
+  const [missingSearch, setMissingSearch] = useState("");
 
   /* Tab 3: Half-Day & Special Duty filter & pagination state */
-  const [arrangementFromDate, setArrangementFromDate] = useState('')
-  const [arrangementToDate, setArrangementToDate] = useState('')
-  const [arrangementPage, setArrangementPage] = useState(1)
+  const [arrangementFromDate, setArrangementFromDate] = useState("");
+  const [arrangementToDate, setArrangementToDate] = useState("");
+  const [arrangementPage, setArrangementPage] = useState(1);
 
-  /* Dialog state for manual entry, correction, daily view, and special duty arrangements */
-  const [arrangementDialogOpen, setArrangementDialogOpen] = useState(false)
-  const [manualDialogOpen, setManualDialogOpen] = useState(false)
+  /* Dialog state for manual entry, logbook import, correction, daily view, and special duty arrangements */
+  const [arrangementDialogOpen, setArrangementDialogOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [manualDialogOpen, setManualDialogOpen] = useState(false);
   const [manualPrefill, setManualPrefill] = useState<{
-    internId?: number | null
-    date?: string | null
-    session?: AttendanceSessionType | null
-  }>({})
-  const [selectedDay, setSelectedDay] = useState<AdminAttendanceDay | null>(null)
+    internId?: number | null;
+    date?: string | null;
+    session?: AttendanceSessionType | null;
+  }>({});
+  const [selectedDay, setSelectedDay] = useState<AdminAttendanceDay | null>(
+    null,
+  );
   const [correctionTarget, setCorrectionTarget] = useState<{
-    day: AdminAttendanceDay
-    scan: AdminScanSlot
-    session: AttendanceSessionType
-  } | null>(null)
+    day: AdminAttendanceDay;
+    scan: AdminScanSlot;
+    session: AttendanceSessionType;
+  } | null>(null);
 
   /* Queries scoped per active tab to avoid unnecessary requests */
   const recordsQuery = useQuery({
     queryKey: [
-      'admin',
-      'attendance',
+      "admin",
+      "attendance",
       { recordSearch, recordDate, recordStatus, incompleteOnly, recordPage },
     ],
     queryFn: () =>
@@ -184,24 +205,28 @@ export function AttendancePage() {
         page: recordPage,
         per_page: 15,
       }),
-    enabled: activeTab === 'records',
-  })
+    enabled: activeTab === "records",
+  });
 
   const missingQuery = useQuery({
-    queryKey: ['admin', 'attendance-missing', { missingDate, missingSearch }],
+    queryKey: ["admin", "attendance-missing", { missingDate, missingSearch }],
     queryFn: () =>
       attendanceApi.getMissingAttendance({
         date: missingDate || undefined,
         search: missingSearch || undefined,
       }),
-    enabled: activeTab === 'missing',
-  })
+    enabled: activeTab === "missing",
+  });
 
   const arrangementsQuery = useQuery({
     queryKey: [
-      'admin',
-      'arrangements',
-      { fromDate: arrangementFromDate, toDate: arrangementToDate, page: arrangementPage },
+      "admin",
+      "arrangements",
+      {
+        fromDate: arrangementFromDate,
+        toDate: arrangementToDate,
+        page: arrangementPage,
+      },
     ],
     queryFn: () =>
       arrangementsApi.list({
@@ -210,51 +235,74 @@ export function AttendancePage() {
         page: arrangementPage,
         per_page: 15,
       }),
-    enabled: activeTab === 'arrangements',
-  })
+    enabled: activeTab === "arrangements",
+  });
 
-  const openManualDialog = (prefill: {
-    internId?: number | null
-    date?: string | null
-    session?: AttendanceSessionType | null
-  } = {}) => {
-    setManualPrefill(prefill)
-    setManualDialogOpen(true)
-  }
+  const openManualDialog = (
+    prefill: {
+      internId?: number | null;
+      date?: string | null;
+      session?: AttendanceSessionType | null;
+    } = {},
+  ) => {
+    setManualPrefill(prefill);
+    setManualDialogOpen(true);
+  };
 
-  const records = recordsQuery.data?.data ?? []
-  const recordsMeta = recordsQuery.data?.meta
-  const missingData = missingQuery.data
-  const arrangements = arrangementsQuery.data?.data ?? []
-  const arrangementsMeta = arrangementsQuery.data?.meta
+  const records = recordsQuery.data?.data ?? [];
+  const recordsMeta = recordsQuery.data?.meta;
+  const missingData = missingQuery.data;
+  const arrangements = arrangementsQuery.data?.data ?? [];
+  const arrangementsMeta = arrangementsQuery.data?.meta;
 
-  const hasRecordFilters = Boolean(recordSearch || recordDate || recordStatus || incompleteOnly)
+  const hasRecordFilters = Boolean(
+    recordSearch || recordDate || recordStatus || incompleteOnly,
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Attendance"
-        description="Monitor daily attendance logs, resolve missing scans, apply audited corrections, and manage special duty schedules."
+        description="Review daily logs, missing scans, audited corrections, and duty schedules."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             <Button
               type="button"
               variant="outline"
+              size="sm"
+              aria-label="Set Half-Day / Special Duty"
               onClick={() => setArrangementDialogOpen(true)}
-              className="cursor-pointer"
+              className="h-8 cursor-pointer gap-1.5 border-border bg-card px-2.5 text-xs text-foreground shadow-xs hover:bg-muted"
             >
-              <CalendarRange className="size-4" />
-              Set Half-Day / Special Duty
+              <CalendarRange
+                className="size-3.5 text-muted-foreground"
+                aria-hidden="true"
+              />
+              Half-Day / Special Duty
             </Button>
             <Button
               type="button"
-              onClick={() => openManualDialog()}
-              className="cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+              variant="outline"
+              size="sm"
+              onClick={() => setImportDialogOpen(true)}
+              className="h-8 cursor-pointer gap-1.5 border-border bg-card px-2.5 text-xs text-foreground shadow-xs hover:bg-muted"
             >
-              <Plus className="size-4" />
+              <Upload
+                className="size-3.5 text-muted-foreground"
+                aria-hidden="true"
+              />
+              Import
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => openManualDialog()}
+              className="h-8 cursor-pointer gap-1.5 px-3 text-xs shadow-xs"
+            >
+              <Plus className="size-3.5" aria-hidden="true" />
               Add Manual Entry
             </Button>
-          </div>
+          </>
         }
       />
 
@@ -287,12 +335,12 @@ export function AttendancePage() {
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === 'records'}
-          onClick={() => setActiveTab('records')}
+          aria-selected={activeTab === "records"}
+          onClick={() => setActiveTab("records")}
           className={`cursor-pointer border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
-            activeTab === 'records'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
+            activeTab === "records"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
           Attendance Records
@@ -300,12 +348,12 @@ export function AttendancePage() {
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === 'missing'}
-          onClick={() => setActiveTab('missing')}
+          aria-selected={activeTab === "missing"}
+          onClick={() => setActiveTab("missing")}
           className={`cursor-pointer border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
-            activeTab === 'missing'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
+            activeTab === "missing"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
           Missing / Incomplete
@@ -313,12 +361,12 @@ export function AttendancePage() {
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === 'arrangements'}
-          onClick={() => setActiveTab('arrangements')}
+          aria-selected={activeTab === "arrangements"}
+          onClick={() => setActiveTab("arrangements")}
           className={`cursor-pointer border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
-            activeTab === 'arrangements'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
+            activeTab === "arrangements"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
           Half-Day &amp; Special Duty
@@ -326,15 +374,17 @@ export function AttendancePage() {
       </div>
 
       {/* Tab 1: Attendance Records */}
-      {activeTab === 'records' && (
+      {activeTab === "records" && (
         <Card className="border-border bg-card shadow-sm">
           <CardHeader className="pb-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <CardTitle className="text-base">Daily Attendance Records</CardTitle>
+                <CardTitle className="text-base">
+                  Daily Attendance Records
+                </CardTitle>
                 <CardDescription>
-                  Official session timestamps and rendered hours computed by the server in
-                  Asia/Manila.
+                  Official session timestamps and rendered hours computed by the
+                  server in Asia/Manila.
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -345,8 +395,8 @@ export function AttendancePage() {
                     aria-label="Search attendance records"
                     value={recordSearch}
                     onChange={(e) => {
-                      setRecordSearch(e.target.value)
-                      setRecordPage(1)
+                      setRecordSearch(e.target.value);
+                      setRecordPage(1);
                     }}
                     placeholder="Search name or intern ID..."
                     className="w-full min-w-0 rounded-lg sm:w-52 border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none"
@@ -357,8 +407,8 @@ export function AttendancePage() {
                   aria-label="Filter attendance date"
                   value={recordDate}
                   onChange={(e) => {
-                    setRecordDate(e.target.value)
-                    setRecordPage(1)
+                    setRecordDate(e.target.value);
+                    setRecordPage(1);
                   }}
                   className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
                 />
@@ -367,8 +417,8 @@ export function AttendancePage() {
                   value={recordStatus}
                   disabled={incompleteOnly}
                   onChange={(e) => {
-                    setRecordStatus(e.target.value)
-                    setRecordPage(1)
+                    setRecordStatus(e.target.value);
+                    setRecordPage(1);
                   }}
                   className="cursor-pointer rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 >
@@ -385,8 +435,8 @@ export function AttendancePage() {
                     type="checkbox"
                     checked={incompleteOnly}
                     onChange={(e) => {
-                      setIncompleteOnly(e.target.checked)
-                      setRecordPage(1)
+                      setIncompleteOnly(e.target.checked);
+                      setRecordPage(1);
                     }}
                     className="size-3.5 cursor-pointer accent-primary"
                   />
@@ -398,11 +448,11 @@ export function AttendancePage() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setRecordSearch('')
-                      setRecordDate('')
-                      setRecordStatus('')
-                      setIncompleteOnly(false)
-                      setRecordPage(1)
+                      setRecordSearch("");
+                      setRecordDate("");
+                      setRecordStatus("");
+                      setIncompleteOnly(false);
+                      setRecordPage(1);
                     }}
                     className="cursor-pointer"
                   >
@@ -424,7 +474,10 @@ export function AttendancePage() {
               >
                 <span className="flex items-center gap-2">
                   <AlertCircle className="size-4 shrink-0 text-red-600" />
-                  {getApiErrorMessage(recordsQuery.error, 'Failed to load attendance records.')}
+                  {getApiErrorMessage(
+                    recordsQuery.error,
+                    "Failed to load attendance records.",
+                  )}
                 </span>
                 <Button
                   type="button"
@@ -446,34 +499,71 @@ export function AttendancePage() {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full table-fixed text-left text-[13px]">
-                  <colgroup><col className="w-[13%]" /><col className="w-[23%]" /><col className="w-[10%]" /><col className="w-[10%]" /><col className="w-[10%]" /><col className="w-[10%]" /><col className="w-[9%]" /><col className="w-[10%]" /><col className="w-[5%]" /></colgroup>
+                  <colgroup>
+                    <col className="w-[13%]" />
+                    <col className="w-[23%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[9%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[5%]" />
+                  </colgroup>
                   <thead>
                     <tr className="border-b border-border text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                      <th scope="col" className="py-2 pr-2">Date</th>
-                      <th scope="col" className="py-2 pr-2">Intern</th>
-                      <th scope="col" className="py-2 pr-2">AM In</th>
-                      <th scope="col" className="py-2 pr-2">AM Out</th>
-                      <th scope="col" className="py-2 pr-2">PM In</th>
-                      <th scope="col" className="py-2 pr-2">PM Out</th>
-                      <th scope="col" className="py-2 pr-2">Hours</th>
-                      <th scope="col" className="py-2 pr-2">Status</th>
-                      <th scope="col" className="py-2 text-right"><span className="sr-only">Actions</span></th>
+                      <th scope="col" className="py-2 pr-2">
+                        Date
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Intern
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Time-In
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Lunch Time-Out
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Lunch Time-In
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Time-Out
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Hours
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Status
+                      </th>
+                      <th scope="col" className="py-2 text-right">
+                        <span className="sr-only">Actions</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {records.map((day) => {
-                      const badge = STATUS_BADGE[day.status]
-                      const renderedDuration = formatDurationMinutes(day.rendered_minutes)
-                      const undertimeMinutes = day.undertime_minutes ?? 0
+                      const badge = STATUS_BADGE[day.status];
+                      const renderedDuration = formatDurationMinutes(
+                        day.rendered_minutes,
+                      );
+                      const undertimeMinutes = day.undertime_minutes ?? 0;
                       const undertimeDuration =
-                        undertimeMinutes > 0 ? formatDurationMinutes(undertimeMinutes) : null
+                        undertimeMinutes > 0
+                          ? formatDurationMinutes(undertimeMinutes)
+                          : null;
                       return (
                         <tr key={day.id} className="hover:bg-muted/30">
                           <td className="py-2 pr-2 font-medium whitespace-nowrap tabular-nums text-foreground">
                             {formatManilaDate(day.work_date)}
                           </td>
                           <td className="py-2 pr-2">
-                            <div className="truncate font-medium text-foreground" title={day.intern.full_name}>{day.intern.full_name}</div>
+                            <div
+                              className="truncate font-medium text-foreground"
+                              title={day.intern.full_name}
+                            >
+                              {day.intern.full_name}
+                            </div>
                             {day.intern.intern_code && (
                               <div className="truncate text-xs text-muted-foreground">
                                 {day.intern.intern_code}
@@ -493,7 +583,9 @@ export function AttendancePage() {
                             <ScanSlotCell slot={day.afternoon_out} />
                           </td>
                           <td className="py-2 pr-2 font-medium whitespace-nowrap tabular-nums text-foreground">
-                            <span aria-label={renderedDuration.accessible}>{renderedDuration.short}</span>
+                            <span aria-label={renderedDuration.accessible}>
+                              {renderedDuration.short}
+                            </span>
                             {undertimeDuration && (
                               <div
                                 aria-label={`${undertimeDuration.accessible} undertime`}
@@ -504,7 +596,11 @@ export function AttendancePage() {
                             )}
                           </td>
                           <td className="py-2 pr-2">
-                            <Badge className={`px-1.5 text-[11px] ${badge.className}`}>{badge.label}</Badge>
+                            <Badge
+                              className={`px-1.5 text-[11px] ${badge.className}`}
+                            >
+                              {badge.label}
+                            </Badge>
                           </td>
                           <td className="py-2 text-right">
                             <Button
@@ -520,7 +616,7 @@ export function AttendancePage() {
                             </Button>
                           </td>
                         </tr>
-                      )
+                      );
                     })}
                   </tbody>
                 </table>
@@ -530,8 +626,8 @@ export function AttendancePage() {
             {recordsMeta && recordsMeta.last_page > 1 && (
               <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
                 <span className="text-muted-foreground">
-                  Page {recordsMeta.current_page} of {recordsMeta.last_page} ({recordsMeta.total}{' '}
-                  records)
+                  Page {recordsMeta.current_page} of {recordsMeta.last_page} (
+                  {recordsMeta.total} records)
                 </span>
                 <div className="flex gap-2">
                   <Button
@@ -562,15 +658,17 @@ export function AttendancePage() {
       )}
 
       {/* Tab 2: Missing / Incomplete */}
-      {activeTab === 'missing' && (
+      {activeTab === "missing" && (
         <Card className="border-border bg-card shadow-sm">
           <CardHeader className="pb-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <CardTitle className="text-base">Missing &amp; Incomplete Attendance</CardTitle>
+                <CardTitle className="text-base">
+                  Missing &amp; Incomplete Attendance
+                </CardTitle>
                 <CardDescription>
-                  Active interns with missing session scans or no attendance logged for the selected
-                  date.
+                  Active interns with missing session scans or no attendance
+                  logged for the selected date.
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -596,16 +694,17 @@ export function AttendancePage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
-            {missingData && (missingData.is_holiday || !missingData.is_working_day) && (
-              <div className="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
-                <Info className="size-4 shrink-0 text-blue-600" />
-                <span>
-                  {missingData.is_holiday
-                    ? `${formatManilaDate(missingData.date)} is marked as a non-working holiday (${missingData.holiday_name ?? 'Holiday'}). Absent interns are excluded.`
-                    : `${formatManilaDate(missingData.date)} is a non-working day under the active schedule. Absent interns are excluded.`}
-                </span>
-              </div>
-            )}
+            {missingData &&
+              (missingData.is_holiday || !missingData.is_working_day) && (
+                <div className="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
+                  <Info className="size-4 shrink-0 text-blue-600" />
+                  <span>
+                    {missingData.is_holiday
+                      ? `${formatManilaDate(missingData.date)} is marked as a non-working holiday (${missingData.holiday_name ?? "Holiday"}). Absent interns are excluded.`
+                      : `${formatManilaDate(missingData.date)} is a non-working day under the active schedule. Absent interns are excluded.`}
+                  </span>
+                </div>
+              )}
 
             {missingQuery.isLoading ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
@@ -620,7 +719,7 @@ export function AttendancePage() {
                   <AlertCircle className="size-4 shrink-0 text-red-600" />
                   {getApiErrorMessage(
                     missingQuery.error,
-                    'Failed to load missing attendance records.',
+                    "Failed to load missing attendance records.",
                   )}
                 </span>
                 <Button
@@ -645,18 +744,29 @@ export function AttendancePage() {
                 <table className="w-full text-left text-[13px]">
                   <thead>
                     <tr className="border-b border-border text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                      <th scope="col" className="py-2 pr-2">Intern</th>
-                      <th scope="col" className="py-2 pr-2">Arrangement</th>
-                      <th scope="col" className="py-2 pr-2">Status</th>
-                      <th scope="col" className="py-2 pr-2">Missing Sessions</th>
-                      <th scope="col" className="py-2 text-right">Action</th>
+                      <th scope="col" className="py-2 pr-2">
+                        Intern
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Arrangement
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Status
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Missing Sessions
+                      </th>
+                      <th scope="col" className="py-2 text-right">
+                        Action
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {missingData.records.map((item) => {
-                      const arrBadge = ARRANGEMENT_BADGE[item.arrangement]
-                      const statusBadge = STATUS_BADGE[item.status]
-                      const firstMissing = item.missing_sessions[0] ?? 'morning_in'
+                      const arrBadge = ARRANGEMENT_BADGE[item.arrangement];
+                      const statusBadge = STATUS_BADGE[item.status];
+                      const firstMissing =
+                        item.missing_sessions[0] ?? "morning_in";
                       return (
                         <tr key={item.intern.id} className="hover:bg-muted/30">
                           <td className="py-2 pr-2">
@@ -670,15 +780,27 @@ export function AttendancePage() {
                             )}
                           </td>
                           <td className="py-2 pr-2">
-                            <Badge className={`px-1.5 text-[11px] ${arrBadge.className}`}>{arrBadge.label}</Badge>
+                            <Badge
+                              className={`px-1.5 text-[11px] ${arrBadge.className}`}
+                            >
+                              {arrBadge.label}
+                            </Badge>
                           </td>
                           <td className="py-2 pr-2">
-                            <Badge className={`px-1.5 text-[11px] ${statusBadge.className}`}>{statusBadge.label}</Badge>
+                            <Badge
+                              className={`px-1.5 text-[11px] ${statusBadge.className}`}
+                            >
+                              {statusBadge.label}
+                            </Badge>
                           </td>
                           <td className="py-2 pr-2">
                             <div className="flex flex-wrap gap-1.5">
                               {item.missing_sessions.map((session) => (
-                                <Badge key={session} variant="outline" className="text-xs">
+                                <Badge
+                                  key={session}
+                                  variant="outline"
+                                  className="text-xs"
+                                >
                                   {SESSION_SHORT_LABELS[session]}
                                 </Badge>
                               ))}
@@ -703,7 +825,7 @@ export function AttendancePage() {
                             </Button>
                           </td>
                         </tr>
-                      )
+                      );
                     })}
                   </tbody>
                 </table>
@@ -714,14 +836,17 @@ export function AttendancePage() {
       )}
 
       {/* Tab 3: Half-Day & Special Duty */}
-      {activeTab === 'arrangements' && (
+      {activeTab === "arrangements" && (
         <Card className="border-border bg-card shadow-sm">
           <CardHeader className="pb-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <CardTitle className="text-base">Half-Day &amp; Special Duty Schedules</CardTitle>
+                <CardTitle className="text-base">
+                  Half-Day &amp; Special Duty Schedules
+                </CardTitle>
                 <CardDescription>
-                  All interns follow a Full Day schedule unless a special duty is set below.
+                  All interns follow a Full Day schedule unless a special duty
+                  is set below.
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -730,8 +855,8 @@ export function AttendancePage() {
                   aria-label="Filter from date"
                   value={arrangementFromDate}
                   onChange={(e) => {
-                    setArrangementFromDate(e.target.value)
-                    setArrangementPage(1)
+                    setArrangementFromDate(e.target.value);
+                    setArrangementPage(1);
                   }}
                   className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
                 />
@@ -741,8 +866,8 @@ export function AttendancePage() {
                   aria-label="Filter to date"
                   value={arrangementToDate}
                   onChange={(e) => {
-                    setArrangementToDate(e.target.value)
-                    setArrangementPage(1)
+                    setArrangementToDate(e.target.value);
+                    setArrangementPage(1);
                   }}
                   className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
                 />
@@ -752,9 +877,9 @@ export function AttendancePage() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setArrangementFromDate('')
-                      setArrangementToDate('')
-                      setArrangementPage(1)
+                      setArrangementFromDate("");
+                      setArrangementToDate("");
+                      setArrangementPage(1);
                     }}
                     className="cursor-pointer"
                   >
@@ -780,16 +905,26 @@ export function AttendancePage() {
                 <table className="w-full text-left text-[13px]">
                   <thead>
                     <tr className="border-b border-border text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                      <th scope="col" className="py-2 pr-2">Date</th>
-                      <th scope="col" className="py-2 pr-2">Intern</th>
-                      <th scope="col" className="py-2 pr-2">Duty Session</th>
-                      <th scope="col" className="py-2 pr-2">Reason</th>
-                      <th scope="col" className="py-2">Set By</th>
+                      <th scope="col" className="py-2 pr-2">
+                        Date
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Intern
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Duty Session
+                      </th>
+                      <th scope="col" className="py-2 pr-2">
+                        Reason
+                      </th>
+                      <th scope="col" className="py-2">
+                        Set By
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {arrangements.map((row) => {
-                      const badge = ARRANGEMENT_BADGE[row.arrangement]
+                      const badge = ARRANGEMENT_BADGE[row.arrangement];
                       return (
                         <tr key={row.id} className="hover:bg-muted/30">
                           <td className="py-2 pr-2 font-medium text-foreground">
@@ -797,7 +932,8 @@ export function AttendancePage() {
                           </td>
                           <td className="py-2 pr-2">
                             <div className="font-medium text-foreground">
-                              {row.intern?.full_name ?? `Intern #${row.intern_profile_id}`}
+                              {row.intern?.full_name ??
+                                `Intern #${row.intern_profile_id}`}
                             </div>
                             {row.intern?.intern_code && (
                               <div className="text-xs text-muted-foreground">
@@ -806,15 +942,21 @@ export function AttendancePage() {
                             )}
                           </td>
                           <td className="py-2 pr-2">
-                            <Badge className={`px-1.5 text-[11px] ${badge.className}`}>{badge.label}</Badge>
+                            <Badge
+                              className={`px-1.5 text-[11px] ${badge.className}`}
+                            >
+                              {badge.label}
+                            </Badge>
                           </td>
-                          <td className="py-2 pr-2 break-words text-muted-foreground">{row.reason ?? '—'}</td>
+                          <td className="py-2 pr-2 break-words text-muted-foreground">
+                            {row.reason ?? "—"}
+                          </td>
                           <td className="py-2 text-xs text-muted-foreground">
-                            <div>{row.setter?.name ?? 'Admin'}</div>
+                            <div>{row.setter?.name ?? "Admin"}</div>
                             <div>{formatManilaDateTime(row.updated_at)}</div>
                           </td>
                         </tr>
-                      )
+                      );
                     })}
                   </tbody>
                 </table>
@@ -824,8 +966,9 @@ export function AttendancePage() {
             {arrangementsMeta && arrangementsMeta.last_page > 1 && (
               <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
                 <span className="text-muted-foreground">
-                  Page {arrangementsMeta.current_page} of {arrangementsMeta.last_page} (
-                  {arrangementsMeta.total} entries)
+                  Page {arrangementsMeta.current_page} of{" "}
+                  {arrangementsMeta.last_page} ({arrangementsMeta.total}{" "}
+                  entries)
                 </span>
                 <div className="flex gap-2">
                   <Button
@@ -833,7 +976,9 @@ export function AttendancePage() {
                     variant="outline"
                     size="sm"
                     disabled={arrangementPage <= 1}
-                    onClick={() => setArrangementPage((p) => Math.max(1, p - 1))}
+                    onClick={() =>
+                      setArrangementPage((p) => Math.max(1, p - 1))
+                    }
                     className="cursor-pointer disabled:cursor-not-allowed"
                   >
                     Previous
@@ -860,7 +1005,9 @@ export function AttendancePage() {
         open={selectedDay !== null}
         day={selectedDay}
         onClose={() => setSelectedDay(null)}
-        onCorrectSlot={(day, scan, session) => setCorrectionTarget({ day, scan, session })}
+        onCorrectSlot={(day, scan, session) =>
+          setCorrectionTarget({ day, scan, session })
+        }
         onAddManualSlot={(internId, workDate, session) =>
           openManualDialog({ internId, date: workDate, session })
         }
@@ -874,11 +1021,11 @@ export function AttendancePage() {
         defaultSession={manualPrefill.session ?? null}
         onSaved={(updatedDay) => {
           if (selectedDay && selectedDay.id === updatedDay.id) {
-            setSelectedDay(updatedDay)
+            setSelectedDay(updatedDay);
           }
           setNotice(
             `Recorded manual attendance for ${updatedDay.intern.full_name} on ${formatManilaDate(updatedDay.work_date)}.`,
-          )
+          );
         }}
       />
 
@@ -890,11 +1037,11 @@ export function AttendancePage() {
         onClose={() => setCorrectionTarget(null)}
         onSaved={(updatedDay) => {
           if (selectedDay && selectedDay.id === updatedDay.id) {
-            setSelectedDay(updatedDay)
+            setSelectedDay(updatedDay);
           }
           setNotice(
             `Saved attendance correction for ${updatedDay.intern.full_name} on ${formatManilaDate(updatedDay.work_date)}.`,
-          )
+          );
         }}
       />
 
@@ -903,10 +1050,20 @@ export function AttendancePage() {
         onClose={() => setArrangementDialogOpen(false)}
         onSaved={(count) =>
           setNotice(
-            `Saved duty schedule for ${count} ${count === 1 ? 'entry' : 'entries'}.`,
+            `Saved duty schedule for ${count} ${count === 1 ? "entry" : "entries"}.`,
+          )
+        }
+      />
+
+      <ImportLogbookDialog
+        open={importDialogOpen}
+        onClose={() => setImportDialogOpen(false)}
+        onImported={(result) =>
+          setNotice(
+            `Imported ${result.imported_scans} logbook scan${result.imported_scans === 1 ? "" : "s"} across ${result.valid_rows} row${result.valid_rows === 1 ? "" : "s"}${result.skipped_slots > 0 ? ` (${result.skipped_slots} skipped)` : ""}.`,
           )
         }
       />
     </div>
-  )
+  );
 }

@@ -71,7 +71,7 @@ class CreditedTimeResolver
     }
 
     /**
-     * Check whether a raw timestamp represents a late Morning Out QR scan under the given schedule.
+     * Late time-out tagging is disabled by policy (TC-60); Morning Out hours still cap at morning_out_opens.
      */
     public function isLateOutTimestamp(
         CarbonImmutable $recordedAt,
@@ -79,17 +79,7 @@ class CreditedTimeResolver
         WorkSchedule $schedule,
         ScanMethod $method = ScanMethod::Qr,
     ): bool {
-        if ($session !== AttendanceSession::MorningOut || $method !== ScanMethod::Qr) {
-            return false;
-        }
-
-        $localTime = $recordedAt->setTimezone('Asia/Manila');
-        $morningOutCloses = $this->parseScheduleTime(
-            $localTime->toDateString(),
-            $schedule->morning_out_closes ?? $schedule->morning_out_opens,
-        );
-
-        return $localTime->greaterThan($morningOutCloses);
+        return false;
     }
 
     private function parseScheduleTime(string $manilaDate, string $time): CarbonImmutable

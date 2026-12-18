@@ -396,10 +396,10 @@ it('displays actual recorded scan times on PDF and Excel DTRs while preserving c
     $decRecords = $report['months'][0]['records'];
 
     // PDF monthly records show actual recorded scan times (not credited bounds) and compact remarks.
-    expect($decRecords[16]['am_in'])->toBe('06:50 am');
-    expect($decRecords[16]['am_out'])->toBe('12:20 pm');
-    expect($decRecords[16]['pm_in'])->toBe('12:50 pm');
-    expect($decRecords[16]['pm_out'])->toBe('03:30 pm');
+    expect($decRecords[16]['am_in'])->toBe('6:50 AM');
+    expect($decRecords[16]['am_out'])->toBe('12:20 PM');
+    expect($decRecords[16]['pm_in'])->toBe('12:50 PM');
+    expect($decRecords[16]['pm_out'])->toBe('3:30 PM');
     expect($decRecords[16]['remarks'])->toBe('U - 30m');
     expect($decRecords[17]['remarks'])->toBe('U - 1h 30m');
     expect($decRecords[18]['remarks'])->toBe('Half Day');
@@ -414,14 +414,14 @@ it('displays actual recorded scan times on PDF and Excel DTRs while preserving c
         report: $report,
     );
     $rows = $sheet->array();
-    $row16 = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === '2026-12-16');
-    $row17 = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === '2026-12-17');
-    $row18 = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === '2026-12-18');
+    $row16 = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === '16 December 2026');
+    $row17 = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === '17 December 2026');
+    $row18 = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === '18 December 2026');
 
-    expect($row16[2])->toBe('06:50 am');
-    expect($row16[3])->toBe('12:20 pm');
-    expect($row16[4])->toBe('12:50 pm');
-    expect($row16[5])->toBe('03:30 pm');
+    expect($row16[2])->toBe('6:50 AM');
+    expect($row16[3])->toBe('12:20 PM');
+    expect($row16[4])->toBe('12:50 PM');
+    expect($row16[5])->toBe('3:30 PM');
     expect($row16[10])->toBe('U - 30m');
     expect($row17[10])->toBe('U - 1h 30m');
     expect($row18[10])->toBe('Half Day');

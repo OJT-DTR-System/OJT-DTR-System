@@ -118,7 +118,7 @@ describe('AdminScannerPage', () => {
     expect(screen.getByText('Juan Dela Cruz')).toBeInTheDocument()
     expect(screen.queryByText('OJT-2026-0002')).toBeNull()
     expect(screen.getByText('8:15:00 AM')).toBeInTheDocument()
-    expect(screen.getByText('8:00:00 AM')).toBeInTheDocument()
+    expect(screen.getByText('7:55:00 AM')).toBeInTheDocument()
     expect(screen.getByText('Active')).toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: /View full attendance/i }),

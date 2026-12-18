@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CorrectAttendanceScanRequest;
+use App\Http\Requests\Admin\ImportLogbookRequest;
 use App\Http\Requests\Admin\ListAdminAttendanceRequest;
 use App\Http\Requests\Admin\ListMissingAttendanceRequest;
 use App\Http\Requests\Admin\StoreManualAttendanceRequest;
@@ -79,5 +80,25 @@ class AttendanceController extends Controller
         return (new AdminAttendanceDayResource($day))
             ->response()
             ->setStatusCode(200);
+    }
+
+    /**
+     * Validate (dry_run) or bulk-import physical logbook attendance rows from a CSV file.
+     */
+    public function importLogbook(ImportLogbookRequest $request): JsonResponse
+    {
+        /** @var User $admin */
+        $admin = $request->user();
+        $defaultReason = trim((string) ($request->validated('default_reason') ?? ''));
+
+        $result = $this->adminAttendanceService->importLogbook(
+            admin: $admin,
+            file: $request->file('file'),
+            dryRun: (bool) $request->boolean('dry_run', false),
+            defaultReason: $defaultReason !== '' ? $defaultReason : 'Physical logbook import',
+            ipAddress: $request->ip(),
+        );
+
+        return response()->json(['data' => $result], 200);
     }
 }

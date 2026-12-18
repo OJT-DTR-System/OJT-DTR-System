@@ -20,9 +20,22 @@ function buildQuery(params: ListInternsParams): string {
   return qs ? `?${qs}` : ''
 }
 
+export interface InternsProgressSummary {
+  total_interns: number
+  active_interns: number
+  completed_ojt: number
+  today_date: string
+  today_completed_dtr: number
+  today_incomplete_dtr: number
+}
+
+export interface PaginatedInternsResponse extends PaginatedResponse<User> {
+  summary?: InternsProgressSummary
+}
+
 export const internsApi = {
   list: (params: ListInternsParams = {}) =>
-    apiClient.get<PaginatedResponse<User>>(`/admin/interns${buildQuery(params)}`),
+    apiClient.get<PaginatedInternsResponse>(`/admin/interns${buildQuery(params)}`),
 
   get: async (internId: number): Promise<User> => {
     const response = await apiClient.get<ResourceEnvelope<User>>(`/admin/interns/${internId}`)

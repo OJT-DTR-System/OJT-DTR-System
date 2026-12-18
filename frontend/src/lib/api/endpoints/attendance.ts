@@ -6,6 +6,7 @@ import type {
   CorrectAttendancePayload,
   InternDtrData,
   InternDtrParams,
+  LogbookImportResult,
   MissingAttendanceResponse,
   StoreManualAttendancePayload,
 } from '@/types/attendance'
@@ -75,6 +76,26 @@ export const attendanceApi = {
     const response = await apiClient.post<ResourceEnvelope<AdminAttendanceDay>>(
       `/admin/attendance/${scanId}/correct`,
       payload,
+    )
+    return response.data
+  },
+
+  async importLogbook(payload: {
+    file: File
+    dry_run?: boolean
+    default_reason?: string
+  }): Promise<LogbookImportResult> {
+    const formData = new FormData()
+    formData.append('file', payload.file)
+    if (payload.dry_run) {
+      formData.append('dry_run', '1')
+    }
+    if (payload.default_reason?.trim()) {
+      formData.append('default_reason', payload.default_reason.trim())
+    }
+    const response = await apiClient.post<ResourceEnvelope<LogbookImportResult>>(
+      '/admin/attendance/import-logbook',
+      formData,
     )
     return response.data
   },

@@ -345,6 +345,6 @@ describe('InternDashboardPage', () => {
     expect(screen.getByText('12:31 PM')).toBeInTheDocument()
     expect(screen.getAllByText('12:42 PM').length).toBeGreaterThan(0)
     expect(screen.queryByText('12:00 PM')).not.toBeInTheDocument()
-    expect(screen.getAllByText('Late Out').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Late Out')).not.toBeInTheDocument()
   })
 })
