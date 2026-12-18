@@ -186,21 +186,31 @@ describe("SchedulesPage", () => {
     expect(screen.getByText("10 hrs")).toBeInTheDocument();
     expect(screen.queryByText("Morning Session")).not.toBeInTheDocument();
 
-    await user.click(
-      screen.getByRole("button", {
-        name: /View details for Default Compressed Workweek \(Example\)/i,
-      }),
-    );
+    const viewButton = screen.getByRole("button", {
+      name: /View details for Default Compressed Workweek \(Example\)/i,
+    });
+    await user.click(viewButton);
 
     const dialog = screen.getByRole("dialog");
     expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveFocus();
     expect(within(dialog).getByText("Morning Session")).toBeInTheDocument();
     expect(within(dialog).getByText("Afternoon Session")).toBeInTheDocument();
-    expect(within(dialog).getByText("07:00")).toBeInTheDocument();
-    expect(within(dialog).getByText("19:00")).toBeInTheDocument();
+    expect(within(dialog).getByText("7:00 AM")).toBeInTheDocument();
+    expect(within(dialog).getByText("8:00 AM")).toBeInTheDocument();
+    expect(within(dialog).getByText("12:00 PM")).toBeInTheDocument();
+    expect(within(dialog).getByText("12:20 PM")).toBeInTheDocument();
+    expect(within(dialog).getByText("12:55 PM")).toBeInTheDocument();
+    expect(within(dialog).getByText("6:00 PM")).toBeInTheDocument();
+    expect(within(dialog).getByText("7:00 PM")).toBeInTheDocument();
+    expect(within(dialog).getByText("Lunch break starts")).toBeInTheDocument();
+    expect(within(dialog).getByText("On-time out until")).toBeInTheDocument();
+    expect(within(dialog).getByText("Scanner closes")).toBeInTheDocument();
+    expect(within(dialog).getByText("None")).toBeInTheDocument();
     expect(within(dialog).getByText("DSWD Admin")).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: /^Close$/i }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(viewButton).toHaveFocus();
   });
 });

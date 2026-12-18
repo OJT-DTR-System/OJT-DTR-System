@@ -9,20 +9,16 @@ import {
   Save,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
-import { InternIdCardPreview } from '@/components/common/InternIdCardPreview'
+import { InternLanyardIdCard } from '@/components/common/InternLanyardIdCard'
 import { Button } from '@/components/ui/button'
-import {
-  IdTemplateControls,
-  type EditorTab,
-} from '@/features/admin/idcards/IdTemplateControls'
+import { IdTemplateControls } from '@/features/admin/idcards/IdTemplateControls'
 import { idTemplateApi } from '@/lib/api/endpoints/idTemplate'
 import { internsApi } from '@/lib/api/endpoints/interns'
 import { ApiError } from '@/lib/api/errors'
 import { formatManilaDateTime } from '@/lib/date/manila'
-import { cn } from '@/lib/utils'
 import {
   DEFAULT_ID_TEMPLATE_SETTINGS,
   type IdTemplateSettings,
@@ -49,17 +45,10 @@ const FALLBACK_SAMPLE_CARD: IdCardData = {
   },
 }
 
-const ZOOM_LEVELS = [1, 1.35, 1.65, 2]
-
-/* Full-screen Admin ID Template Editor matching ScannerPage's deep-blue studio layout */
+/* Full-screen Admin ID Template Editor for the fixed DSWD lanyard ID layout */
 export function IdTemplateEditorPage() {
   const queryClient = useQueryClient()
 
-  const [activeTab, setActiveTab] = useState<EditorTab>('layout')
-  const [zoom, setZoom] = useState<number>(1.35)
-  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
-  const [isDragging, setIsDragging] = useState(false)
-  const dragOriginRef = useRef<{ pointerX: number; pointerY: number; panX: number; panY: number } | null>(null)
   const [templateName, setTemplateName] = useState('')
   const [draftSettings, setDraftSettings] = useState<IdTemplateSettings>(
     DEFAULT_ID_TEMPLATE_SETTINGS,
@@ -105,7 +94,11 @@ export function IdTemplateEditorPage() {
       idTemplateApi.update({
         name: templateName.trim(),
         reason: changeReason.trim() || null,
-        settings: draftSettings,
+        settings: {
+          ...draftSettings,
+          // Keep fixed portrait lanyard dimensions so backend schema validation stays consistent.
+          dimensions: DEFAULT_ID_TEMPLATE_SETTINGS.dimensions,
+        },
       }),
     onSuccess: (updated) => {
       queryClient.setQueryData(['admin', 'id-template'], updated)
@@ -182,7 +175,7 @@ export function IdTemplateEditorPage() {
       setIsDirty(false)
       setResetDialogOpen(false)
       setErrorMessage(null)
-      setNotice('ID template reset to DSWD CR80 portrait defaults.')
+      setNotice('ID template reset to DSWD lanyard defaults.')
     },
     onError: (err) => {
       setResetDialogOpen(false)
@@ -200,58 +193,10 @@ export function IdTemplateEditorPage() {
       : sampleCard
   const customLogoUrl = templateQuery.data?.custom_logo_url ?? null
 
-  const handleCanvasPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return
-    const target = event.target as HTMLElement | null
-    if (target?.closest('[data-inline-editable="true"]')) return
-
-    event.currentTarget.setPointerCapture(event.pointerId)
-    dragOriginRef.current = {
-      pointerX: event.clientX,
-      pointerY: event.clientY,
-      panX: pan.x,
-      panY: pan.y,
-    }
-    setIsDragging(true)
-  }
-
-  const handleCanvasPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const origin = dragOriginRef.current
-    if (!origin) return
-    setPan({
-      x: origin.panX + (event.clientX - origin.pointerX),
-      y: origin.panY + (event.clientY - origin.pointerY),
-    })
-  }
-
-  const handleCanvasPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
-    if (!dragOriginRef.current) return
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
-    dragOriginRef.current = null
-    setIsDragging(false)
-  }
-
-  const handleInlineFieldChange = (field: 'header_title' | 'footer_text', value: string) => {
-    setDraftSettings((prev) => ({
-      ...prev,
-      fields: {
-        ...prev.fields,
-        [field]: value,
-      },
-    }))
-    setIsDirty(true)
-  }
-
   const handleSave = () => {
     const trimmedName = templateName.trim()
     if (trimmedName.length < 2) {
       setErrorMessage('Template name must be at least 2 characters.')
-      return
-    }
-    if (!draftSettings.fields.header_title.trim()) {
-      setErrorMessage('Header title is required.')
       return
     }
     const hexRe = /^#[0-9A-Fa-f]{6}$/
@@ -264,22 +209,13 @@ export function IdTemplateEditorPage() {
       )
       return
     }
-    if (
-      draftSettings.dimensions.width_mm < 40 ||
-      draftSettings.dimensions.width_mm > 150 ||
-      draftSettings.dimensions.height_mm < 40 ||
-      draftSettings.dimensions.height_mm > 150
-    ) {
-      setErrorMessage('Card width and height must be between 40 mm and 150 mm.')
-      return
-    }
     setErrorMessage(null)
     saveMutation.mutate()
   }
 
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#071738] bg-[radial-gradient(rgba(155,181,223,0.16)_1px,transparent_1px)] bg-[size:20px_20px] text-white">
-      {/* Open header floating directly on the full-page dot-grid canvas */}
+    <div className="relative flex min-h-screen w-full flex-col bg-[#071738] bg-[radial-gradient(rgba(155,181,223,0.16)_1px,transparent_1px)] bg-[size:20px_20px] text-white lg:h-screen lg:overflow-hidden">
+      {/* Header bar with intern preview picker and template actions */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <Link
@@ -302,7 +238,7 @@ export function IdTemplateEditorPage() {
           </div>
         </div>
 
-        {/* Center preview controls: intern picker + zoom */}
+        {/* Preview intern picker */}
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Preview intern"
@@ -310,7 +246,7 @@ export function IdTemplateEditorPage() {
             onChange={(e) =>
               setPreviewInternId(e.target.value ? Number(e.target.value) : null)
             }
-            className="h-8 max-w-[230px] cursor-pointer truncate rounded-lg border border-white/10 bg-white/[0.06] px-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-white/25"
+            className="h-8 max-w-[240px] cursor-pointer truncate rounded-lg border border-white/10 bg-white/[0.06] px-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-white/25"
           >
             <option value="" className="bg-[#071738] text-white">
               Sample Intern (Juan Dela Cruz)
@@ -328,25 +264,6 @@ export function IdTemplateEditorPage() {
               </option>
             ))}
           </select>
-
-          <div className="inline-flex h-8 items-center gap-0.5 rounded-lg border border-white/10 bg-white/[0.06] p-0.5">
-            {ZOOM_LEVELS.map((level) => (
-              <button
-                key={level}
-                type="button"
-                aria-pressed={zoom === level}
-                onClick={() => setZoom(level)}
-                className={cn(
-                  'h-full cursor-pointer rounded-md px-2 text-[11px] font-medium tabular-nums transition-colors',
-                  zoom === level
-                    ? 'bg-white text-[#071738]'
-                    : 'text-[#9BB5DF] hover:text-white',
-                )}
-              >
-                {Math.round(level * 100)}%
-              </button>
-            ))}
-          </div>
         </div>
 
         {/* Right actions: Reset, Print Card, Save */}
@@ -432,9 +349,9 @@ export function IdTemplateEditorPage() {
         </div>
       )}
 
-      {/* Main workspace: flat uncontainerized left inspector + open full-page dot-grid canvas */}
+      {/* Main workspace: flat left inspector + centered front & back lanyard preview stage */}
       {templateQuery.isPending ? (
-        <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[360px_1fr]">
+        <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[340px_1fr]">
           <div className="animate-pulse border-r border-white/10 bg-[#071738]/60" />
           <div className="animate-pulse" />
         </main>
@@ -462,12 +379,10 @@ export function IdTemplateEditorPage() {
           </div>
         </main>
       ) : (
-        <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[360px_1fr]">
-          {/* Left flat off-white inspector column flush to the edge */}
+        <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[340px_1fr]">
+          {/* Left flat off-white inspector column */}
           <aside className="flex min-h-0 flex-col overflow-y-auto bg-[#F4F7FC] px-4 pb-4 pt-2 text-[#0F172A]">
             <IdTemplateControls
-              activeTab={activeTab}
-              onTabChange={setActiveTab}
               templateName={templateName}
               onTemplateNameChange={(name) => {
                 setTemplateName(name)
@@ -485,7 +400,7 @@ export function IdTemplateEditorPage() {
               onRemoveLogo={() => removeLogoMutation.mutate()}
             />
 
-            {/* Flat audit note section separated only by a hairline divider */}
+            {/* Audit change note */}
             <div className="mt-auto border-t border-slate-200/90 pt-4">
               <label
                 htmlFor="template-change-reason"
@@ -497,7 +412,7 @@ export function IdTemplateEditorPage() {
                 id="template-change-reason"
                 type="text"
                 maxLength={500}
-                placeholder="e.g. Updated header color for Q4 batch IDs"
+                placeholder="e.g. Updated agency logo and colors"
                 value={changeReason}
                 onChange={(e) => setChangeReason(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#003DA5] focus:outline-none"
@@ -513,56 +428,19 @@ export function IdTemplateEditorPage() {
             </div>
           </aside>
 
-          {/* Open, uncontainerized draggable live card stage on the full-page dot-grid canvas */}
+          {/* Centered fixed lanyard front & back live preview */}
           <section
             aria-label="Live ID Card Preview"
-            className="relative flex min-h-[380px] flex-col items-center justify-center overflow-hidden p-8"
+            className="flex min-h-[380px] items-center justify-center overflow-y-auto p-6 sm:p-8"
           >
-            <div
-              onPointerDown={handleCanvasPointerDown}
-              onPointerMove={handleCanvasPointerMove}
-              onPointerUp={handleCanvasPointerEnd}
-              onPointerCancel={handleCanvasPointerEnd}
-              style={{
-                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-              }}
-              className={cn(
-                'print-zoom-wrapper origin-center touch-none select-none',
-                isDragging
-                  ? 'cursor-grabbing transition-none'
-                  : 'cursor-grab transition-transform duration-150',
-              )}
-            >
-              <InternIdCardPreview
-                card={activeCard}
-                template={draftSettings}
-                customLogoUrl={customLogoUrl}
-                printable
-                physicalSize
-                editable
-                onFieldChange={handleInlineFieldChange}
-              />
-            </div>
-
-            {/* Bottom floating physical dimension pill + recenter action */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center">
-              <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#071738]/85 px-3.5 py-1.5 text-xs font-medium text-[#CBD5E1] tabular-nums backdrop-blur-xs">
-                <span>
-                  {draftSettings.dimensions.width_mm} mm ×{' '}
-                  {draftSettings.dimensions.height_mm} mm (
-                  {draftSettings.dimensions.orientation})
-                </span>
-                {(pan.x !== 0 || pan.y !== 0) && (
-                  <button
-                    type="button"
-                    onClick={() => setPan({ x: 0, y: 0 })}
-                    className="cursor-pointer rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-white/20"
-                  >
-                    Recenter
-                  </button>
-                )}
-              </div>
-            </div>
+            <InternLanyardIdCard
+              card={activeCard}
+              template={draftSettings}
+              customLogoUrl={customLogoUrl}
+              mode="side-by-side"
+              printable
+              className="text-slate-200"
+            />
           </section>
         </main>
       )}
@@ -571,7 +449,7 @@ export function IdTemplateEditorPage() {
       <ConfirmDialog
         open={resetDialogOpen}
         title="Reset ID Template to Defaults?"
-        description="This will restore DSWD CR80 portrait dimensions (54 × 86 mm), default colors, fonts, built-in DSWD logo, and remove any uploaded custom logo. The reset will be audit-logged."
+        description="This will restore the default DSWD lanyard colors, typography, built-in DSWD logo, and remove any uploaded custom logo. The reset will be audit-logged."
         confirmLabel="Reset Template"
         variant="destructive"
         isPending={resetMutation.isPending}

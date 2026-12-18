@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense } from "react";
 import {
   createBrowserRouter,
   Navigate,
@@ -14,12 +14,7 @@ import {
   INTERN_NAV_ITEMS,
 } from "@/components/layout/navItems";
 import { LoadingAnimation } from "@/components/Loader/LoadingAnimation";
-import {
-  clearKioskToken,
-  isKioskLocked,
-  scannerApi,
-} from "@/lib/api/endpoints/scanner";
-import { ApiError } from "@/lib/api/errors";
+import { isKioskLocked } from "@/lib/api/endpoints/scanner";
 import { AdminDashboardPage } from "@/features/admin/dashboard/AdminDashboardPage";
 import { AttendancePage } from "@/features/admin/attendance/AttendancePage";
 import { AuditLogsPage } from "@/features/admin/audit/AuditLogsPage";
@@ -91,33 +86,9 @@ function ProtectedRoute({ allowedRole }: { allowedRole: UserRole }) {
   return <Outlet />;
 }
 
-/* Lock browser to kiosk mode while a valid scanner session token is active */
+/* Lock kiosk browser to /scanner and block navigation to /admin, /intern, or /login with 403 Forbidden */
 function KioskLockGuard() {
-  const [locked, setLocked] = useState(() => isKioskLocked());
-
-  useEffect(() => {
-    if (!locked) return;
-    let cancelled = false;
-
-    scannerApi
-      .status()
-      .catch((error: unknown) => {
-        if (
-          !cancelled &&
-          error instanceof ApiError &&
-          (error.status === 401 || error.status === 403)
-        ) {
-          clearKioskToken();
-          setLocked(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [locked]);
-
-  if (locked) {
+  if (isKioskLocked()) {
     return <StatusErrorPage status={403} />;
   }
 
@@ -128,8 +99,7 @@ export const appRoutes: RouteObject[] = [
   {
     element: <RootLayout />,
     children: [
-      { path: "/scanner/:kioskKey", element: <ScannerPage /> },
-      { path: "/scanner", element: <StatusErrorPage status={404} /> },
+      { path: "/scanner", element: <ScannerPage /> },
       {
         element: <KioskLockGuard />,
         children: [

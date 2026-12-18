@@ -164,45 +164,6 @@ export const DEFAULT_ID_TEMPLATE_SETTINGS: IdTemplateSettings = {
   },
 }
 
-/* Standard physical card presets in millimeters */
-export const ID_CARD_PRESETS: Array<{
-  id: string
-  label: string
-  description: string
-  width_mm: number
-  height_mm: number
-  orientation: CardOrientation
-  qr_size_mm: number
-}> = [
-  {
-    id: 'cr80-portrait',
-    label: 'CR80 Portrait',
-    description: '54 × 86 mm (Standard ID)',
-    width_mm: 54,
-    height_mm: 86,
-    orientation: 'portrait',
-    qr_size_mm: 26,
-  },
-  {
-    id: 'cr80-landscape',
-    label: 'CR80 Landscape',
-    description: '86 × 54 mm (Horizontal)',
-    width_mm: 86,
-    height_mm: 54,
-    orientation: 'landscape',
-    qr_size_mm: 24,
-  },
-  {
-    id: 'lanyard-badge',
-    label: 'Lanyard Badge',
-    description: '70 × 105 mm (Large)',
-    width_mm: 70,
-    height_mm: 105,
-    orientation: 'portrait',
-    qr_size_mm: 34,
-  },
-]
-
 /* Physical sheet dimensions in millimeters for multi-card grid layout */
 export const PAPER_DIMENSIONS_MM: Record<
   PrintPaperSize,

@@ -44,7 +44,7 @@ class ScanService
     /**
      * Validate a scanned QR token and record the resolved attendance action inside a locked transaction.
      */
-    public function process(string $token, User $admin, ?CarbonImmutable $now = null): ScanResult
+    public function process(string $token, ?User $admin = null, ?CarbonImmutable $now = null): ScanResult
     {
         $manilaNow = ($now ?? CarbonImmutable::now('Asia/Manila'))->setTimezone('Asia/Manila');
         $utcNow = $manilaNow->utc();
@@ -216,7 +216,7 @@ class ScanService
                     'method' => ScanMethod::Qr,
                     'is_late' => $isLate,
                     'qr_code_id' => $qrCode->id,
-                    'recorded_by' => $admin->id,
+                    'recorded_by' => $admin?->id,
                     'is_voided' => false,
                 ]);
             } catch (UniqueConstraintViolationException) {
@@ -254,9 +254,9 @@ class ScanService
     }
 
     /**
-     * Return today's active work schedule and recent non-voided QR scans in one bootstrap payload.
+     * Return today's active work schedule, recent non-voided QR scans, and authoritative server time.
      *
-     * @return array{active_schedule: ?WorkSchedule, recent_scans: list<ScanResult>}
+     * @return array{active_schedule: ?WorkSchedule, recent_scans: list<ScanResult>, server_time: CarbonImmutable}
      */
     public function bootstrap(int $limit = 30, ?CarbonImmutable $now = null): array
     {
@@ -265,6 +265,7 @@ class ScanService
         return [
             'active_schedule' => $this->scheduleService->resolveForDate($manilaNow->toDateString()),
             'recent_scans' => $this->recentToday($limit, $manilaNow),
+            'server_time' => $manilaNow,
         ];
     }
 

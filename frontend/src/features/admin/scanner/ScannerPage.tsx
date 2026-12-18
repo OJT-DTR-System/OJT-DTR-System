@@ -1,24 +1,19 @@
 import type { CameraDevice } from "html5-qrcode";
 import {
   AlertTriangle,
-  Lock,
   Maximize2,
   Minimize2,
   QrCode,
   RefreshCw,
   RotateCcw,
-  ScanLine,
-  ShieldCheck,
   WifiOff,
   XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import dswdSquareLogo from "@/assets/dswd-ojt-dtr-logo.svg";
 import { LoadingWave } from "@/components/Loader/LoadingAnimation";
-import { StatusErrorPage } from "@/components/status_code_errors/StatusErrorPage";
 import { ApiError } from "@/lib/api/errors";
 import { scannerApi } from "@/lib/api/endpoints/scanner";
-import { formatManilaDateTime } from "@/lib/date/manila";
 import type { ScanResultState } from "@/types/scanner";
 import {
   QrCameraScanner,
@@ -38,7 +33,10 @@ import {
   ScanStatusModal,
   type KioskStatus,
 } from "./components/ScanStatusModal";
-import { isUnauthorizedError, useKioskSession } from "./hooks/useKioskSession";
+import {
+  getAnchoredServerDate,
+  useKioskSession,
+} from "./hooks/useKioskSession";
 import { playScanFeedbackTone, type FeedbackTone } from "./utils/feedbackAudio";
 
 const AUTO_RESET_MS = 15_000;
@@ -74,15 +72,12 @@ export interface ScannerPageProps {
   lateOutCooldownMs?: number;
   /** Disable live camera initialization (useful for tests). */
   disableCamera?: boolean;
-  /** Override periodic session heartbeat interval in milliseconds (useful for tests). */
-  heartbeatIntervalMs?: number;
 }
 
 export function ScannerPage({
   autoResetMs = AUTO_RESET_MS,
   lateOutCooldownMs = LATE_OUT_COOLDOWN_MS,
   disableCamera = false,
-  heartbeatIntervalMs,
 }: ScannerPageProps) {
   const [status, setStatus] = useState<KioskStatus>({ kind: "ready" });
   const [cameras, setCameras] = useState<CameraDevice[]>([]);
@@ -119,25 +114,15 @@ export function ScannerPage({
 
   const {
     activeSchedule,
-    effectiveLockMessage,
-    handleActivateDevice,
     handleToggleFullscreen,
     isBootstrapConnectionError,
     isBootstrapFetching,
     isBootstrapReady,
-    isClaiming,
     isFullscreen,
-    isInvalidUrl,
     isOnline,
-    isSlugMismatch,
-    lockScannerSession,
-    pendingClaimToken,
     refetchBootstrap,
-    sessionExpiresAt,
-  } = useKioskSession({
-    heartbeatIntervalMs,
-    onSessionLocked: resetToReady,
-  });
+    serverTimeAnchor,
+  } = useKioskSession();
 
   useEffect(() => {
     return () => clearResetTimer();
@@ -236,14 +221,6 @@ export function ScannerPage({
           scheduleAutoReset(autoResetMs);
         }
       } catch (err) {
-        if (isUnauthorizedError(err)) {
-          playScanFeedbackTone("error");
-          lockScannerSession(
-            "This scanner session has expired or was ended by the administrator.",
-          );
-          return;
-        }
-
         const message =
           err instanceof ApiError
             ? err.message
@@ -260,7 +237,6 @@ export function ScannerPage({
       autoResetMs,
       clearResetTimer,
       lateOutCooldownMs,
-      lockScannerSession,
       scheduleAutoReset,
     ],
   );
@@ -275,79 +251,6 @@ export function ScannerPage({
     },
     [handleScanToken],
   );
-
-  /* Gate 0: Tampered or invalid unique scanner URL returns 404 Not Found */
-  if (isSlugMismatch || isInvalidUrl) {
-    return (
-      <StatusErrorPage
-        status={404}
-        title="Invalid Scanner URL"
-        description="This scanner link is invalid, modified, or has already been used. Ask your administrator for a valid scanner URL."
-      />
-    );
-  }
-
-  /* Gate 1: One-time activation prompt when `/scanner/<claim_token>` is opened on the table laptop */
-  if (pendingClaimToken) {
-    return (
-      <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-[var(--kiosk-bg)] p-4 text-white select-none sm:p-6">
-        <div className="w-full max-w-md rounded-2xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface)] p-5 sm:p-6 2xl:max-w-lg 2xl:p-8">
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--dswd-primary)]/35 text-[var(--kiosk-info-text)] ring-1 ring-[var(--status-info)]/35 2xl:size-12">
-              <ShieldCheck className="size-5 2xl:size-6" aria-hidden="true" />
-            </div>
-            <div>
-              <h1 className="text-base font-semibold tracking-tight text-white 2xl:text-lg">
-                Activate Attendance Scanner
-              </h1>
-              <p className="text-xs text-[var(--kiosk-text-muted)] 2xl:text-sm">
-                DSWD OJT Daily Time Record Kiosk
-              </p>
-            </div>
-          </div>
-
-          <p className="mt-4 text-xs leading-relaxed text-[var(--kiosk-text-soft)] 2xl:text-sm">
-            Bind this scanner session to this dedicated device. Once activated,
-            this URL cannot be reused on any other computer or phone.
-          </p>
-
-          <button
-            type="button"
-            disabled={isClaiming}
-            onClick={() => void handleActivateDevice()}
-            className="mt-5 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--dswd-primary)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--kiosk-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50 disabled:cursor-not-allowed disabled:opacity-60 2xl:h-11 2xl:text-sm"
-          >
-            <ScanLine className="size-4" aria-hidden="true" />
-            <span>
-              {isClaiming ? "Activating Device..." : "Activate on This Device"}
-            </span>
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  /* Gate 2: Locked screen when no valid kiosk token exists, session expired, or admin revoked link */
-  if (effectiveLockMessage) {
-    return (
-      <div
-        data-testid="scanner-locked-screen"
-        className="flex min-h-dvh w-full flex-col items-center justify-center bg-[var(--kiosk-bg)] p-4 text-white sm:p-6"
-      >
-        <div className="w-full max-w-md rounded-2xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface)] p-5 text-center sm:p-6 2xl:max-w-lg 2xl:p-8">
-          <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-[var(--status-danger)]/15 text-[var(--kiosk-danger-text)] ring-1 ring-[var(--status-danger)]/35 2xl:size-14">
-            <Lock className="size-5 2xl:size-6" aria-hidden="true" />
-          </div>
-          <h1 className="mt-4 text-base font-semibold tracking-tight text-white 2xl:text-lg">
-            Scanner Session Inactive
-          </h1>
-          <p className="mt-2 text-xs leading-relaxed text-[var(--kiosk-text-soft)] 2xl:text-sm">
-            {effectiveLockMessage}
-          </p>
-        </div>
-      </div>
-    );
-  }
 
   const isPaused = status.kind === "processing" || isLateOutModal || !isOnline;
   const panelDataState =
@@ -397,17 +300,16 @@ export function ScannerPage({
             <h1 className="truncate text-xs font-semibold tracking-tight text-white sm:text-sm 2xl:text-base">
               DSWD OJT Scanner
             </h1>
-            {sessionExpiresAt && (
-              <p className="hidden truncate text-[10px] text-[var(--kiosk-text-muted)] tabular-nums lg:block 2xl:text-xs">
-                Active until {formatManilaDateTime(sessionExpiresAt)}
-              </p>
-            )}
           </div>
         </div>
 
-        {/* Center: isolated Asia/Manila clock + live session window badge */}
+        {/* Center: isolated server-synced Asia/Manila clock + live session window badge */}
         <div className="col-span-2 row-start-2 flex justify-center border-t border-[var(--kiosk-border)]/70 pt-2 md:col-span-1 md:col-start-2 md:row-start-1 md:border-t-0 md:pt-0">
-          <ManilaClock schedule={activeSchedule} />
+          <ManilaClock
+            schedule={activeSchedule}
+            serverTimeAnchor={serverTimeAnchor}
+            isBootstrapReady={isBootstrapReady}
+          />
         </div>
 
         <div className="col-start-2 row-start-1 flex items-center justify-end gap-1.5 sm:gap-2 md:col-start-3">
@@ -443,8 +345,11 @@ export function ScannerPage({
             </select>
           )}
 
-          {/* Top-right Manila date + Fullscreen kiosk toggle */}
-          <ManilaDate />
+          {/* Top-right server-synced Manila date + Fullscreen kiosk toggle */}
+          <ManilaDate
+            serverTimeAnchor={serverTimeAnchor}
+            isBootstrapReady={isBootstrapReady}
+          />
 
           <button
             type="button"
@@ -724,7 +629,11 @@ export function ScannerPage({
                 <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2">
                   {status.result.state === "success" && (
                     <p className="text-xs font-medium text-[var(--kiosk-success-text)] sm:text-sm lg:text-base">
-                      {getManilaGreeting()}
+                      {getManilaGreeting(
+                        status.result.recorded_at
+                          ? new Date(status.result.recorded_at)
+                          : (getAnchoredServerDate(serverTimeAnchor) ?? undefined),
+                      )}
                     </p>
                   )}
                   {status.result.state !== "success" && (

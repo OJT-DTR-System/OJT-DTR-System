@@ -146,13 +146,13 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
     }
 
     /**
-     * Format a scan slot timestamp as 12-hour time in Asia/Manila.
+     * Format a scan slot's actual recorded timestamp as 12-hour time in Asia/Manila.
      *
      * @param  array<string, mixed>|null  $slot
      */
     private function formatTime(?array $slot): string
     {
-        $timestamp = $slot['credited_at'] ?? $slot['recorded_at'] ?? null;
+        $timestamp = $slot['recorded_at'] ?? null;
         if ($slot === null || $timestamp === null) {
             return '';
         }

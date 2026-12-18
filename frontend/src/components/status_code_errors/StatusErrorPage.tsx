@@ -2,7 +2,7 @@ import { ArrowLeft, Compass, LockKeyhole, ScanLine, ServerCrash, ClockAlert } fr
 import { useLocation, useNavigate } from "react-router-dom";
 import dswdLogo from "@/assets/dswd-ojt-dtr-logo.svg";
 import { Button } from "@/components/ui/button";
-import { getKioskSlug, isKioskLocked } from "@/lib/api/endpoints/scanner";
+import { isKioskLocked } from "@/lib/api/endpoints/scanner";
 
 export type ErrorStatusCode = 403 | 404 | 410 | 500;
 
@@ -70,7 +70,6 @@ export function StatusErrorPage({
   const navigate = useNavigate();
   const location = useLocation();
   const locked = isKioskLocked();
-  const kioskSlug = getKioskSlug();
   const meta = STATUS_META[status];
   const StatusIcon = meta.icon;
 
@@ -78,8 +77,8 @@ export function StatusErrorPage({
   const message = description ?? meta.description;
 
   const handleAction = () => {
-    if (locked && kioskSlug) {
-      navigate(`/scanner/${encodeURIComponent(kioskSlug)}`, { replace: true });
+    if (locked) {
+      navigate("/scanner", { replace: true });
       return;
     }
     navigate("/", { replace: true });
@@ -164,7 +163,7 @@ export function StatusErrorPage({
                 onClick={handleAction}
                 className="cursor-pointer gap-2 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0"
               >
-                {locked && kioskSlug ? (
+                {locked ? (
                   <>
                     <ScanLine className="size-4" aria-hidden="true" />
                     Return to Scanner

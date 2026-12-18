@@ -7,6 +7,7 @@ import {
   CalendarClock,
   Camera,
   CheckCircle2,
+  Clock,
   IdCard,
   Loader2,
   Pencil,
@@ -810,8 +811,56 @@ export function InternDetailPage() {
           </div>
         </form>
 
-        {/* Right rail: office assignment, non-redundant timeline & account access */}
+        {/* Right rail: OJT progress, office assignment, non-redundant timeline & account access */}
         <aside className="space-y-4">
+          {profile && profile.completed_hours !== undefined && (() => {
+            const percent = Math.min(100, Math.max(0, profile.progress_percent ?? 0));
+            const isCompleted = profile.ojt_status === "completed" || percent >= 100;
+            const remainingHours = profile.remaining_hours ?? 0;
+
+            return (
+              <section className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
+                <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <Clock className="size-4 text-muted-foreground" />
+                    <h2 className="text-sm font-semibold text-foreground">
+                      OJT Progress
+                    </h2>
+                  </div>
+                  <span className="text-xs font-semibold tabular-nums text-foreground">
+                    {Math.round(percent)}%
+                  </span>
+                </div>
+                <div className="space-y-2.5 p-4">
+                  <div
+                    role="progressbar"
+                    aria-label="OJT completion progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(percent)}
+                    className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
+                  >
+                    <div
+                      style={{ width: `${percent}%` }}
+                      className={cn(
+                        "h-full rounded-full transition-[width] duration-300 ease-out",
+                        isCompleted ? "bg-[var(--status-success)]" : "bg-primary",
+                      )}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                    <span className="font-medium text-foreground">
+                      {profile.completed_hours}/{profile.required_hours} hrs
+                    </span>
+                    <span className="text-muted-foreground">
+                      {remainingHours} hrs left
+                    </span>
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
+
           {profile && (
             <section className="overflow-hidden rounded-xl border border-border bg-card shadow-surface">
               <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">

@@ -13,7 +13,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
-import { InternIdCardPreview } from "@/components/common/InternIdCardPreview";
+import { InternLanyardIdCard } from "@/components/common/InternLanyardIdCard";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -244,15 +244,16 @@ export function InternIdCardPage() {
         </div>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(320px,auto)_1fr]">
-        {/* Printable ID card preview styled by the active ID template */}
-        <div className="flex justify-center overflow-x-auto lg:justify-start">
-          <InternIdCardPreview
+      <div className="grid items-start gap-6 xl:grid-cols-[auto_1fr]">
+        {/* Printable front & back lanyard ID preview styled by the active ID template */}
+        <div className="flex justify-center overflow-x-auto xl:justify-start">
+          <InternLanyardIdCard
             card={card}
             template={templateQuery.data?.settings}
             customLogoUrl={templateQuery.data?.custom_logo_url ?? null}
+            mode="side-by-side"
             printable
-            physicalSize
+            className="text-muted-foreground"
           />
         </div>
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -29,77 +29,35 @@ describe('AdminScannerPage', () => {
     vi.restoreAllMocks()
   })
 
-  it('loads inactive session, generates a one-time scanner URL, and revokes it', async () => {
+  it('displays fixed no-expiry scanner URL, QR toggle, and no duration or link generation controls', async () => {
     const user = userEvent.setup()
 
-    vi.spyOn(scannerApi, 'getSession').mockResolvedValueOnce({
-      status: 'inactive',
-      created_at: null,
-      expires_at: null,
-      last_used_at: null,
-      created_by_name: null,
-    })
     vi.spyOn(scannerApi, 'adminRecent').mockResolvedValue([])
-    const createSpy = vi
-      .spyOn(scannerApi, 'createSession')
-      .mockResolvedValueOnce({
-        status: 'pending',
-        created_at: '2026-12-14T08:00:00+08:00',
-        expires_at: '2026-12-14T23:59:59+08:00',
-        last_used_at: null,
-        created_by_name: 'Admin User',
-        claim_token: '15|claim-token-secret',
-      })
-    const revokeSpy = vi
-      .spyOn(scannerApi, 'revokeSession')
-      .mockResolvedValueOnce({
-        status: 'inactive',
-        created_at: null,
-        expires_at: null,
-        last_used_at: null,
-        created_by_name: null,
-      })
 
     renderAdminScannerPage()
 
-    await screen.findByText('Inactive')
+    const urlInput = screen.getByLabelText(
+      'Fixed scanner URL',
+    ) as HTMLInputElement
+    expect(urlInput.value).toMatch(/\/scanner$/)
+    expect(screen.getByText('Active')).toBeInTheDocument()
+    expect(screen.getByText('No expiry')).toBeInTheDocument()
 
-    // Choose 1 Day preset and generate URL
-    await user.click(await screen.findByRole('radio', { name: /1 Day/i }))
-    await user.click(
-      screen.getByRole('button', { name: /Generate Scanner URL/i }),
-    )
+    // Session duration, link generation, and end-scanning controls are removed
+    expect(screen.queryByText(/Session Duration/i)).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: /Generate Scanner URL/i }),
+    ).toBeNull()
+    expect(screen.queryByRole('button', { name: /End Scanning/i })).toBeNull()
 
-    expect(createSpy).toHaveBeenCalledWith(1)
-    const urlInput = (await screen.findByLabelText(
-      'Generated scanner URL',
-    )) as HTMLInputElement
-    expect(urlInput.value).toContain('/scanner/15%7Cclaim-token-secret')
-
-    // Toggle kiosk setup QR code
+    // Toggle fixed kiosk QR code
     await user.click(screen.getByRole('button', { name: /Show QR/i }))
     expect(
-      screen.getByText(/Scan with kiosk tablet or phone camera to claim/i),
+      screen.getByText(/Scan with kiosk tablet or phone camera to open/i),
     ).toBeInTheDocument()
-
-    // End scanning requires inline confirmation before revoking the session
-    await user.click(screen.getByRole('button', { name: /End Scanning/i }))
-    expect(revokeSpy).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: /Confirm End/i }))
-    expect(revokeSpy).toHaveBeenCalledTimes(1)
-    await waitFor(() => {
-      expect(screen.queryByLabelText('Generated scanner URL')).toBeNull()
-    })
   })
 
-  it('displays recent scans feed, All/Issues toggle, and attendance link when session is active', async () => {
-    vi.spyOn(scannerApi, 'getSession').mockResolvedValueOnce({
-      status: 'active',
-      created_at: '2026-12-14T07:30:00+08:00',
-      expires_at: '2026-12-17T23:59:59+08:00',
-      last_used_at: '2026-12-14T08:15:00+08:00',
-      created_by_name: 'Admin User',
-    })
+  it('displays today summary, recent scans feed, All/Issues toggle, and attendance link', async () => {
     vi.spyOn(scannerApi, 'adminRecent').mockResolvedValueOnce([
       {
         state: 'duplicate',

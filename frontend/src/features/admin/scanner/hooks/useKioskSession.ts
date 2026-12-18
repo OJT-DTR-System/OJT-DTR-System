@@ -1,274 +1,78 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { ApiError } from "@/lib/api/errors";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import {
-  clearKioskToken,
-  generateKioskSlug,
-  getKioskSlug,
-  getKioskToken,
-  KIOSK_TOKEN_STORAGE_KEY,
-  scannerApi,
   scannerBootstrapQueryOptions,
-  setKioskSlug,
-  setKioskToken,
+  setKioskLocked,
 } from "@/lib/api/endpoints/scanner";
 
-const DEFAULT_HEARTBEAT_MS = 5_000;
-const MAX_TIMEOUT_MS = 2_147_483_647;
+const SERVER_TIME_RESYNC_MS = 5 * 60_000;
 
-/* Parse `#k=<claim_token>` from either React Router location.hash or window.location.hash */
-function extractClaimToken(routerHash: string): string | null {
-  const rawHash =
-    routerHash || (typeof window !== "undefined" ? window.location.hash : "");
-  if (!rawHash) return null;
-  const params = new URLSearchParams(rawHash.replace(/^#/, ""));
-  const token = params.get("k")?.trim();
-  return token ? token : null;
+export interface ServerTimeAnchor {
+  serverMs: number;
+  perfMs: number;
 }
 
-/* Strip any activation secret fragment from the browser address bar after claim attempt */
-function stripUrlHash(): void {
-  if (typeof window === "undefined" || !window.location.hash) return;
-  window.history.replaceState(
-    null,
-    "",
-    `${window.location.pathname}${window.location.search}`,
-  );
+/* Compute current server time from monotonic performance.now() so OS clock changes cannot skew it */
+export function getAnchoredServerDate(
+  anchor: ServerTimeAnchor | null,
+): Date | null {
+  if (!anchor) return null;
+  const elapsedMs = Math.max(0, performance.now() - anchor.perfMs);
+  return new Date(anchor.serverMs + elapsedMs);
 }
 
-export function isUnauthorizedError(error: unknown): boolean {
-  return (
-    error instanceof ApiError && (error.status === 401 || error.status === 403)
-  );
-}
-
-interface UseKioskSessionOptions {
-  heartbeatIntervalMs?: number;
-  onSessionLocked: () => void;
-}
-
-/* Manage kiosk URL claim, device-bound session heartbeat, expiry cutoff, wake lock, fullscreen, and connectivity */
-export function useKioskSession({
-  heartbeatIntervalMs,
-  onSessionLocked,
-}: UseKioskSessionOptions) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { kioskKey } = useParams<{ kioskKey?: string }>();
-  const queryClient = useQueryClient();
-
-  const [consumedClaimToken, setConsumedClaimToken] = useState<string | null>(
-    null,
-  );
-  const [isClaiming, setIsClaiming] = useState(false);
-  const [isInvalidUrl, setIsInvalidUrl] = useState(false);
-  const [sessionLockMessage, setSessionLockMessage] = useState<string | null>(
-    null,
-  );
-  const [claimedExpiresAt, setClaimedExpiresAt] = useState<string | null>(null);
+/* Manage fixed kiosk bootstrap data, server clock anchor, wake lock, fullscreen toggle, and online/offline connectivity */
+export function useKioskSession() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== "undefined" ? navigator.onLine : true,
   );
+  const [serverTimeAnchor, setServerTimeAnchor] =
+    useState<ServerTimeAnchor | null>(null);
 
-  const activeKioskToken = getKioskToken();
-  const activeKioskSlug = getKioskSlug();
-  const isSlugMismatch =
-    Boolean(activeKioskToken && activeKioskSlug) &&
-    kioskKey !== activeKioskSlug;
+  /* Lock this browser/tab to kiosk mode immediately so navigating to /admin or /login returns 403 */
+  useEffect(() => {
+    setKioskLocked();
+  }, []);
 
-  const hashClaimToken = extractClaimToken(location.hash);
-  const rawClaimToken = activeKioskToken
-    ? null
-    : kioskKey?.trim() || hashClaimToken;
-  const pendingClaimToken =
-    rawClaimToken && rawClaimToken !== consumedClaimToken
-      ? rawClaimToken
-      : null;
-
-  const lockScannerSession = useCallback(
-    (message: string) => {
-      clearKioskToken();
-      onSessionLocked();
-      setSessionLockMessage(message);
-    },
-    [onSessionLocked],
-  );
-
-  /* Load active schedule and session metadata once device session is active */
+  /* Load active work schedule, recent scans, and authoritative server time on /scanner */
   const {
     data: bootstrapData,
+    dataUpdatedAt,
     error: bootstrapError,
     isSuccess: isBootstrapReady,
     isFetching: isBootstrapFetching,
     refetch: refetchBootstrap,
   } = useQuery({
     ...scannerBootstrapQueryOptions(),
-    enabled: !pendingClaimToken && !sessionLockMessage,
+    refetchInterval: SERVER_TIME_RESYNC_MS,
   });
 
-  const bootstrapLockMessage =
-    !pendingClaimToken && bootstrapError && isUnauthorizedError(bootstrapError)
-      ? "No active scanner session on this device. Open a valid scanner URL generated by your administrator."
-      : null;
-
-  const isBootstrapConnectionError =
-    !pendingClaimToken &&
-    Boolean(bootstrapError) &&
-    !isUnauthorizedError(bootstrapError);
-
-  const effectiveLockMessage = pendingClaimToken
-    ? null
-    : (sessionLockMessage ?? bootstrapLockMessage);
-
+  /* Anchor kiosk clock to server timestamp using monotonic performance.now() */
   useEffect(() => {
-    if (bootstrapLockMessage) {
-      clearKioskToken();
+    if (!bootstrapData) return;
+
+    const parsedServerMs =
+      typeof bootstrapData.server_timestamp_ms === "number" &&
+      Number.isFinite(bootstrapData.server_timestamp_ms)
+        ? bootstrapData.server_timestamp_ms
+        : bootstrapData.server_time
+          ? Date.parse(bootstrapData.server_time)
+          : Number.NaN;
+
+    if (!Number.isNaN(parsedServerMs)) {
+      setServerTimeAnchor({
+        serverMs: parsedServerMs,
+        perfMs: performance.now(),
+      });
     }
-  }, [bootstrapLockMessage]);
+  }, [bootstrapData, dataUpdatedAt]);
 
   const activeSchedule = bootstrapData?.active_schedule ?? null;
-  const sessionExpiresAt =
-    claimedExpiresAt ?? bootstrapData?.session_expires_at ?? null;
+  const isBootstrapConnectionError = Boolean(bootstrapError);
 
-  /* Exchange one-time URL token for a device-bound scanner:kiosk token and unique URL slug */
-  const handleActivateDevice = async () => {
-    if (!pendingClaimToken || isClaiming) return;
-    const tokenToClaim = pendingClaimToken;
-    setIsClaiming(true);
-    try {
-      const claimed = await scannerApi.claim(tokenToClaim);
-      const slug = generateKioskSlug();
-      setKioskToken(claimed.token);
-      setKioskSlug(slug);
-      setClaimedExpiresAt(claimed.expires_at);
-      setConsumedClaimToken(tokenToClaim);
-      stripUrlHash();
-      setSessionLockMessage(null);
-      setIsInvalidUrl(false);
-      navigate(`/scanner/${encodeURIComponent(slug)}`, { replace: true });
-      await queryClient.invalidateQueries({
-        queryKey: scannerBootstrapQueryOptions().queryKey,
-      });
-    } catch (error) {
-      setConsumedClaimToken(tokenToClaim);
-      stripUrlHash();
-      if (
-        error instanceof ApiError &&
-        (error.status === 401 || error.status === 403 || error.status === 404)
-      ) {
-        clearKioskToken();
-        setIsInvalidUrl(true);
-      } else {
-        lockScannerSession(
-          error instanceof ApiError
-            ? error.message
-            : "This scanner activation link has already been used or has expired. Ask your administrator to generate a new scanner URL.",
-        );
-      }
-    } finally {
-      setIsClaiming(false);
-    }
-  };
-
-  /* Instant cross-tab lock when admin clicks End Scanning in another tab of the same browser */
+  /* Keep table laptop screen awake while scanner is open using the Screen Wake Lock API */
   useEffect(() => {
-    if (pendingClaimToken || effectiveLockMessage) return;
-
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === KIOSK_TOKEN_STORAGE_KEY && !event.newValue) {
-        lockScannerSession(
-          "This scanner session has expired or was ended by the administrator.",
-        );
-      }
-    };
-
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [effectiveLockMessage, lockScannerSession, pendingClaimToken]);
-
-  /* Fast 5s heartbeat + focus/visibility re-check so remote revocation shuts off table laptop camera quickly */
-  useEffect(() => {
-    if (pendingClaimToken || effectiveLockMessage) return;
-    const hasKioskToken = Boolean(getKioskToken());
-    if (!hasKioskToken && heartbeatIntervalMs === undefined) return;
-
-    const verifyStatus = async () => {
-      if (heartbeatIntervalMs === undefined && !getKioskToken()) {
-        lockScannerSession(
-          "This scanner session has expired or was ended by the administrator.",
-        );
-        return;
-      }
-
-      try {
-        const res = await scannerApi.status();
-        if (res.expires_at) {
-          setClaimedExpiresAt(res.expires_at);
-        }
-      } catch (error) {
-        if (isUnauthorizedError(error)) {
-          lockScannerSession(
-            "This scanner session has expired or was ended by the administrator.",
-          );
-        }
-      }
-    };
-
-    const intervalMs = heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_MS;
-    const interval = window.setInterval(() => {
-      void verifyStatus();
-    }, intervalMs);
-
-    const handleFocusOrVisible = () => {
-      if (document.visibilityState === "visible") {
-        void verifyStatus();
-      }
-    };
-
-    window.addEventListener("focus", handleFocusOrVisible);
-    document.addEventListener("visibilitychange", handleFocusOrVisible);
-
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("focus", handleFocusOrVisible);
-      document.removeEventListener("visibilitychange", handleFocusOrVisible);
-    };
-  }, [
-    effectiveLockMessage,
-    heartbeatIntervalMs,
-    lockScannerSession,
-    pendingClaimToken,
-  ]);
-
-  /* Exact cutoff timer for Asia/Manila end-of-day session expiration */
-  useEffect(() => {
-    if (!sessionExpiresAt || pendingClaimToken || effectiveLockMessage) return;
-    const expiryMs = new Date(sessionExpiresAt).getTime();
-    if (Number.isNaN(expiryMs)) return;
-
-    const delayMs = Math.max(0, expiryMs - Date.now());
-    const timer = window.setTimeout(
-      () => {
-        lockScannerSession(
-          "This scanner session has reached its scheduled expiration.",
-        );
-      },
-      Math.min(MAX_TIMEOUT_MS, delayMs),
-    );
-
-    return () => window.clearTimeout(timer);
-  }, [
-    effectiveLockMessage,
-    lockScannerSession,
-    pendingClaimToken,
-    sessionExpiresAt,
-  ]);
-
-  /* Keep table laptop screen awake while scanner is active using the Screen Wake Lock API */
-  useEffect(() => {
-    if (pendingClaimToken || effectiveLockMessage) return;
     if (typeof navigator === "undefined" || !("wakeLock" in navigator)) return;
 
     let wakeLock: WakeLockSentinel | null = null;
@@ -303,7 +107,7 @@ export function useKioskSession({
         void wakeLock.release().catch(() => undefined);
       }
     };
-  }, [effectiveLockMessage, pendingClaimToken]);
+  }, []);
 
   /* Track browser fullscreen changes for the kiosk header toggle */
   useEffect(() => {
@@ -329,9 +133,12 @@ export function useKioskSession({
     }
   };
 
-  /* Browser online/offline status listener per Decision D8 */
+  /* Browser online/offline status listener per Decision D8; re-sync server clock on reconnect */
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
+    const handleOnline = () => {
+      setIsOnline(true);
+      void refetchBootstrap();
+    };
     const handleOffline = () => setIsOnline(false);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
@@ -339,24 +146,17 @@ export function useKioskSession({
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, []);
+  }, [refetchBootstrap]);
 
   return {
     activeSchedule,
-    effectiveLockMessage,
-    handleActivateDevice,
     handleToggleFullscreen,
     isBootstrapConnectionError,
     isBootstrapFetching,
     isBootstrapReady,
-    isClaiming,
     isFullscreen,
-    isInvalidUrl,
     isOnline,
-    isSlugMismatch,
-    lockScannerSession,
-    pendingClaimToken,
     refetchBootstrap,
-    sessionExpiresAt,
+    serverTimeAnchor,
   };
 }

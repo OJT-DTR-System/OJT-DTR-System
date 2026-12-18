@@ -8,53 +8,41 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ScanQrRequest;
 use App\Http\Resources\ScanResultResource;
 use App\Http\Resources\WorkScheduleResource;
-use App\Services\Attendance\ScannerKioskService;
 use App\Services\Attendance\ScanService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Laravel\Sanctum\PersonalAccessToken;
 
 class ScannerController extends Controller
 {
     public function __construct(
         private readonly ScanService $scanService,
-        private readonly ScannerKioskService $kioskService,
     ) {}
 
     /**
-     * Exchange a one-time activation token from the URL fragment for a device-bound kiosk token.
+     * Confirm the fixed scanner kiosk is always active with no expiry and return server time.
      */
-    public function claim(Request $request): JsonResponse
+    public function status(): JsonResponse
     {
-        $currentToken = $request->user()->currentAccessToken();
+        $serverNow = CarbonImmutable::now('Asia/Manila');
 
-        $payload = $this->kioskService->claimLink(
-            admin: $request->user(),
-            claimToken: $currentToken instanceof PersonalAccessToken ? $currentToken : null,
-            ipAddress: $request->ip(),
-        );
-
-        return response()->json(['data' => $payload]);
-    }
-
-    /**
-     * Lightweight heartbeat confirming the kiosk token remains active and unrevoked.
-     */
-    public function status(Request $request): JsonResponse
-    {
         return response()->json([
-            'data' => $this->kioskService->getActiveTokenStatus($request->user()),
+            'data' => [
+                'active' => true,
+                'expires_at' => null,
+                'server_time' => $serverNow->toIso8601String(),
+                'server_timestamp_ms' => $serverNow->getTimestampMs(),
+            ],
         ]);
     }
 
     /**
-     * Return today's active work schedule, recent QR scans, and kiosk session expiry in one payload.
+     * Return today's active work schedule, recent QR scans, and authoritative server time in one payload.
      */
-    public function bootstrap(Request $request): JsonResponse
+    public function bootstrap(): JsonResponse
     {
         $payload = $this->scanService->bootstrap();
-        $tokenStatus = $this->kioskService->getActiveTokenStatus($request->user());
+        $serverNow = $payload['server_time'];
 
         return response()->json([
             'data' => [
@@ -62,7 +50,9 @@ class ScannerController extends Controller
                     ? new WorkScheduleResource($payload['active_schedule'])
                     : null,
                 'recent_scans' => ScanResultResource::collection($payload['recent_scans']),
-                'session_expires_at' => $tokenStatus['expires_at'],
+                'session_expires_at' => null,
+                'server_time' => $serverNow->toIso8601String(),
+                'server_timestamp_ms' => $serverNow->getTimestampMs(),
             ],
         ]);
     }

@@ -34,3 +34,24 @@ export function formatHours(minutes: number | null): string {
   const formatted = Number.isInteger(hours) ? String(hours) : hours.toFixed(1)
   return `${formatted} ${hours === 1 ? 'hr' : 'hrs'}`
 }
+
+/* Convert a 24-hour HH:mm (or HH:mm:ss) schedule time string into readable 12-hour AM/PM format */
+export function formatScheduleTime(value: string | null | undefined): string {
+  if (!value) return '—'
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(value.trim())
+  if (!match) return value
+
+  const hours24 = Number(match[1])
+  const minutes = match[2]
+  if (hours24 < 0 || hours24 > 23) return value
+
+  const period = hours24 >= 12 ? 'PM' : 'AM'
+  const hours12 = hours24 % 12 || 12
+  return `${hours12}:${minutes} ${period}`
+}
+
+/* Format minute thresholds into plain readable text */
+export function formatMinutes(minutes: number): string {
+  if (minutes <= 0) return 'None'
+  return `${minutes} ${minutes === 1 ? 'min' : 'mins'}`
+}

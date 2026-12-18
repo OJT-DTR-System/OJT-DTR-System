@@ -7,6 +7,10 @@ import { QueryProvider } from "@/app/providers/QueryProvider";
 import { appRoutes } from "@/app/router";
 import { clearAuthToken, setAuthToken } from "@/lib/api/client";
 import type { User } from "@/types/auth";
+import {
+  DEFAULT_ID_TEMPLATE_SETTINGS,
+  type IdTemplate,
+} from "@/types/idTemplate";
 import type { IdCardData } from "@/types/qr";
 
 const activeIntern: User = {
@@ -58,6 +62,16 @@ const ownQrCard: IdCardData = {
   },
 };
 
+const defaultTemplate: IdTemplate = {
+  id: 1,
+  name: "DSWD Standard OJT ID (CR80 Portrait)",
+  is_active: true,
+  settings: structuredClone(DEFAULT_ID_TEMPLATE_SETTINGS),
+  custom_logo_url: null,
+  created_at: "2026-12-10T08:00:00+08:00",
+  updated_at: "2026-12-10T08:00:00+08:00",
+};
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -95,6 +109,8 @@ describe("InternProfilePage", () => {
       if (url.endsWith("/auth/me")) return jsonResponse({ data: activeIntern });
       if (url.endsWith("/intern/me/qr"))
         return jsonResponse({ data: ownQrCard });
+      if (url.endsWith("/intern/id-template"))
+        return jsonResponse({ data: defaultTemplate });
       return jsonResponse({ message: "Not found" }, 404);
     });
 
@@ -121,6 +137,9 @@ describe("InternProfilePage", () => {
       if (url.endsWith("/intern/me/qr")) {
         return jsonResponse({ data: { ...ownQrCard, qr_code: null } });
       }
+      if (url.endsWith("/intern/id-template")) {
+        return jsonResponse({ data: defaultTemplate });
+      }
       return jsonResponse({ message: "Not found" }, 404);
     });
 
@@ -137,6 +156,8 @@ describe("InternProfilePage", () => {
       if (url.endsWith("/auth/me")) return jsonResponse({ data: activeIntern });
       if (url.endsWith("/intern/me/qr"))
         return jsonResponse({ data: ownQrCard });
+      if (url.endsWith("/intern/id-template"))
+        return jsonResponse({ data: defaultTemplate });
       return jsonResponse({ message: "Not found" }, 404);
     });
 
@@ -159,5 +180,43 @@ describe("InternProfilePage", () => {
 
     await user.click(flipButton);
     expect(flipButton).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("applies synced custom logo and colors from the active admin ID template", async () => {
+    const customTemplate: IdTemplate = {
+      ...defaultTemplate,
+      custom_logo_url: "https://example.test/logos/custom-dswd.png",
+      settings: {
+        ...structuredClone(DEFAULT_ID_TEMPLATE_SETTINGS),
+        logo: {
+          ...DEFAULT_ID_TEMPLATE_SETTINGS.logo,
+          visible: true,
+          source: "custom",
+          custom_path: "id-templates/custom-dswd.png",
+        },
+        colors: {
+          ...DEFAULT_ID_TEMPLATE_SETTINGS.colors,
+          header_bg: "#123456",
+        },
+      },
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/auth/me")) return jsonResponse({ data: activeIntern });
+      if (url.endsWith("/intern/me/qr"))
+        return jsonResponse({ data: ownQrCard });
+      if (url.endsWith("/intern/id-template"))
+        return jsonResponse({ data: customTemplate });
+      return jsonResponse({ message: "Not found" }, 404);
+    });
+
+    renderInternAt("/intern/profile");
+
+    const logo = await screen.findByRole("img", { name: "DSWD Logo" });
+    expect(logo).toHaveAttribute(
+      "src",
+      "https://example.test/logos/custom-dswd.png",
+    );
   });
 });

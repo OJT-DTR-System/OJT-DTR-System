@@ -25,6 +25,11 @@ export interface InternProfile {
   photo_url?: string | null
   required_minutes: number
   required_hours: number
+  completed_minutes?: number
+  completed_hours?: number
+  remaining_minutes?: number
+  remaining_hours?: number
+  progress_percent?: number
   start_date: string
   expected_end_date: string | null
   ojt_status: OjtStatus

@@ -243,3 +243,19 @@ it('returns preview data with active template, sample card, and requested active
         ->assertJsonPath('data.cards.0.intern_code', 'OJT-2026-0101')
         ->assertJsonPath('data.cards.0.qr_code.token', str_repeat('a', 64));
 });
+
+it('allows approved interns to read the active id template for profile sync', function (): void {
+    $this->getJson('/api/v1/intern/id-template')->assertUnauthorized();
+
+    $pendingIntern = User::factory()->intern()->pending()->create();
+    Sanctum::actingAs($pendingIntern, ['session:web']);
+    $this->getJson('/api/v1/intern/id-template')->assertForbidden();
+
+    $activeIntern = User::factory()->intern()->create();
+    Sanctum::actingAs($activeIntern, ['session:web']);
+
+    $this->getJson('/api/v1/intern/id-template')
+        ->assertOk()
+        ->assertJsonPath('data.is_active', true)
+        ->assertJsonPath('data.name', IdTemplateService::DEFAULT_NAME);
+});

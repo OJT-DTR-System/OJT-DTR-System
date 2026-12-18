@@ -313,11 +313,6 @@
     visibility: hidden;
   }
 
-  /* Reset preview zoom transform so position: fixed prints at true 1:1 physical mm */
-  .print-zoom-wrapper {
-    transform: none !important;
-  }
-
   #printable-id-card,
   #printable-id-card * {
     visibility: visible;
@@ -328,8 +323,16 @@
     left: 50%;
     top: 12mm;
     transform: translateX(-50%) !important;
-    box-shadow: none !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    gap: 8mm !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  #printable-id-card .lanyard-print-face {
+    box-shadow: none !important;
+    break-inside: avoid;
   }
 }

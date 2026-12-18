@@ -150,18 +150,18 @@ function ScanSlotCell({
     )
   }
 
-  const displayTime = slot.credited_time ?? slot.recorded_time
+  const creditedTime = slot.credited_time ?? slot.recorded_time
 
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums text-foreground">
-      <span className="whitespace-nowrap">{displayTime}</span>
+      <span className="whitespace-nowrap">{slot.recorded_time}</span>
       {slot.is_late && <LateBadge />}
       {slot.is_late_out_scan && (
         <span
-          title={`Scanned late at ${slot.recorded_time}; counted until ${displayTime}. Request an admin edit only if needed.`}
+          title={`Scanned late at ${slot.recorded_time}; counted until ${creditedTime}. Request an admin edit only if needed.`}
           className="inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--status-warning)_36%,transparent)] bg-[color-mix(in_srgb,var(--status-warning)_14%,var(--card))] px-1.5 py-0.5 text-xs font-semibold leading-none text-[color-mix(in_srgb,var(--status-warning)_48%,var(--dswd-navy))]"
         >
-          Late Out ({slot.recorded_time})
+          Late Out
         </span>
       )}
       {slot.method !== 'qr' && (

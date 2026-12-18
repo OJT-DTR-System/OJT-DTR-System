@@ -36,7 +36,7 @@ class InternService
         ?int $officeId = null,
         int $perPage = 15,
     ): LengthAwarePaginator {
-        return User::query()
+        $paginator = User::query()
             ->where('role', UserRole::Intern)
             ->when(
                 $accountStatus !== null,
@@ -78,6 +78,10 @@ class InternService
             ->with('internProfile.office')
             ->latest()
             ->paginate($perPage);
+
+        $this->attachCompletedMinutes(...$paginator->items());
+
+        return $paginator;
     }
 
     /**
@@ -87,7 +91,10 @@ class InternService
     {
         $this->ensureManagedIntern($intern);
 
-        return $intern->loadMissing('internProfile.office');
+        $intern->loadMissing('internProfile.office');
+        $this->attachCompletedMinutes($intern);
+
+        return $intern;
     }
 
     /**
@@ -179,7 +186,10 @@ class InternService
                 );
             }
 
-            return $intern->fresh('internProfile.office');
+            $fresh = $intern->fresh('internProfile.office');
+            $this->attachCompletedMinutes($fresh);
+
+            return $fresh;
         });
     }
 
@@ -239,7 +249,10 @@ class InternService
                 );
             }
 
-            return $intern->fresh('internProfile.office');
+            $fresh = $intern->fresh('internProfile.office');
+            $this->attachCompletedMinutes($fresh);
+
+            return $fresh;
         });
     }
 
@@ -262,7 +275,10 @@ class InternService
         }
 
         if ($intern->account_status === $status) {
-            return $intern->loadMissing('internProfile.office');
+            $intern->loadMissing('internProfile.office');
+            $this->attachCompletedMinutes($intern);
+
+            return $intern;
         }
 
         return DB::transaction(function () use ($intern, $status, $admin, $reason, $ipAddress): User {
@@ -286,7 +302,10 @@ class InternService
                 ipAddress: $ipAddress,
             );
 
-            return $intern->fresh('internProfile.office');
+            $fresh = $intern->fresh('internProfile.office');
+            $this->attachCompletedMinutes($fresh);
+
+            return $fresh;
         });
     }
 
@@ -392,7 +411,32 @@ class InternService
             Storage::disk('local')->delete($oldPhotoPath);
         }
 
+        $this->attachCompletedMinutes($updated);
+
         return $updated;
+    }
+
+    /**
+     * Batch-attach credited completed_minutes to one or more loaded intern users without N+1 queries.
+     */
+    private function attachCompletedMinutes(User ...$users): void
+    {
+        $profileIds = collect($users)
+            ->map(static fn (User $user): ?int => $user->internProfile?->id)
+            ->filter()
+            ->values()
+            ->all();
+
+        $minutesByProfile = $this->ojtProgressService->completedMinutesByProfileIds($profileIds);
+
+        foreach ($users as $user) {
+            if ($user->internProfile !== null) {
+                $user->internProfile->setAttribute(
+                    'completed_minutes',
+                    $minutesByProfile[$user->internProfile->id] ?? 0,
+                );
+            }
+        }
     }
 
     /**

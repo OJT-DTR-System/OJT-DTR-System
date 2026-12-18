@@ -186,28 +186,24 @@ describe('Admin IdTemplateEditorPage', () => {
 
     renderEditor()
 
-    // Full-screen editor loads with Back button, 135% default zoom, and sample intern preview.
+    // Editor loads with Back button, front + back lanyard preview, and no card-size/zoom clutter.
     expect(await screen.findByText('Juan Dela Cruz')).toBeInTheDocument()
     expect(screen.getByText('ID Template Editor')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Back/i })).toHaveAttribute('href', '/admin')
-    expect(screen.getByRole('button', { name: '135%' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText(/54 mm × 86 mm \(portrait\)/)).toBeInTheDocument()
+    expect(screen.getByText('Attendance QR Pass')).toBeInTheDocument()
+    expect(screen.queryByText(/Card Size/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '135%' })).not.toBeInTheDocument()
 
-    // Switch to CR80 Landscape preset and confirm live preview dimensions update.
-    await user.click(screen.getByRole('button', { name: /CR80 Landscape/i }))
-    expect(screen.getByText(/86 mm × 54 mm \(landscape\)/)).toBeInTheDocument()
-
-    // Edit header title inline directly on the ID card preview.
-    await user.click(screen.getByRole('button', { name: 'Edit Header Title' }))
-    const headerTitleInput = screen.getByLabelText('Header Title')
-    await user.clear(headerTitleInput)
-    await user.type(headerTitleInput, 'DSWD Region VII OJT ID{Enter}')
-    expect(screen.getByText('DSWD Region VII OJT ID')).toBeInTheDocument()
+    // Update template name and text size scale.
+    const nameInput = screen.getByLabelText(/Template Name/i)
+    await user.clear(nameInput)
+    await user.type(nameInput, 'DSWD Region X Lanyard ID')
+    await user.click(screen.getByRole('button', { name: 'Large' }))
 
     // Add optional audit note and save template.
     await user.type(
       screen.getByLabelText(/Change Note/i),
-      'Landscape layout for Region VII',
+      'Updated lanyard branding for Region X',
     )
     await user.click(screen.getByRole('button', { name: /Save Template/i }))
 
@@ -218,8 +214,10 @@ describe('Admin IdTemplateEditorPage', () => {
     })
 
     expect(savedPayload).not.toBeNull()
-    expect(savedPayload!.reason).toBe('Landscape layout for Region VII')
-    expect(savedPayload!.settings.dimensions.orientation).toBe('landscape')
+    expect(savedPayload!.name).toBe('DSWD Region X Lanyard ID')
+    expect(savedPayload!.reason).toBe('Updated lanyard branding for Region X')
+    expect(savedPayload!.settings.dimensions.orientation).toBe('portrait')
+    expect(savedPayload!.settings.typography.name_pt).toBe(9.5)
   })
 
   it('switches preview to a real active intern and triggers single-card printing', async () => {
@@ -261,7 +259,10 @@ describe('Admin IdTemplateEditorPage', () => {
     await user.selectOptions(screen.getByLabelText('Preview intern'), '10')
     await waitFor(() => {
       expect(
-        screen.getByRole('article', { name: 'DSWD OJT ID Card for Maria Santos' }),
+        screen.getByRole('article', { name: 'DSWD OJT ID Front for Maria Santos' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('article', { name: 'DSWD OJT ID Back for Maria Santos' }),
       ).toBeInTheDocument()
     })
 

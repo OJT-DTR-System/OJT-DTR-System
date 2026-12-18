@@ -286,4 +286,65 @@ describe('InternDashboardPage', () => {
       '1 hour 36 minutes',
     )
   })
+
+  it("displays actual recorded scan time in Today's Attendance and Latest Records even when credited_time is capped", async () => {
+    const cappedTodayPayload: InternDashboardData = {
+      ...dashboardPayload,
+      today: {
+        ...dashboardPayload.today,
+        morning_in: {
+          id: 501,
+          recorded_at: '2026-12-16T07:00:00+08:00',
+          recorded_time: '7:00 AM',
+          credited_at: '2026-12-16T07:00:00+08:00',
+          credited_time: '7:00 AM',
+          is_late: false,
+          is_late_out_scan: false,
+          method: 'qr',
+        },
+        morning_out: {
+          id: 502,
+          recorded_at: '2026-12-16T12:31:00+08:00',
+          recorded_time: '12:31 PM',
+          credited_at: '2026-12-16T12:00:00+08:00',
+          credited_time: '12:00 PM',
+          is_late: false,
+          is_late_out_scan: true,
+          method: 'qr',
+        },
+      },
+      recent_records: [
+        {
+          ...dashboardPayload.recent_records[0],
+          morning_out: {
+            id: 402,
+            recorded_at: '2026-12-15T12:42:00+08:00',
+            recorded_time: '12:42 PM',
+            credited_at: '2026-12-15T12:00:00+08:00',
+            credited_time: '12:00 PM',
+            is_late: false,
+            is_late_out_scan: true,
+            method: 'qr',
+          },
+        },
+      ],
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.endsWith('/auth/me')) return jsonResponse({ data: activeIntern })
+      if (url.endsWith('/intern/me/dashboard')) {
+        return jsonResponse({ data: cappedTodayPayload })
+      }
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderDashboard()
+
+    expect(await screen.findByText('7:00 AM')).toBeInTheDocument()
+    expect(screen.getByText('12:31 PM')).toBeInTheDocument()
+    expect(screen.getAllByText('12:42 PM').length).toBeGreaterThan(0)
+    expect(screen.queryByText('12:00 PM')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Late Out').length).toBeGreaterThan(0)
+  })
 })

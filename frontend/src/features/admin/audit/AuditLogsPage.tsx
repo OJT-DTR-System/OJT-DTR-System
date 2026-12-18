@@ -78,32 +78,152 @@ function formatSubjectType(subjectType: string): string {
   return base.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
 }
 
+const FIELD_WORD_OVERRIDES: Record<string, string> = {
+  qr: 'QR',
+  id: 'ID',
+  ip: 'IP',
+  bg: 'Background',
+  mm: '(mm)',
+  pt: '(pt)',
+  url: 'URL',
+}
+
 /* Convert snake_case payload keys into readable field labels */
 function formatFieldName(key: string): string {
   return key
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase())
+    .split('_')
+    .filter(Boolean)
+    .map((word) => {
+      const lower = word.toLowerCase()
+      if (FIELD_WORD_OVERRIDES[lower]) return FIELD_WORD_OVERRIDES[lower]
+      return lower.charAt(0).toUpperCase() + lower.slice(1)
+    })
+    .join(' ')
 }
 
-/* Format primitive or nested audit values cleanly for display */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/* Flatten nested JSON payload objects into dot-separated leaf paths */
+function flattenAuditObject(
+  input: Record<string, unknown> | null | undefined,
+  prefix = '',
+): Record<string, unknown> {
+  if (!input) return {}
+  const result: Record<string, unknown> = {}
+
+  for (const [key, value] of Object.entries(input)) {
+    const path = prefix ? `${prefix}.${key}` : key
+    if (isPlainObject(value) && Object.keys(value).length > 0) {
+      Object.assign(result, flattenAuditObject(value, path))
+    } else {
+      result[path] = value
+    }
+  }
+
+  return result
+}
+
+/* Compare two leaf audit values, treating null/undefined/empty-string as equivalent */
+function valuesAreEqual(a: unknown, b: unknown): boolean {
+  const normA = a === null || a === undefined || a === '' ? null : a
+  const normB = b === null || b === undefined || b === '' ? null : b
+  if (normA === normB) return true
+  if (typeof normA === 'object' || typeof normB === 'object') {
+    return JSON.stringify(normA) === JSON.stringify(normB)
+  }
+  return false
+}
+
+interface AuditDiffRow {
+  path: string
+  group: string | null
+  label: string
+  before: unknown
+  after: unknown
+  changed: boolean
+}
+
+/* Partition flattened old/new audit payloads into changed and unchanged leaf rows */
+function buildAuditDiffRows(entry: AuditLog): {
+  changedRows: AuditDiffRow[]
+  unchangedRows: AuditDiffRow[]
+} {
+  const flatOld = flattenAuditObject(entry.old_values)
+  const flatNew = flattenAuditObject(entry.new_values)
+  const paths = Array.from(new Set([...Object.keys(flatOld), ...Object.keys(flatNew)]))
+
+  const changedRows: AuditDiffRow[] = []
+  const unchangedRows: AuditDiffRow[] = []
+
+  for (const path of paths) {
+    const before = flatOld[path]
+    const after = flatNew[path]
+    const segments = path.split('.')
+    const leaf = segments[segments.length - 1] ?? path
+    const parents = segments.slice(0, -1).map(formatFieldName)
+    const row: AuditDiffRow = {
+      path,
+      group: parents.length > 0 ? parents.join(' › ') : null,
+      label: formatFieldName(leaf),
+      before,
+      after,
+      changed: !valuesAreEqual(before, after),
+    }
+
+    if (row.changed) {
+      changedRows.push(row)
+    } else {
+      unchangedRows.push(row)
+    }
+  }
+
+  return { changedRows, unchangedRows }
+}
+
+/* Format primitive or array audit values cleanly for display */
 function formatFieldValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—'
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '—'
+    return value.map(formatFieldValue).join(', ')
+  }
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
 }
 
-/* Build a concise single-line change summary for the table row */
+const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i
+
+/* Render formatted field value with an inline color swatch for hex codes */
+function AuditFieldValue({ value }: { value: unknown }) {
+  if (typeof value === 'string' && HEX_COLOR_RE.test(value.trim())) {
+    const hex = value.trim().toUpperCase()
+    return (
+      <span className="inline-flex items-center gap-1.5 font-mono text-xs">
+        <span
+          aria-hidden="true"
+          className="size-3 shrink-0 rounded-[3px] border border-border/80"
+          style={{ backgroundColor: hex }}
+        />
+        <span>{hex}</span>
+      </span>
+    )
+  }
+
+  return <>{formatFieldValue(value)}</>
+}
+
+/* Build a concise single-line change summary for the table row using only changed fields */
 function summarizeChangeFields(entry: AuditLog): string {
-  const keys = Array.from(
-    new Set([
-      ...Object.keys(entry.old_values ?? {}),
-      ...Object.keys(entry.new_values ?? {}),
-    ]),
-  )
-  if (keys.length === 0) return '—'
-  const visible = keys.slice(0, 2).map(formatFieldName).join(', ')
-  return keys.length > 2 ? `${visible} +${keys.length - 2} more` : visible
+  const { changedRows } = buildAuditDiffRows(entry)
+  if (changedRows.length === 0) return '—'
+  const visible = changedRows
+    .slice(0, 2)
+    .map((row) => row.label)
+    .join(', ')
+  return changedRows.length > 2 ? `${visible} +${changedRows.length - 2} more` : visible
 }
 
 const manilaTimeFormatter = new Intl.DateTimeFormat('en-PH', {
@@ -147,6 +267,11 @@ function AuditDetailDialog({
   onClose: () => void
 }) {
   const titleId = useId()
+  const [showUnchanged, setShowUnchanged] = useState(false)
+
+  useEffect(() => {
+    setShowUnchanged(false)
+  }, [entry?.id])
 
   useEffect(() => {
     if (!entry) return
@@ -161,12 +286,8 @@ function AuditDetailDialog({
 
   if (!entry) return null
 
-  const diffKeys = Array.from(
-    new Set([
-      ...Object.keys(entry.old_values ?? {}),
-      ...Object.keys(entry.new_values ?? {}),
-    ]),
-  )
+  const { changedRows, unchangedRows } = buildAuditDiffRows(entry)
+  const visibleRows = showUnchanged ? [...changedRows, ...unchangedRows] : changedRows
 
   return (
     <div
@@ -249,38 +370,66 @@ function AuditDetailDialog({
 
           {/* Before / After field diff table */}
           <div className="space-y-2">
-            <h3 className="text-xs font-medium text-muted-foreground">Recorded Changes</h3>
-            {diffKeys.length === 0 ? (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs font-medium text-muted-foreground">Recorded Changes</h3>
+                {changedRows.length > 0 && (
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+                    {changedRows.length} changed
+                  </span>
+                )}
+              </div>
+              {unchangedRows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowUnchanged((prev) => !prev)}
+                  className="cursor-pointer rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {showUnchanged
+                    ? 'Hide unchanged'
+                    : `Show ${unchangedRows.length} unchanged`}
+                </button>
+              )}
+            </div>
+
+            {visibleRows.length === 0 ? (
               <p className="rounded-lg border border-border/70 bg-muted/20 px-3.5 py-3 text-xs text-muted-foreground">
-                No field changes were recorded for this event.
+                {unchangedRows.length > 0
+                  ? 'No field values changed in this event.'
+                  : 'No field changes were recorded for this event.'}
               </p>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full border-collapse text-left text-[13px]">
+                <table className="w-full table-fixed border-collapse text-left text-[13px]">
                   <thead>
                     <tr className="border-b border-border bg-muted/35 text-xs font-medium text-muted-foreground">
-                      <th scope="col" className="px-3.5 py-2">
+                      <th scope="col" className="w-[38%] px-3.5 py-2">
                         Field
                       </th>
-                      <th scope="col" className="px-3.5 py-2">
+                      <th scope="col" className="w-[31%] px-3.5 py-2">
                         Before
                       </th>
-                      <th scope="col" className="px-3.5 py-2">
+                      <th scope="col" className="w-[31%] px-3.5 py-2">
                         After
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/70">
-                    {diffKeys.map((key) => (
-                      <tr key={key}>
-                        <td className="px-3.5 py-2 font-medium whitespace-nowrap text-foreground">
-                          {formatFieldName(key)}
+                    {visibleRows.map((row) => (
+                      <tr key={row.path} className={cn(!row.changed && 'bg-muted/15 opacity-70')}>
+                        <td className="px-3.5 py-2 align-top break-words">
+                          {row.group && (
+                            <span className="block text-[11px] leading-tight text-muted-foreground">
+                              {row.group}
+                            </span>
+                          )}
+                          <span className="font-medium text-foreground">{row.label}</span>
                         </td>
-                        <td className="px-3.5 py-2 break-words text-muted-foreground">
-                          {formatFieldValue(entry.old_values?.[key])}
+                        <td className="px-3.5 py-2 align-top break-words text-muted-foreground">
+                          <AuditFieldValue value={row.before} />
                         </td>
-                        <td className="px-3.5 py-2 break-words text-foreground">
-                          {formatFieldValue(entry.new_values?.[key])}
+                        <td className="px-3.5 py-2 align-top break-words text-foreground">
+                          <AuditFieldValue value={row.after} />
                         </td>
                       </tr>
                     ))}
@@ -323,7 +472,7 @@ export function AuditLogsPage() {
         from: fromDate || undefined,
         to: toDate || undefined,
         page,
-        per_page: 20,
+        per_page: 10,
       }),
     placeholderData: keepPreviousData,
   })
@@ -386,22 +535,9 @@ export function AuditLogsPage() {
         render: (entry) => <AuditActionBadge action={entry.action} />,
       },
       {
-        key: 'subject',
-        header: 'Subject',
-        className: 'max-w-[150px] text-foreground',
-        render: (entry) => (
-          <span className="flex items-baseline gap-1 truncate">
-            <span className="truncate">{formatSubjectType(entry.subject_type)}</span>
-            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-              #{entry.subject_id}
-            </span>
-          </span>
-        ),
-      },
-      {
         key: 'details',
         header: 'Reason & Changes',
-        className: 'max-w-[260px]',
+        className: 'max-w-[360px]',
         render: (entry) => {
           const changedSummary = summarizeChangeFields(entry)
           return (
@@ -444,31 +580,30 @@ export function AuditLogsPage() {
   )
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Audit Log"
-        description="Append-only record of all administrative actions. Entries are read-only and cannot be modified or deleted."
-        actions={
-          meta ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground tabular-nums">
-              <ShieldCheck className="size-3.5 text-primary" aria-hidden="true" />
-              {meta.total} {meta.total === 1 ? 'record' : 'records'}
-            </span>
-          ) : undefined
-        }
-      />
+    <div className="flex flex-col gap-3 sm:h-[calc(100dvh-7rem)]">
+      <div className="shrink-0">
+        <PageHeader
+          title="Audit Log"
+          actions={
+            meta ? (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">
+                <ShieldCheck className="size-3.5 text-primary" aria-hidden="true" />
+                {meta.total} {meta.total === 1 ? 'record' : 'records'}
+              </span>
+            ) : undefined
+          }
+        />
+      </div>
 
-      {/* Flat filter bar with accessible labels and visible keyboard focus rings */}
-      <section
-        aria-label="Filter audit logs"
-        className="rounded-xl border border-border/80 bg-card p-4"
-      >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Unified compact filter toolbar and scrollable audit table card */}
+      <section className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-xl border border-border/80 bg-card">
+        <div
+          role="region"
+          aria-label="Filter audit logs"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 bg-card px-3.5 py-2.5"
+        >
           <div>
-            <label
-              htmlFor="audit-action-filter"
-              className="mb-1.5 block text-xs font-medium text-muted-foreground"
-            >
+            <label htmlFor="audit-action-filter" className="sr-only">
               Action
             </label>
             <select
@@ -478,7 +613,7 @@ export function AuditLogsPage() {
                 setAction(event.target.value)
                 setPage(1)
               }}
-              className="h-9 w-full cursor-pointer rounded-lg border border-border bg-background px-3 text-sm text-foreground transition-colors focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="h-8 cursor-pointer rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground transition-colors focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <option value="">All actions</option>
               {actions.map((item) => (
@@ -490,10 +625,7 @@ export function AuditLogsPage() {
           </div>
 
           <div>
-            <label
-              htmlFor="audit-admin-filter"
-              className="mb-1.5 block text-xs font-medium text-muted-foreground"
-            >
+            <label htmlFor="audit-admin-filter" className="sr-only">
               Administrator
             </label>
             <select
@@ -503,7 +635,7 @@ export function AuditLogsPage() {
                 setUserId(event.target.value)
                 setPage(1)
               }}
-              className="h-9 w-full cursor-pointer rounded-lg border border-border bg-background px-3 text-sm text-foreground transition-colors focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="h-8 cursor-pointer rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground transition-colors focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <option value="">All admins</option>
               {admins.map((admin) => (
@@ -514,67 +646,63 @@ export function AuditLogsPage() {
             </select>
           </div>
 
-          <div>
+          <div className="inline-flex items-center gap-1.5">
             <label
               htmlFor="audit-from-date"
-              className="mb-1.5 block text-xs font-medium text-muted-foreground"
+              className="text-xs font-medium text-muted-foreground"
             >
-              From Date
+              From
             </label>
             <input
               id="audit-from-date"
               type="date"
+              aria-label="From Date"
               max={toDate || undefined}
               value={fromDate}
               onChange={(event) => handleFromDateChange(event.target.value)}
-              className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground tabular-nums transition-colors focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="h-8 rounded-lg border border-border/80 bg-background px-2 text-xs text-foreground tabular-nums transition-colors focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             />
           </div>
 
-          <div>
+          <div className="inline-flex items-center gap-1.5">
             <label
               htmlFor="audit-to-date"
-              className="mb-1.5 block text-xs font-medium text-muted-foreground"
+              className="text-xs font-medium text-muted-foreground"
             >
-              To Date
+              To
             </label>
             <input
               id="audit-to-date"
               type="date"
+              aria-label="To Date"
               min={fromDate || undefined}
               value={toDate}
               onChange={(event) => {
                 setToDate(event.target.value)
                 setPage(1)
               }}
-              className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground tabular-nums transition-colors focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="h-8 rounded-lg border border-border/80 bg-background px-2 text-xs text-foreground tabular-nums transition-colors focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             />
           </div>
+
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <RotateCcw className="size-3" aria-hidden="true" />
+              Reset
+            </button>
+          )}
         </div>
 
-        {hasFilters && (
-          <div className="mt-3 flex items-center justify-end border-t border-border/60 pt-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={clearFilters}
-              className="cursor-pointer"
-            >
-              <RotateCcw className="size-3.5" aria-hidden="true" />
-              Clear Filters
-            </Button>
-          </div>
-        )}
-      </section>
-
-      {/* Main audit trail powered by the shared DataTable */}
-      <section className="overflow-hidden rounded-xl border border-border/80 bg-card">
         <DataTable
           columns={columns}
           data={logs}
           rowKey={(entry) => entry.id}
           density="compact"
+          fillHeight
           isLoading={auditQuery.isLoading}
           error={errorMessage}
           onRetry={() => void auditQuery.refetch()}

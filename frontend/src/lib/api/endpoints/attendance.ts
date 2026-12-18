@@ -1,4 +1,4 @@
-import { apiClient, apiRequestText } from '@/lib/api/client'
+import { apiClient } from '@/lib/api/client'
 import type { PaginatedResponse, ResourceEnvelope } from '@/types/api'
 import type {
   AdminAttendanceDay,
@@ -36,16 +36,6 @@ export const attendanceApi = {
     const path = query ? `/intern/me/dtr?${query}` : '/intern/me/dtr'
     const response = await apiClient.get<ResourceEnvelope<InternDtrData>>(path)
     return response.data
-  },
-
-  /* Fetch server-rendered Civil Service Form No. 48 HTML for the target YYYY-MM month */
-  getInternDtrPrintHtml(month?: string): Promise<string> {
-    const search = new URLSearchParams()
-    if (month) search.set('month', month)
-
-    const query = search.toString()
-    const path = query ? `/intern/me/dtr/print?${query}` : '/intern/me/dtr/print'
-    return apiRequestText(path, { method: 'GET' })
   },
 
   listAdminAttendance(

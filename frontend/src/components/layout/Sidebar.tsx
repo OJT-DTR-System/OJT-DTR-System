@@ -17,7 +17,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { scannerSessionQueryOptions } from "@/lib/api/endpoints/scanner";
+import { adminScannerRecentQueryOptions } from "@/lib/api/endpoints/scanner";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
@@ -191,10 +191,10 @@ function SidebarContent({
     {},
   );
 
-  /* Prefetch scanner session status on hover/focus so opening Scanner Kiosk Link modal renders instantly */
+  /* Prefetch recent scans on hover/focus so opening Admin QR Scanner renders instantly */
   const handlePrefetchRoute = (to: string) => {
     if (to === "/admin/scanner" && queryClient) {
-      void queryClient.prefetchQuery(scannerSessionQueryOptions());
+      void queryClient.prefetchQuery(adminScannerRecentQueryOptions());
     }
   };
 

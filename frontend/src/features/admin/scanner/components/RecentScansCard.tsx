@@ -72,16 +72,12 @@ function resolveStatusBadge(scan: ScanResult): {
 export interface RecentScansCardProps {
   scans: ScanResult[];
   isLoading: boolean;
-  hasLiveSession: boolean;
-  isSessionActive: boolean;
 }
 
 /* Streamlined chronological kiosk heartbeat feed with minimal All/Issues filter */
 export function RecentScansCard({
   scans,
   isLoading,
-  hasLiveSession,
-  isSessionActive,
 }: RecentScansCardProps) {
   const [filter, setFilter] = useState<RecentFilter>("all");
 
@@ -109,9 +105,7 @@ export function RecentScansCard({
               Recent Scans
             </CardTitle>
             <CardDescription className="text-sm">
-              {isSessionActive
-                ? "Latest kiosk scans today · auto-refreshes every 5s"
-                : "Latest QR scans recorded today (Asia/Manila)"}
+              Latest kiosk scans today
             </CardDescription>
           </div>
 
@@ -199,11 +193,7 @@ export function RecentScansCard({
             <EmptyState
               icon={QrCode}
               title="No scans recorded yet"
-              description={
-                hasLiveSession
-                  ? "Scans from the activated kiosk device will appear here automatically every few seconds."
-                  : "Generate a scanner URL and activate a kiosk device to start monitoring live attendance scans."
-              }
+              description="Scans from the kiosk scanner will appear here automatically every few seconds."
             />
           </div>
         ) : visibleScans.length === 0 ? (

@@ -18,6 +18,14 @@ class InternProfileResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $hasProgress = array_key_exists('completed_minutes', $this->resource->getAttributes());
+        $completedMinutes = $hasProgress ? max(0, (int) $this->resource->getAttribute('completed_minutes')) : 0;
+        $requiredMinutes = max(0, (int) $this->required_minutes);
+        $remainingMinutes = max(0, $requiredMinutes - $completedMinutes);
+        $progressPercent = $requiredMinutes > 0
+            ? min(100.0, round(($completedMinutes / $requiredMinutes) * 100, 2))
+            : 0.0;
+
         return [
             'id' => $this->id,
             'intern_code' => $this->intern_code,
@@ -37,6 +45,11 @@ class InternProfileResource extends JsonResource
             'photo_url' => $this->photoUrl(),
             'required_minutes' => $this->required_minutes,
             'required_hours' => round($this->required_minutes / 60, 2),
+            'completed_minutes' => $this->when($hasProgress, $completedMinutes),
+            'completed_hours' => $this->when($hasProgress, round($completedMinutes / 60, 2)),
+            'remaining_minutes' => $this->when($hasProgress, $remainingMinutes),
+            'remaining_hours' => $this->when($hasProgress, round($remainingMinutes / 60, 2)),
+            'progress_percent' => $this->when($hasProgress, $progressPercent),
             'start_date' => $this->start_date?->toDateString(),
             'expected_end_date' => $this->expected_end_date?->toDateString(),
             'ojt_status' => $this->ojt_status->value,

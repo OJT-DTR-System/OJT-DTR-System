@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Services\Hours\OjtProgressService;
 use App\Services\Reports\DtrExcelExporter;
+use App\Services\Reports\DtrInternSheet;
 use App\Services\Reports\DtrReportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -311,4 +312,117 @@ it('downloads a multi-intern Excel DTR report and writes an audit log entry', fu
     expect($audit)->not->toBeNull();
     expect($audit->new_values['format'])->toBe('xlsx');
     expect($audit->new_values['intern_count'])->toBe(2);
+});
+
+it('displays actual recorded scan times on PDF and Excel DTRs while preserving credited hours and compact undertime remarks', function (): void {
+    [$admin, $schedule, , $internA] = createReportFixture();
+
+    // Update schedule bounds so 06:50 AM In, 12:20 PM Out, and 12:50 PM In differ from credited times (07:00, 12:00, 13:00).
+    $schedule->update([
+        'morning_in_opens' => '07:00:00',
+        'morning_out_opens' => '12:00:00',
+        'afternoon_in_opens' => '12:45:00',
+        'afternoon_start' => '13:00:00',
+        'required_minutes_per_day' => 480,
+    ]);
+
+    // Day 16: early AM In (06:50), late AM Out (12:20), early PM In (12:50), PM Out (15:30) -> Undertime 30m.
+    $utDay = AttendanceDay::create([
+        'intern_profile_id' => $internA->id,
+        'work_date' => '2026-12-16',
+        'work_schedule_id' => $schedule->id,
+        'arrangement' => AttendanceArrangement::FullDay,
+        'status' => AttendanceStatus::Undertime,
+        'rendered_minutes' => 450,
+        'undertime_minutes' => 30,
+    ]);
+
+    foreach ([
+        [AttendanceSession::MorningIn, '06:50:00'],
+        [AttendanceSession::MorningOut, '12:20:00'],
+        [AttendanceSession::AfternoonIn, '12:50:00'],
+        [AttendanceSession::AfternoonOut, '15:30:00'],
+    ] as [$session, $time]) {
+        AttendanceScan::create([
+            'attendance_day_id' => $utDay->id,
+            'scan_type' => $session,
+            'recorded_at' => CarbonImmutable::parse("2026-12-16 {$time}", 'Asia/Manila')->utc(),
+            'is_late' => false,
+            'method' => ScanMethod::Qr,
+            'recorded_by' => $admin->id,
+        ]);
+    }
+
+    // Day 17: Undertime 90m -> "U - 1h 30m".
+    $utLongDay = AttendanceDay::create([
+        'intern_profile_id' => $internA->id,
+        'work_date' => '2026-12-17',
+        'work_schedule_id' => $schedule->id,
+        'arrangement' => AttendanceArrangement::FullDay,
+        'status' => AttendanceStatus::Undertime,
+        'rendered_minutes' => 390,
+        'undertime_minutes' => 90,
+    ]);
+
+    foreach ([
+        [AttendanceSession::MorningIn, '08:00:00'],
+        [AttendanceSession::MorningOut, '12:00:00'],
+        [AttendanceSession::AfternoonIn, '13:00:00'],
+        [AttendanceSession::AfternoonOut, '15:30:00'],
+    ] as [$session, $time]) {
+        AttendanceScan::create([
+            'attendance_day_id' => $utLongDay->id,
+            'scan_type' => $session,
+            'recorded_at' => CarbonImmutable::parse("2026-12-17 {$time}", 'Asia/Manila')->utc(),
+            'is_late' => false,
+            'method' => ScanMethod::Qr,
+            'recorded_by' => $admin->id,
+        ]);
+    }
+
+    // Day 18: Half Day -> "Half Day" (no duration prefix).
+    addReportDay($internA, $schedule, $admin, '2026-12-18', AttendanceStatus::HalfDay, 291, includeAfternoon: false);
+
+    /** @var DtrReportService $reportService */
+    $reportService = app(DtrReportService::class);
+    $payload = $reportService->buildReportData(
+        internIds: [$internA->id],
+        from: '2026-12-16',
+        to: '2026-12-18',
+        now: CarbonImmutable::parse('2026-12-19 10:00:00', 'Asia/Manila'),
+    );
+
+    $report = $payload['intern_reports'][0];
+    $decRecords = $report['months'][0]['records'];
+
+    // PDF monthly records show actual recorded scan times (not credited bounds) and compact remarks.
+    expect($decRecords[16]['am_in'])->toBe('06:50 am');
+    expect($decRecords[16]['am_out'])->toBe('12:20 pm');
+    expect($decRecords[16]['pm_in'])->toBe('12:50 pm');
+    expect($decRecords[16]['pm_out'])->toBe('03:30 pm');
+    expect($decRecords[16]['remarks'])->toBe('U - 30m');
+    expect($decRecords[17]['remarks'])->toBe('U - 1h 30m');
+    expect($decRecords[18]['remarks'])->toBe('Half Day');
+
+    // Excel sheet rows also use actual recorded scan times and compact remarks.
+    $sheet = new DtrInternSheet(
+        title: (string) $report['intern']['intern_code'],
+        office: (string) $payload['office'],
+        address: (string) $payload['address'],
+        from: (string) $payload['from'],
+        to: (string) $payload['to'],
+        report: $report,
+    );
+    $rows = $sheet->array();
+    $row16 = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === '2026-12-16');
+    $row17 = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === '2026-12-17');
+    $row18 = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === '2026-12-18');
+
+    expect($row16[2])->toBe('06:50 am');
+    expect($row16[3])->toBe('12:20 pm');
+    expect($row16[4])->toBe('12:50 pm');
+    expect($row16[5])->toBe('03:30 pm');
+    expect($row16[10])->toBe('U - 30m');
+    expect($row17[10])->toBe('U - 1h 30m');
+    expect($row18[10])->toBe('Half Day');
 });

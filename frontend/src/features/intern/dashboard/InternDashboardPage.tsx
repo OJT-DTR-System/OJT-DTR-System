@@ -362,7 +362,7 @@ function TodaySlotCell({
         ) : slot ? (
           <>
             <span className={isLate ? "text-amber-950" : "text-emerald-950"}>
-              {slot.credited_time ?? slot.recorded_time}
+              {slot.recorded_time}
             </span>
             {slot.is_late && <LateBadge />}
             {slot.is_late_out_scan && (

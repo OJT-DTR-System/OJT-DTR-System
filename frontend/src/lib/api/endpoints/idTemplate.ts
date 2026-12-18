@@ -13,6 +13,11 @@ export const idTemplateApi = {
     return response.data
   },
 
+  getForIntern: async (): Promise<IdTemplate> => {
+    const response = await apiClient.get<ResourceEnvelope<IdTemplate>>('/intern/id-template')
+    return response.data
+  },
+
   update: async (payload: UpdateIdTemplatePayload): Promise<IdTemplate> => {
     const response = await apiClient.put<ResourceEnvelope<IdTemplate>>('/admin/id-template', payload)
     return response.data

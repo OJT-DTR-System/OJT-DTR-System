@@ -135,7 +135,7 @@
         table.grid tbody tr { height: 5.23mm; }
         table.grid tbody td { height: 5.23mm; font-size: 7.2pt; line-height: 1; text-align: center; padding: 0 0.4mm; }
         table.grid tbody td.date { font-size: 7.7pt; text-align: left; padding: 0 0 0 1.3mm; }
-        table.grid tbody td.rem { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; }
+        table.grid tbody td.rem { font-size: 6.2pt; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; }
         table.grid tbody td.holiday-stamp { font-weight: bold; letter-spacing: 0.3pt; }
         table.grid tbody td:nth-child(2) { border-left-width: 0.6pt; }
         table.grid tbody tr:first-child td { border-top-width: 0.5pt; }

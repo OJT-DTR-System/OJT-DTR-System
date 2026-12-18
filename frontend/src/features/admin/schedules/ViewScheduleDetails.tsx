@@ -1,12 +1,17 @@
 import { X } from 'lucide-react'
-import { useEffect, useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   formatHours,
+  formatMinutes,
+  formatScheduleTime,
   formatWorkingDays,
 } from '@/features/admin/schedules/scheduleFormatters'
 import { formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
 import type { WorkSchedule } from '@/types/schedule'
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /* Token-backed status pill for the currently active schedule version */
 export function ActiveScheduleBadge() {
@@ -27,38 +32,80 @@ export interface ViewScheduleDetailsProps {
 /* Read-only modal showing full attendance windows, rules, and creation metadata */
 export function ViewScheduleDetails({ schedule, isCurrent, onClose }: ViewScheduleDetailsProps) {
   const titleId = useId()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
+  /* Manage dialog focus trap, Escape dismissal, background scroll lock, and focus restoration */
   useEffect(() => {
     if (!schedule) return
+
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    dialogRef.current?.focus()
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        onClose()
+        event.preventDefault()
+        onCloseRef.current()
+        return
+      }
+
+      if (event.key !== 'Tab' || !dialogRef.current) return
+
+      const focusables = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      )
+      if (focusables.length === 0) {
+        event.preventDefault()
+        return
+      }
+
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      const active = document.activeElement
+
+      if (event.shiftKey) {
+        if (active === first || active === dialogRef.current) {
+          event.preventDefault()
+          last.focus()
+        }
+      } else if (active === last) {
+        event.preventDefault()
+        first.focus()
       }
     }
+
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [schedule, onClose])
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = previousOverflow
+      previouslyFocused?.focus()
+    }
+  }, [schedule])
 
   if (!schedule) return null
 
   const morningRows = [
-    { label: 'Morning Start (Credits From)', value: schedule.morning_in_opens },
-    { label: 'Morning Late After', value: schedule.morning_in_late_after },
-    { label: 'Lunch Start (AM Out Opens)', value: schedule.morning_out_opens },
-    { label: 'Normal Morning Out Until', value: schedule.morning_out_closes },
+    { label: 'Hours count from', value: formatScheduleTime(schedule.morning_in_opens) },
+    { label: 'Marked late after', value: formatScheduleTime(schedule.morning_in_late_after) },
+    { label: 'Lunch break starts', value: formatScheduleTime(schedule.morning_out_opens) },
+    { label: 'On-time out until', value: formatScheduleTime(schedule.morning_out_closes) },
   ]
 
   const afternoonRows = [
-    { label: 'Afternoon In Opens', value: schedule.afternoon_in_opens },
-    { label: 'Afternoon Start (Credits From)', value: schedule.afternoon_start ?? '13:00' },
-    { label: 'Afternoon Late After', value: schedule.afternoon_in_late_after },
-    { label: 'Afternoon Out Opens', value: schedule.afternoon_out_opens },
-    { label: 'Day Closes', value: schedule.day_closes },
+    { label: 'Time-in opens', value: formatScheduleTime(schedule.afternoon_in_opens) },
+    { label: 'Hours count from', value: formatScheduleTime(schedule.afternoon_start ?? '13:00') },
+    { label: 'Marked late after', value: formatScheduleTime(schedule.afternoon_in_late_after) },
+    { label: 'Time-out opens', value: formatScheduleTime(schedule.afternoon_out_opens) },
+    { label: 'Scanner closes', value: formatScheduleTime(schedule.day_closes) },
   ]
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--dswd-navy)]/40 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose()
@@ -66,10 +113,12 @@ export function ViewScheduleDetails({ schedule, isCurrent, onClose }: ViewSchedu
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-border bg-card shadow-lg"
+        tabIndex={-1}
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-border bg-card shadow-lg focus:outline-none"
       >
         {/* Modal header */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
@@ -81,14 +130,14 @@ export function ViewScheduleDetails({ schedule, isCurrent, onClose }: ViewSchedu
               {isCurrent && <ActiveScheduleBadge />}
             </div>
             <p className="text-xs text-muted-foreground tabular-nums">
-              Effective {formatManilaDate(schedule.effective_from)} (Asia/Manila)
+              Effective {formatManilaDate(schedule.effective_from)} · Philippine Time (PHT)
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close schedule details"
-            className="cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="size-4" />
           </button>
@@ -97,7 +146,7 @@ export function ViewScheduleDetails({ schedule, isCurrent, onClose }: ViewSchedu
         {/* Scrollable body */}
         <div className="space-y-5 overflow-y-auto px-5 py-4 text-sm">
           {/* Core rules summary */}
-          <dl className="grid gap-3 rounded-lg border border-border/80 bg-muted/25 p-3.5 sm:grid-cols-3">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-border/80 bg-muted/25 p-3.5 sm:grid-cols-3">
             <div>
               <dt className="text-xs font-medium text-muted-foreground">Working Days</dt>
               <dd className="mt-0.5 font-medium text-foreground">
@@ -105,7 +154,7 @@ export function ViewScheduleDetails({ schedule, isCurrent, onClose }: ViewSchedu
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-muted-foreground">Required / Day</dt>
+              <dt className="text-xs font-medium text-muted-foreground">Daily Target</dt>
               <dd className="mt-0.5 font-medium text-foreground tabular-nums">
                 {formatHours(schedule.required_minutes_per_day)}
               </dd>
@@ -119,17 +168,17 @@ export function ViewScheduleDetails({ schedule, isCurrent, onClose }: ViewSchedu
             <div>
               <dt className="text-xs font-medium text-muted-foreground">Grace Period</dt>
               <dd className="mt-0.5 font-medium text-foreground tabular-nums">
-                {schedule.grace_minutes} min
+                {formatMinutes(schedule.grace_minutes)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-muted-foreground">Min Scan Gap</dt>
+              <dt className="text-xs font-medium text-muted-foreground">Minimum Scan Gap</dt>
               <dd className="mt-0.5 font-medium text-foreground tabular-nums">
-                {schedule.min_scan_gap_minutes ?? 10} min
+                {formatMinutes(schedule.min_scan_gap_minutes ?? 10)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-muted-foreground">Created</dt>
+              <dt className="text-xs font-medium text-muted-foreground">Created By</dt>
               <dd className="mt-0.5 text-foreground">
                 <span className="font-medium">{schedule.creator?.name ?? 'System'}</span>
                 <span className="block text-xs text-muted-foreground tabular-nums">
@@ -145,9 +194,11 @@ export function ViewScheduleDetails({ schedule, isCurrent, onClose }: ViewSchedu
               <h3 className="text-xs font-semibold text-foreground">Morning Session</h3>
               <dl className="divide-y divide-border/70 rounded-lg border border-border/80 bg-card">
                 {morningRows.map((row) => (
-                  <div key={row.label} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div key={row.label} className="flex items-center justify-between gap-3 px-3 py-2.5">
                     <dt className="text-xs text-muted-foreground">{row.label}</dt>
-                    <dd className="text-xs font-medium text-foreground tabular-nums">{row.value}</dd>
+                    <dd className="shrink-0 whitespace-nowrap text-xs font-medium text-foreground tabular-nums">
+                      {row.value}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -157,9 +208,11 @@ export function ViewScheduleDetails({ schedule, isCurrent, onClose }: ViewSchedu
               <h3 className="text-xs font-semibold text-foreground">Afternoon Session</h3>
               <dl className="divide-y divide-border/70 rounded-lg border border-border/80 bg-card">
                 {afternoonRows.map((row) => (
-                  <div key={row.label} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div key={row.label} className="flex items-center justify-between gap-3 px-3 py-2.5">
                     <dt className="text-xs text-muted-foreground">{row.label}</dt>
-                    <dd className="text-xs font-medium text-foreground tabular-nums">{row.value}</dd>
+                    <dd className="shrink-0 whitespace-nowrap text-xs font-medium text-foreground tabular-nums">
+                      {row.value}
+                    </dd>
                   </div>
                 ))}
               </dl>

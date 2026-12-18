@@ -44,8 +44,6 @@ Route::prefix('admin')
         Route::post('/interns/{intern}/qr/revoke', [QrCodeController::class, 'revoke']);
 
         Route::get('/scanner/session', [ScannerSessionController::class, 'show']);
-        Route::post('/scanner/session', [ScannerSessionController::class, 'store']);
-        Route::delete('/scanner/session', [ScannerSessionController::class, 'destroy']);
         Route::get('/scanner/bootstrap', [ScannerController::class, 'bootstrap']);
         Route::post('/scanner/scan', [ScannerController::class, 'scan']);
         Route::get('/scanner/recent', [ScannerController::class, 'recent']);

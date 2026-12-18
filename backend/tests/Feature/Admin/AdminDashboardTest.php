@@ -13,7 +13,6 @@ use App\Models\Holiday;
 use App\Models\InternProfile;
 use App\Models\User;
 use App\Models\WorkSchedule;
-use App\Services\Attendance\ScannerKioskService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -186,9 +185,6 @@ it('returns complete admin dashboard summary, attendance, hours, calendar, holid
             'ip_address' => '127.0.0.1',
         ]);
 
-        // Activate a pending scanner kiosk session so scanner_status reflects live state.
-        app(ScannerKioskService::class)->generateLink($admin, 1, '127.0.0.1');
-
         Sanctum::actingAs($admin, ['admin:full']);
 
         $response = $this->getJson('/api/v1/admin/dashboard')
@@ -221,10 +217,11 @@ it('returns complete admin dashboard summary, attendance, hours, calendar, holid
             ->assertJsonCount(2, 'data.calendar.holidays')
             ->assertJsonCount(1, 'data.upcoming_holidays')
             ->assertJsonPath('data.upcoming_holidays.0.name', 'Independence Day')
-            ->assertJsonCount(2, 'data.recent_activity')
+            ->assertJsonCount(1, 'data.recent_activity')
             ->assertJsonCount(4, 'data.recent_records')
             ->assertJsonCount(1, 'data.pending_registrations')
-            ->assertJsonPath('data.scanner_status.status', 'pending');
+            ->assertJsonPath('data.scanner_status.status', 'active')
+            ->assertJsonPath('data.scanner_status.expires_at', null);
     } finally {
         CarbonImmutable::setTestNow();
     }

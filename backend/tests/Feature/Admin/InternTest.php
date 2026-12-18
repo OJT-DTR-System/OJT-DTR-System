@@ -3,8 +3,13 @@
 declare(strict_types=1);
 
 use App\Enums\AccountStatus;
+use App\Enums\AttendanceArrangement;
+use App\Enums\AttendanceStatus;
+use App\Enums\HolidayType;
 use App\Enums\OjtStatus;
+use App\Models\AttendanceDay;
 use App\Models\AuditLog;
+use App\Models\Holiday;
 use App\Models\InternProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -214,4 +219,61 @@ it('forbids non-admin users from accessing intern management endpoints', functio
         'account_status' => AccountStatus::Disabled->value,
         'reason' => 'Not allowed',
     ])->assertForbidden();
+});
+
+it('includes credited OJT progress and remaining hours on the admin intern list while excluding non-crediting holidays', function (): void {
+    $admin = User::factory()->admin()->create();
+    Sanctum::actingAs($admin);
+
+    $intern = User::factory()->intern()->create(['account_status' => AccountStatus::Active]);
+    $profile = InternProfile::factory()->for($intern)->create([
+        'required_minutes' => 500 * 60,
+        'ojt_status' => OjtStatus::Ongoing,
+    ]);
+
+    AttendanceDay::create([
+        'intern_profile_id' => $profile->id,
+        'work_date' => '2026-12-10',
+        'arrangement' => AttendanceArrangement::Onsite,
+        'rendered_minutes' => 100 * 60,
+        'late_minutes' => 0,
+        'undertime_minutes' => 0,
+        'status' => AttendanceStatus::Present,
+    ]);
+
+    // Non-crediting active holiday must not be counted toward completed hours.
+    Holiday::create([
+        'holiday_date' => '2026-12-11',
+        'name' => 'Non-Crediting Holiday',
+        'type' => HolidayType::Regular,
+        'attendance_required' => false,
+        'counts_toward_hours' => false,
+        'is_active' => true,
+        'created_by' => $admin->id,
+    ]);
+
+    AttendanceDay::create([
+        'intern_profile_id' => $profile->id,
+        'work_date' => '2026-12-11',
+        'arrangement' => AttendanceArrangement::Onsite,
+        'rendered_minutes' => 480,
+        'late_minutes' => 0,
+        'undertime_minutes' => 0,
+        'status' => AttendanceStatus::Present,
+    ]);
+
+    $this->getJson('/api/v1/admin/interns')
+        ->assertOk()
+        ->assertJsonPath('data.0.intern_profile.required_hours', 500)
+        ->assertJsonPath('data.0.intern_profile.completed_minutes', 6000)
+        ->assertJsonPath('data.0.intern_profile.completed_hours', 100)
+        ->assertJsonPath('data.0.intern_profile.remaining_minutes', 24000)
+        ->assertJsonPath('data.0.intern_profile.remaining_hours', 400)
+        ->assertJsonPath('data.0.intern_profile.progress_percent', 20);
+
+    $this->getJson("/api/v1/admin/interns/{$intern->id}")
+        ->assertOk()
+        ->assertJsonPath('data.intern_profile.completed_hours', 100)
+        ->assertJsonPath('data.intern_profile.remaining_hours', 400)
+        ->assertJsonPath('data.intern_profile.progress_percent', 20);
 });

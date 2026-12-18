@@ -66,6 +66,7 @@ interface DataTableProps<T> {
   onRowClick?: (row: T) => void
   skeletonRows?: number
   density?: 'default' | 'compact'
+  fillHeight?: boolean
   searchValue?: string
   onSearchChange?: (value: string) => void
   searchPlaceholder?: string
@@ -188,6 +189,7 @@ export function DataTable<T>({
   onRowClick,
   skeletonRows = 5,
   density = 'default',
+  fillHeight = false,
   searchValue,
   onSearchChange,
   searchPlaceholder = 'Search...',
@@ -293,10 +295,10 @@ export function DataTable<T>({
   }
 
   return (
-    <div className="flex flex-col">
+    <div className={cn('flex flex-col', fillHeight && 'min-h-0 flex-1')}>
       {/* Optional search, filter chips, reset button, and right-side actions toolbar */}
       {hasToolbar && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-card px-4 py-3.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-card px-4 py-3.5">
           <div className="flex flex-wrap items-center gap-2">
             {onSearchChange && (
               <div className="relative">
@@ -363,11 +365,16 @@ export function DataTable<T>({
       {!isLoading && displayRows.length === 0 ? (
         <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
       ) : (
-        <div className="overflow-x-auto">
+        <div className={cn('overflow-x-auto', fillHeight && 'min-h-0 flex-1 overflow-y-auto')}>
           <table className={cn('w-full border-collapse text-left text-[13px]', tableClassName)}>
             {/* Clean title-case header row with optional sort controls */}
-            <thead>
-              <tr className="border-b border-border/70 bg-muted/25">
+            <thead className={cn(fillHeight && 'sticky top-0 z-10 bg-card')}>
+              <tr
+                className={cn(
+                  'border-b border-border/70 bg-muted/25',
+                  fillHeight && 'shadow-[inset_0_-1px_0_var(--border)]',
+                )}
+              >
                 {selectable && (
                   <th scope="col" className={cn('w-10', headPad)}>
                     <button
@@ -538,7 +545,7 @@ export function DataTable<T>({
 
       {/* Optional pagination footer */}
       {pagination && !isLoading && pagination.total > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
           <p className="tabular-nums">
             Showing <span className="font-medium text-foreground">{pagination.from ?? 0}</span>–
             <span className="font-medium text-foreground">{pagination.to ?? 0}</span> of{' '}

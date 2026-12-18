@@ -6,7 +6,8 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { InternLanyardIdCard } from "@/features/intern/profile/InternLanyardIdCard";
+import { InternLanyardIdCard } from "@/components/common/InternLanyardIdCard";
+import { idTemplateApi } from "@/lib/api/endpoints/idTemplate";
 import { internsApi } from "@/lib/api/endpoints/interns";
 import { qrApi } from "@/lib/api/endpoints/qr";
 import { ApiError } from "@/lib/api/errors";
@@ -39,6 +40,12 @@ export function InternProfilePage() {
   const qrQuery = useQuery({
     queryKey: ["intern", "me", "qr"],
     queryFn: () => qrApi.getInternOwnQr(),
+  });
+
+  const templateQuery = useQuery({
+    queryKey: ["intern", "id-template"],
+    queryFn: () => idTemplateApi.getForIntern(),
+    retry: false,
   });
 
   const uploadPhotoMutation = useMutation({
@@ -465,7 +472,12 @@ export function InternProfilePage() {
 
         {/* Lanyard ID card with click-to-flip interaction (right on desktop, top on mobile) */}
         <div className="order-first flex justify-center lg:order-last lg:justify-end">
-          <InternLanyardIdCard card={card} profile={profile} />
+          <InternLanyardIdCard
+            card={card}
+            profile={profile}
+            template={templateQuery.data?.settings}
+            customLogoUrl={templateQuery.data?.custom_logo_url ?? null}
+          />
         </div>
       </div>
     </div>

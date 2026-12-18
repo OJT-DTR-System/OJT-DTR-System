@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { appRoutes } from '@/app/router'
 import { ApiError } from '@/lib/api/errors'
-import { clearKioskToken, getKioskToken, scannerApi, setKioskToken } from '@/lib/api/endpoints/scanner'
+import { clearKioskLock, isKioskLocked, scannerApi } from '@/lib/api/endpoints/scanner'
 import type { ScanResult } from '@/types/scanner'
 import { ScannerPage, type ScannerPageProps } from './ScannerPage'
 
@@ -29,7 +30,6 @@ function renderScanner(props: ScannerPageProps = {}, initialEntry = '/scanner') 
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
-          <Route path="/scanner/:kioskKey" element={<ScannerPage {...props} />} />
           <Route path="/scanner" element={<ScannerPage {...props} />} />
         </Routes>
       </MemoryRouter>
@@ -61,7 +61,7 @@ describe('ScannerPage', () => {
   })
 
   afterEach(() => {
-    clearKioskToken()
+    clearKioskLock()
     window.history.replaceState(null, '', '/')
     vi.restoreAllMocks()
     vi.useRealTimers()
@@ -398,69 +398,6 @@ describe('ScannerPage', () => {
     expect(screen.getByTestId('scanner-status-panel')).toHaveAttribute('data-state', 'ready')
   })
 
-  it('claims a one-time #k= activation URL, stores isolated kiosk token, and strips URL hash', async () => {
-    const claimSpy = vi.spyOn(scannerApi, 'claim').mockResolvedValueOnce({
-      token: 'kiosk-device-token-99',
-      expires_at: '2026-12-18T23:59:59+08:00',
-    })
-    window.history.replaceState(null, '', '/scanner#k=claim-once-secret')
-
-    renderScanner({ disableCamera: true }, '/scanner#k=claim-once-secret')
-
-    expect(screen.getByText('Activate Attendance Scanner')).toBeInTheDocument()
-    expect(mockedBootstrap).not.toHaveBeenCalled()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Activate on This Device' }))
-
-    await waitFor(() => {
-      expect(screen.getByText('Waiting for Scan')).toBeInTheDocument()
-    })
-
-    expect(claimSpy).toHaveBeenCalledWith('claim-once-secret')
-    expect(getKioskToken()).toBe('kiosk-device-token-99')
-    expect(window.location.hash).toBe('')
-    expect(mockedBootstrap).toHaveBeenCalledTimes(1)
-  })
-
-  it('locks the scanner screen and clears kiosk token when session is revoked or unauthorized', async () => {
-    setKioskToken('revoked-kiosk-token')
-    const statusSpy = vi
-      .spyOn(scannerApi, 'status')
-      .mockRejectedValueOnce(new ApiError(401, 'Unauthenticated.'))
-
-    renderScanner({ disableCamera: true, heartbeatIntervalMs: 50 })
-
-    await waitFor(() => {
-      expect(screen.getByTestId('scanner-locked-screen')).toBeInTheDocument()
-    })
-
-    expect(statusSpy).toHaveBeenCalled()
-    expect(getKioskToken()).toBeNull()
-    expect(screen.getByText('Scanner Session Inactive')).toBeInTheDocument()
-  })
-
-  it('locks instantly across tabs when dswd_ojt_kiosk_token is cleared via End Scanning', async () => {
-    setKioskToken('same-browser-kiosk-token')
-    renderScanner({ disableCamera: true })
-
-    expect(screen.getByText('Waiting for Scan')).toBeInTheDocument()
-
-    act(() => {
-      clearKioskToken()
-      window.dispatchEvent(
-        new StorageEvent('storage', {
-          key: 'dswd_ojt_kiosk_token',
-          oldValue: 'same-browser-kiosk-token',
-          newValue: null,
-        }),
-      )
-    })
-
-    await waitFor(() => {
-      expect(screen.getByTestId('scanner-locked-screen')).toBeInTheDocument()
-    })
-  })
-
   it('displays intern profile for 15s by default and replaces it immediately when another QR is scanned', async () => {
     let resolveSecondScan: ((value: ScanResult) => void) | null = null
     const secondScanPromise = new Promise<ScanResult>((resolve) => {
@@ -609,5 +546,66 @@ describe('ScannerPage', () => {
 
     expect(screen.queryByText('Offline — Scanning Paused')).not.toBeInTheDocument()
     expect(screen.getByText('Waiting for Scan')).toBeInTheDocument()
+  })
+
+  it('locks browser to kiosk mode and returns 403 Forbidden with Return to Scanner when navigating to /admin', async () => {
+    renderScanner({ disableCamera: true })
+    await waitFor(() => {
+      expect(isKioskLocked()).toBe(true)
+    })
+
+    const router = createMemoryRouter(appRoutes, {
+      initialEntries: ['/admin'],
+    })
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByText('403')).toBeInTheDocument()
+    expect(screen.getByText('Access Forbidden')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Return to Scanner/i }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/scanner')
+    })
+  })
+
+  it('displays server time anchored to monotonic clock even when the device clock is skewed', async () => {
+    const serverIso = '2026-12-18T17:12:00+08:00'
+    const serverMs = Date.parse(serverIso)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    // Simulate a laptop whose local OS clock was manually changed to 12:30 PM.
+    vi.setSystemTime(new Date('2026-12-18T12:30:00+08:00'))
+
+    mockedBootstrap.mockResolvedValueOnce({
+      active_schedule: null,
+      recent_scans: [],
+      server_time: serverIso,
+      server_timestamp_ms: serverMs,
+    })
+
+    renderScanner({ disableCamera: true })
+
+    await waitFor(() => {
+      expect(screen.getByText('5:12')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('12:30')).not.toBeInTheDocument()
+
+    // Changing the local OS clock again while the scanner is open must not alter the displayed time.
+    vi.setSystemTime(new Date('2026-12-18T09:00:00+08:00'))
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+
+    expect(screen.getByText('5:12')).toBeInTheDocument()
+    expect(screen.getByText(':01')).toBeInTheDocument()
+    expect(screen.queryByText('9:00')).not.toBeInTheDocument()
   })
 })

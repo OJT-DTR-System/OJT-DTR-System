@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, Printer, RefreshCw, RotateCcw } from 'lucide-react'
+import { AlertCircle, RefreshCw, RotateCcw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { DtrTable } from '@/components/attendance/DtrTable'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -42,22 +42,10 @@ function shiftIsoDate(isoDate: string, deltaDays: number): string {
   return date.toISOString().slice(0, 10)
 }
 
-function formatMonthLabel(yearMonth: string): string {
-  const [year, month] = yearMonth.split('-').map(Number)
-  if (!year || !month) return yearMonth
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(year, month - 1, 1)))
-}
-
 /* Read-only Intern Daily Time Record page with Manila date range filtering and period summary */
 export function InternDtrPage() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const [isPrinting, setIsPrinting] = useState(false)
-  const [printError, setPrintError] = useState<string | null>(null)
 
   const validationError = useMemo(() => {
     if (from && to && from > to) {
@@ -102,7 +90,7 @@ export function InternDtrPage() {
     ? formatDurationMinutes(summary.total_credited_minutes)
     : null
 
-  /* Derive active preset and printable month from either explicit filter or server default period */
+  /* Derive active preset from either explicit filter or server default period */
   const todayIso = getManilaTodayIso()
   const effectiveFrom = from || summary?.from || ''
   const effectiveTo = to || summary?.to || ''
@@ -114,89 +102,13 @@ export function InternDtrPage() {
     Boolean(effectiveFrom && effectiveTo) &&
     effectiveFrom === shiftIsoDate(todayIso, -29) &&
     effectiveTo === todayIso
-  const targetPrintMonth = (from || to || summary?.from || todayIso).slice(0, 7)
-  const targetPrintMonthLabel = formatMonthLabel(targetPrintMonth)
-
-  /* Fetch server-rendered OJT-DTR Blade template and open print preview in the same tab via hidden iframe */
-  async function handlePrintDtr() {
-    setPrintError(null)
-    setIsPrinting(true)
-
-    try {
-      const html = await attendanceApi.getInternDtrPrintHtml(targetPrintMonth)
-
-      document.getElementById('dtr-print-frame')?.remove()
-
-      const iframe = document.createElement('iframe')
-      iframe.id = 'dtr-print-frame'
-      iframe.setAttribute('aria-hidden', 'true')
-      iframe.style.position = 'fixed'
-      iframe.style.right = '0'
-      iframe.style.bottom = '0'
-      iframe.style.width = '0'
-      iframe.style.height = '0'
-      iframe.style.border = '0'
-      iframe.style.visibility = 'hidden'
-      document.body.appendChild(iframe)
-
-      const frameWindow = iframe.contentWindow
-      const frameDoc = iframe.contentDocument ?? frameWindow?.document
-      if (!frameWindow || !frameDoc) {
-        iframe.remove()
-        setPrintError('Unable to open print preview in this browser.')
-        return
-      }
-
-      frameDoc.open()
-      frameDoc.write(html)
-      frameDoc.close()
-
-      // Attach afterprint cleanup after document.open/close so the listener is not wiped on reset.
-      const cleanup = () => {
-        iframe.remove()
-      }
-      frameWindow.addEventListener('afterprint', cleanup, { once: true })
-
-      frameWindow.focus()
-      frameWindow.print()
-    } catch (error) {
-      setPrintError(
-        error instanceof ApiError
-          ? error.message
-          : 'Unable to load printable DTR right now.',
-      )
-    } finally {
-      setIsPrinting(false)
-    }
-  }
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Daily Time Record"
         description="Review your daily time-in/time-out logs, credited hours, and attendance status."
-        actions={
-          <Button
-            type="button"
-            className="h-11 cursor-pointer px-3.5 disabled:cursor-not-allowed sm:h-9"
-            disabled={isPrinting || Boolean(validationError)}
-            title={`Print official DTR for ${targetPrintMonthLabel}`}
-            onClick={() => void handlePrintDtr()}
-          >
-            <Printer className="size-4" aria-hidden="true" />
-            {isPrinting ? 'Preparing DTR...' : 'Print DTR'}
-          </Button>
-        }
       />
-
-      {printError && (
-        <p
-          role="alert"
-          className="rounded-lg border border-[color-mix(in_srgb,var(--status-danger)_28%,transparent)] bg-[color-mix(in_srgb,var(--status-danger)_8%,white)] px-3.5 py-2.5 text-xs font-medium text-[color-mix(in_srgb,var(--status-danger)_82%,var(--dswd-navy))]"
-        >
-          {printError}
-        </p>
-      )}
 
       {/* Unified flat Civic Ledger surface: filters, period summary, and attendance table */}
       <section

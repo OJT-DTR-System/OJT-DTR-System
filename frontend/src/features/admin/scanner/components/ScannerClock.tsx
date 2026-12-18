@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import type { WorkSchedule } from "@/types/schedule";
+import {
+  getAnchoredServerDate,
+  type ServerTimeAnchor,
+} from "../hooks/useKioskSession";
 
 type SessionBannerTone = "open" | "late" | "out" | "closed";
 
@@ -138,19 +142,43 @@ function getDisplaySessionStatus(
   return { label: "Outside Hours", tone: "closed" };
 }
 
-/* Self-contained live Asia/Manila time + session window indicator */
-export function ManilaClock({ schedule }: { schedule: WorkSchedule | null }) {
-  const [now, setNow] = useState(() => new Date());
+function resolveDisplayNow(
+  serverTimeAnchor: ServerTimeAnchor | null,
+  isBootstrapReady: boolean,
+): Date | null {
+  const anchored = getAnchoredServerDate(serverTimeAnchor);
+  if (anchored) return anchored;
+  return isBootstrapReady ? new Date() : null;
+}
+
+/* Self-contained live Asia/Manila time + session window indicator anchored to server time */
+export function ManilaClock({
+  schedule,
+  serverTimeAnchor = null,
+  isBootstrapReady = true,
+}: {
+  schedule: WorkSchedule | null;
+  serverTimeAnchor?: ServerTimeAnchor | null;
+  isBootstrapReady?: boolean;
+}) {
+  const [now, setNow] = useState<Date | null>(() =>
+    resolveDisplayNow(serverTimeAnchor, isBootstrapReady),
+  );
 
   useEffect(() => {
-    const interval = window.setInterval(() => setNow(new Date()), 1000);
+    setNow(resolveDisplayNow(serverTimeAnchor, isBootstrapReady));
+    const interval = window.setInterval(
+      () => setNow(resolveDisplayNow(serverTimeAnchor, isBootstrapReady)),
+      1000,
+    );
     return () => window.clearInterval(interval);
-  }, []);
+  }, [serverTimeAnchor, isBootstrapReady]);
 
-  const { hm, seconds, period } = formatManilaTimeParts(now);
-  const sessionStatus = schedule
-    ? getDisplaySessionStatus(now, schedule)
-    : null;
+  const { hm, seconds, period } = now
+    ? formatManilaTimeParts(now)
+    : { hm: "--:--", seconds: "--", period: "" };
+  const sessionStatus =
+    now && schedule ? getDisplaySessionStatus(now, schedule) : null;
 
   const qualifierStyles: Record<SessionBannerTone, string> = {
     open: "text-[var(--kiosk-success-text)]",
@@ -206,19 +234,28 @@ export function ManilaClock({ schedule }: { schedule: WorkSchedule | null }) {
   );
 }
 
-/* Isolated Manila date label on top-right */
-export function ManilaDate() {
-  const [dateLabel, setDateLabel] = useState(() =>
-    MANILA_DATE_FORMATTER.format(new Date()),
-  );
+/* Isolated Manila date label on top-right anchored to server time */
+export function ManilaDate({
+  serverTimeAnchor = null,
+  isBootstrapReady = true,
+}: {
+  serverTimeAnchor?: ServerTimeAnchor | null;
+  isBootstrapReady?: boolean;
+}) {
+  const [dateLabel, setDateLabel] = useState(() => {
+    const current = resolveDisplayNow(serverTimeAnchor, isBootstrapReady);
+    return current ? MANILA_DATE_FORMATTER.format(current) : "";
+  });
 
   useEffect(() => {
-    const interval = window.setInterval(
-      () => setDateLabel(MANILA_DATE_FORMATTER.format(new Date())),
-      60_000,
-    );
+    const updateLabel = () => {
+      const current = resolveDisplayNow(serverTimeAnchor, isBootstrapReady);
+      setDateLabel(current ? MANILA_DATE_FORMATTER.format(current) : "");
+    };
+    updateLabel();
+    const interval = window.setInterval(updateLabel, 60_000);
     return () => window.clearInterval(interval);
-  }, []);
+  }, [serverTimeAnchor, isBootstrapReady]);
 
   return (
     <span className="hidden whitespace-nowrap pl-1.5 text-xs font-medium text-[var(--kiosk-text-muted)] md:inline 2xl:text-sm">

@@ -35,6 +35,11 @@ const activeIntern: User = {
     contact_number: '09181234567',
     required_minutes: 28800,
     required_hours: 480,
+    completed_minutes: 6000,
+    completed_hours: 100,
+    remaining_minutes: 22800,
+    remaining_hours: 380,
+    progress_percent: 20.83,
     start_date: '2026-12-05',
     expected_end_date: '2027-03-20',
     ojt_status: 'ongoing',
@@ -116,6 +121,8 @@ describe('Admin Interns pages', () => {
     renderAdminAt('/admin/interns')
 
     expect(await screen.findByRole('link', { name: 'Dela Cruz, Juan Santos' })).toBeInTheDocument()
+    expect(screen.getByText('100/480 hrs')).toBeInTheDocument()
+    expect(screen.getByText('380 hrs left · 21%')).toBeInTheDocument()
     expect(screen.getByText('Ongoing')).toBeInTheDocument()
     expect(screen.queryByText('Active')).not.toBeInTheDocument()
 
@@ -125,6 +132,9 @@ describe('Admin Interns pages', () => {
 
     const hoursInput = await screen.findByLabelText(/required ojt hours/i)
     expect(hoursInput).toHaveValue(480)
+    expect(screen.getByRole('progressbar', { name: /ojt completion progress/i })).toHaveAttribute('aria-valuenow', '21')
+    expect(screen.getByText('100/480 hrs')).toBeInTheDocument()
+    expect(screen.getByText('380 hrs left')).toBeInTheDocument()
 
     await user.clear(hoursInput)
     await user.type(hoursInput, '500')

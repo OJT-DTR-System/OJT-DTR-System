@@ -16,7 +16,6 @@ import { Button } from '@/components/ui/button'
 import { internsApi } from '@/lib/api/endpoints/interns'
 import { officesApi } from '@/lib/api/endpoints/offices'
 import { ApiError } from '@/lib/api/errors'
-import { formatManilaDate } from '@/lib/date/manila'
 import type { AccountStatus, OjtStatus, User } from '@/types/auth'
 
 type AccountFilterValue = Extract<AccountStatus, 'active' | 'disabled'>
@@ -232,21 +231,39 @@ export function InternsPage() {
         key: 'hours',
         header: 'OJT Hours',
         sortable: true,
-        sortValue: (row) => row.intern_profile?.required_hours ?? 0,
-        headerClassName: 'lg:w-[170px]',
+        sortValue: (row) =>
+          row.intern_profile?.progress_percent ?? row.intern_profile?.required_hours ?? 0,
+        headerClassName: 'lg:w-[190px]',
         className: 'whitespace-nowrap tabular-nums',
-        render: (row) => (
-          <div>
-            <p className="text-[13px] font-medium text-foreground">
-              {row.intern_profile ? `${row.intern_profile.required_hours} hrs` : '—'}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {row.intern_profile?.start_date
-                ? `Started ${formatManilaDate(row.intern_profile.start_date)}`
-                : '—'}
-            </p>
-          </div>
-        ),
+        render: (row) => {
+          const profile = row.intern_profile
+          if (!profile) {
+            return <span className="text-xs text-muted-foreground">—</span>
+          }
+
+          /* Render completed/required hours with remaining time and percentage */
+          if (profile.completed_hours === undefined) {
+            return (
+              <p className="text-[13px] font-medium text-foreground">
+                {profile.required_hours} hrs
+              </p>
+            )
+          }
+
+          const percent = Math.min(100, Math.max(0, profile.progress_percent ?? 0))
+          const remainingHours = profile.remaining_hours ?? 0
+
+          return (
+            <div>
+              <p className="text-[13px] font-medium text-foreground">
+                {profile.completed_hours}/{profile.required_hours} hrs
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {remainingHours} hrs left · {Math.round(percent)}%
+              </p>
+            </div>
+          )
+        },
       },
       {
         key: 'ojt_status',

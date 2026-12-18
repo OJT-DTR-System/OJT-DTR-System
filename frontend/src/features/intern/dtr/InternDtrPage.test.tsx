@@ -250,69 +250,21 @@ describe('InternDtrPage', () => {
     ).toBe(false)
   })
 
-  it('fetches printable OJT-DTR HTML for the active month and opens print preview in the same tab', async () => {
-    const requestedUrls: string[] = []
+  it('does not render a Print DTR button for interns', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString()
-      requestedUrls.push(url)
       if (url.endsWith('/auth/me')) return jsonResponse({ data: activeIntern })
-      if (url.includes('/intern/me/dtr/print')) {
-        return new Response('<html><body>Civil Service Form No. 48</body></html>', {
-          status: 200,
-          headers: { 'Content-Type': 'text/html' },
-        })
-      }
       if (url.includes('/intern/me/dtr')) {
         return jsonResponse({ data: dtrPayload })
       }
       return jsonResponse({ message: 'Not found' }, 404)
     })
 
-    const openSpy = vi.spyOn(window, 'open')
-    const printMock = vi.fn()
-    const focusMock = vi.fn()
-    const originalCreateElement = document.createElement.bind(document)
-
-    vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
-      const el = originalCreateElement(tagName)
-      if (tagName.toLowerCase() === 'iframe') {
-        const frame = el as HTMLIFrameElement
-        const originalAppendChild = document.body.appendChild.bind(document.body)
-        vi.spyOn(document.body, 'appendChild').mockImplementationOnce((node) => {
-          const appended = originalAppendChild(node)
-          if (frame.contentWindow) {
-            frame.contentWindow.print = printMock
-            frame.contentWindow.focus = focusMock
-          }
-          return appended
-        })
-      }
-      return el
-    })
-
     renderDtrPage()
 
     expect(await screen.findByText('Present: 1')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Print DTR' }))
-
-    await waitFor(() => {
-      expect(printMock).toHaveBeenCalledTimes(1)
-    })
-
-    expect(openSpy).not.toHaveBeenCalled()
     expect(
-      requestedUrls.some((u) => u.includes('/intern/me/dtr/print?month=2026-12')),
-    ).toBe(true)
-
-    const iframe = document.getElementById('dtr-print-frame') as HTMLIFrameElement | null
-    expect(iframe).not.toBeNull()
-    expect(iframe?.contentDocument?.body.textContent).toContain(
-      'Civil Service Form No. 48',
-    )
-    expect(focusMock).toHaveBeenCalledTimes(1)
-
-    iframe?.contentWindow?.dispatchEvent(new Event('afterprint'))
-    expect(document.getElementById('dtr-print-frame')).toBeNull()
+      screen.queryByRole('button', { name: /print dtr/i }),
+    ).not.toBeInTheDocument()
   })
 })

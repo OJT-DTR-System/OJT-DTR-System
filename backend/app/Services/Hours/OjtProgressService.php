@@ -71,4 +71,33 @@ class OjtProgressService
             completedAt: $targetCompletedAt?->setTimezone('Asia/Manila'),
         );
     }
+
+    /**
+     * Batch-sum valid credited rendered minutes per intern profile ID, excluding non-crediting holidays.
+     *
+     * @param  list<int>  $profileIds
+     * @return array<int, int>
+     */
+    public function completedMinutesByProfileIds(array $profileIds): array
+    {
+        if ($profileIds === []) {
+            return [];
+        }
+
+        // Group valid rendered_minutes in one query to avoid N+1 lookups on paginated intern lists.
+        return AttendanceDay::query()
+            ->whereIn('intern_profile_id', $profileIds)
+            ->whereNotExists(function (QueryBuilder $query): void {
+                $query->select(DB::raw(1))
+                    ->from('holidays')
+                    ->whereColumn(DB::raw('DATE(holidays.holiday_date)'), DB::raw('DATE(attendance_days.work_date)'))
+                    ->where('holidays.is_active', true)
+                    ->where('holidays.counts_toward_hours', false);
+            })
+            ->selectRaw('intern_profile_id, SUM(rendered_minutes) as completed_minutes')
+            ->groupBy('intern_profile_id')
+            ->pluck('completed_minutes', 'intern_profile_id')
+            ->map(static fn (mixed $minutes): int => (int) $minutes)
+            ->all();
+    }
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Enums\AccountStatus;
 use App\Enums\UserRole;
-use App\Models\AuditLog;
 use App\Models\InternProfile;
 use App\Models\QrCode;
 use App\Models\User;
@@ -78,177 +77,57 @@ afterEach(function (): void {
     CarbonImmutable::setTestNow();
 });
 
-it('generates a 4-day scanner link expiring at 11:59:59 PM Asia/Manila on the fourth day and claims it once', function (): void {
-    // Monday 10:30 AM Asia/Manila -> 4 days inclusive expires Thursday 23:59:59 Asia/Manila.
-    $mondayManila = CarbonImmutable::create(2026, 6, 15, 10, 30, 0, 'Asia/Manila');
-    Carbon::setTestNow($mondayManila);
-    CarbonImmutable::setTestNow($mondayManila);
-
-    $admin = createKioskAdmin();
-    $adminWebToken = $admin->createToken('web')->plainTextToken;
-
-    // Admin web login token alone cannot keep /api/v1/scanner/* open without an active kiosk link.
-    $this->withToken($adminWebToken)
-        ->getJson('/api/v1/scanner/bootstrap')
-        ->assertForbidden();
-
-    $createResponse = $this->withToken($adminWebToken)
-        ->postJson('/api/v1/admin/scanner/session', ['duration_days' => 4])
-        ->assertCreated()
-        ->assertJsonPath('data.status', 'pending')
-        ->assertJsonPath('data.expires_at', '2026-06-18T23:59:59+08:00');
-
-    $claimToken = (string) $createResponse->json('data.claim_token');
-    expect($claimToken)->not->toBeEmpty();
-
-    // Unclaimed token cannot scan or access admin/auth endpoints directly.
-    app('auth')->forgetGuards();
-    $this->withToken($claimToken)
-        ->getJson('/api/v1/scanner/bootstrap')
-        ->assertForbidden();
-    $this->withToken($claimToken)
-        ->getJson('/api/v1/admin/interns')
-        ->assertForbidden();
-    $this->withToken($claimToken)
-        ->getJson('/api/v1/auth/me')
-        ->assertForbidden();
-
-    // First claim succeeds and returns the device-bound kiosk token.
-    $claimResponse = $this->withToken($claimToken)
-        ->postJson('/api/v1/scanner/claim')
-        ->assertOk()
-        ->assertJsonPath('data.expires_at', '2026-06-18T23:59:59+08:00');
-
-    $kioskToken = (string) $claimResponse->json('data.token');
-    expect($kioskToken)->not->toBeEmpty()->and($kioskToken)->not->toBe($claimToken);
-
-    // Second claim with the same URL token fails (one-time activation enforced).
-    app('auth')->forgetGuards();
-    $this->withToken($claimToken)
-        ->postJson('/api/v1/scanner/claim')
-        ->assertUnauthorized();
-
-    // Admin session endpoint now reflects active device status without exposing a claim_token.
-    app('auth')->forgetGuards();
-    $this->withToken($adminWebToken)
-        ->getJson('/api/v1/admin/scanner/session')
-        ->assertOk()
-        ->assertJsonPath('data.status', 'active')
-        ->assertJsonMissingPath('data.claim_token');
-
-    expect(AuditLog::query()->where('action', 'scanner.kiosk_link_generated')->exists())->toBeTrue()
-        ->and(AuditLog::query()->where('action', 'scanner.kiosk_claimed')->exists())->toBeTrue();
-});
-
-it('isolates claimed kiosk token strictly to scanner endpoints and survives multi-day duration until Manila end-of-day expiry', function (): void {
-    $mondayManila = CarbonImmutable::create(2026, 6, 15, 8, 0, 0, 'Asia/Manila');
+it('serves fixed scanner kiosk endpoints directly without claim tokens or expiry', function (): void {
+    $mondayManila = CarbonImmutable::create(2026, 6, 15, 8, 5, 0, 'Asia/Manila');
     Carbon::setTestNow($mondayManila);
     CarbonImmutable::setTestNow($mondayManila);
 
     $admin = createKioskAdmin();
     createKioskSchedule($admin);
     $qr = createApprovedKioskIntern($admin);
-    $adminWebToken = $admin->createToken('web')->plainTextToken;
 
-    $claimToken = (string) $this->withToken($adminWebToken)
-        ->postJson('/api/v1/admin/scanner/session', ['duration_days' => 4])
-        ->assertCreated()
-        ->json('data.claim_token');
-
-    app('auth')->forgetGuards();
-    $kioskToken = (string) $this->withToken($claimToken)
-        ->postJson('/api/v1/scanner/claim')
+    // Kiosk status and bootstrap work directly on the fixed /scanner endpoints with authoritative server time.
+    $this->getJson('/api/v1/scanner/status')
         ->assertOk()
-        ->json('data.token');
+        ->assertJsonPath('data.active', true)
+        ->assertJsonPath('data.expires_at', null)
+        ->assertJsonPath('data.server_time', $mondayManila->toIso8601String())
+        ->assertJsonPath('data.server_timestamp_ms', $mondayManila->getTimestampMs());
 
-    // Admin logging out of their personal dashboard session does not terminate the active table kiosk.
-    app('auth')->forgetGuards();
-    $this->withToken($adminWebToken)
-        ->postJson('/api/v1/auth/logout')
-        ->assertOk();
-
-    // Advance 3 days (Thursday 5:30 PM Manila — well past the 480-minute web session timeout).
-    $thursdayAfternoon = CarbonImmutable::create(2026, 6, 18, 8, 5, 0, 'Asia/Manila');
-    Carbon::setTestNow($thursdayAfternoon);
-    CarbonImmutable::setTestNow($thursdayAfternoon);
-
-    // Kiosk token cannot access any admin management or auth/me routes (403 Forbidden).
-    app('auth')->forgetGuards();
-    $this->withToken($kioskToken)->getJson('/api/v1/admin/interns')->assertForbidden();
-    $this->withToken($kioskToken)->getJson('/api/v1/admin/scanner/session')->assertForbidden();
-    $this->withToken($kioskToken)->deleteJson('/api/v1/admin/scanner/session')->assertForbidden();
-    $this->withToken($kioskToken)->getJson('/api/v1/auth/me')->assertForbidden();
-    $this->withToken($kioskToken)->postJson('/api/v1/auth/logout')->assertForbidden();
-
-    // Kiosk token succeeds on standalone scanner status, bootstrap, and QR scan endpoints on Day 4.
-    $this->withToken($kioskToken)
-        ->getJson('/api/v1/scanner/status')
+    $this->getJson('/api/v1/scanner/bootstrap')
         ->assertOk()
-        ->assertJsonPath('data.active', true);
+        ->assertJsonPath('data.session_expires_at', null)
+        ->assertJsonPath('data.server_time', $mondayManila->toIso8601String())
+        ->assertJsonPath('data.server_timestamp_ms', $mondayManila->getTimestampMs());
 
-    $this->withToken($kioskToken)
-        ->getJson('/api/v1/scanner/bootstrap')
-        ->assertOk()
-        ->assertJsonPath('data.session_expires_at', '2026-06-18T23:59:59+08:00');
-
-    $this->withToken($kioskToken)
-        ->postJson('/api/v1/scanner/scan', ['token' => $qr->token])
+    // Kiosk scans record attendance directly without needing a generated link or admin token.
+    $this->postJson('/api/v1/scanner/scan', ['token' => $qr->token])
         ->assertOk()
         ->assertJsonPath('data.state', 'success');
 
-    // One second past Thursday 23:59:59 Manila -> Friday 00:00:00 Manila: token automatically expires.
-    $fridayMidnight = CarbonImmutable::create(2026, 6, 19, 0, 0, 0, 'Asia/Manila');
-    Carbon::setTestNow($fridayMidnight);
-    CarbonImmutable::setTestNow($fridayMidnight);
-
-    app('auth')->forgetGuards();
-    $this->withToken($kioskToken)
-        ->getJson('/api/v1/scanner/status')
-        ->assertUnauthorized();
-});
-
-it('revokes an active kiosk session immediately when admin ends scanning or generates a replacement URL', function (): void {
-    $admin = createKioskAdmin();
-    $adminWebToken = $admin->createToken('web')->plainTextToken;
-
-    $claimToken = (string) $this->withToken($adminWebToken)
-        ->postJson('/api/v1/admin/scanner/session', ['duration_days' => 2])
-        ->assertCreated()
-        ->json('data.claim_token');
-
-    app('auth')->forgetGuards();
-    $kioskToken = (string) $this->withToken($claimToken)
-        ->postJson('/api/v1/scanner/claim')
+    $this->getJson('/api/v1/scanner/recent')
         ->assertOk()
-        ->json('data.token');
+        ->assertJsonCount(1, 'data');
 
-    // Admin ends scanning early.
-    app('auth')->forgetGuards();
+    // Admin session status reports always active with no expiry and reflects latest scan time.
+    $adminWebToken = $admin->createToken('web', ['admin:full'])->plainTextToken;
     $this->withToken($adminWebToken)
-        ->deleteJson('/api/v1/admin/scanner/session', ['reason' => 'Thursday workweek finished early'])
+        ->getJson('/api/v1/admin/scanner/session')
         ->assertOk()
-        ->assertJsonPath('data.status', 'inactive');
-
-    // Kiosk device immediately loses access.
-    app('auth')->forgetGuards();
-    $this->withToken($kioskToken)
-        ->getJson('/api/v1/scanner/status')
-        ->assertUnauthorized();
-
-    expect(AuditLog::query()->where('action', 'scanner.kiosk_revoked')->exists())->toBeTrue();
+        ->assertJsonPath('data.status', 'active')
+        ->assertJsonPath('data.expires_at', null)
+        ->assertJsonMissingPath('data.claim_token');
 });
 
-it('prevents interns from generating or revoking scanner URLs', function (): void {
-    $intern = User::factory()->intern()->create([
-        'account_status' => AccountStatus::Active,
-    ]);
-    $internToken = $intern->createToken('web')->plainTextToken;
+it('does not expose scanner link generation or revocation endpoints', function (): void {
+    $admin = createKioskAdmin();
+    $adminWebToken = $admin->createToken('web', ['admin:full'])->plainTextToken;
 
-    $this->withToken($internToken)
+    $this->withToken($adminWebToken)
         ->postJson('/api/v1/admin/scanner/session', ['duration_days' => 4])
-        ->assertForbidden();
+        ->assertMethodNotAllowed();
 
-    $this->withToken($internToken)
+    $this->withToken($adminWebToken)
         ->deleteJson('/api/v1/admin/scanner/session')
-        ->assertForbidden();
+        ->assertMethodNotAllowed();
 });
