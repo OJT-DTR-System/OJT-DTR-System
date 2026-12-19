@@ -118,8 +118,8 @@ final acceptance.
 - [x] **Text capitalization and labels** (finished)
   - Standardize capitalization, spelling, labels, button text, table
     headers, and status names across all modules.
-  - Use consistent wording for Time-In, Lunch Time-Out, Lunch
-    Time-In, and Time-Out.
+  - Use consistent wording for Morning Time-In, Morning Time-Out,
+    Afternoon Time-In, and Afternoon Time-Out.
   - Use consistent status and remark abbreviations.
 -->
 
@@ -138,9 +138,17 @@ final acceptance.
 
 ## 2.3 DSWD OJT Supervisor / Project Owner
 
-- [ ] Approve the minimum lunch gap and clarify how the 2--3-minute
-      after-lunch gap should work.
-- [ ] Approve the official date and time display formats.
+<!--
+- [x] Approve the minimum lunch gap and clarify how the 2--3-minute
+      after-lunch gap should work. (finished — approved uniform 2-minute
+      gap for Morning Time-Out → Afternoon Time-In and In → Out before
+      scheduled out window; labels standardized to Morning/Afternoon
+      Time-In/Out)
+- [x] Approve the official date and time display formats. (finished —
+      approved `18 December 2026`, `Friday, 18 December 2026`, and
+      `10:30 AM` in `Asia/Manila`)
+-->
+
 - [ ] Confirm the official attendance schedule and rules for early
       arrival, lateness, undertime, overtime, holidays, and approved
       leave.
@@ -251,13 +259,16 @@ final acceptance.
 
 ## 4.2 Intern
 
+<!--
+- [x] Submit an explanation or correction request when an attendance
+      record is incorrect, following the approved process. (finished)
+-->
+
 - [ ] Use only the intern's own assigned QR code.
 - [ ] Present themselves at the authorized scanner for each attendance
       transaction.
 - [ ] Follow the displayed instructions and wait for server
       confirmation.
-- [ ] Submit an explanation or correction request when an attendance
-      record is incorrect, following the approved process.
 
 ## 4.3 System Administrator / DSWD OJT DTR Administrator
 
@@ -296,30 +307,26 @@ final acceptance.
   - Confirm whether multiple remarks may appear on one date.
   - Ensure remarks are generated from approved rules and can be
     reviewed by authorized administrators.
+- [x] **Attendance record display** (finished)
+  - Show Morning Time-In, Morning Time-Out, Afternoon Time-In, and
+    Afternoon Time-Out.
+  - Display the actual recorded timestamps.
+  - Clearly identify missing or incomplete attendance records.
 -->
 
 - [ ] **Intern ID number**
   - Display the intern's ID number on the DTR.
   - Ensure that the ID is linked to the correct intern account.
-  <!--
-- [x] **Attendance record display** (finished)
-  - Show Morning Time-In, Lunch Time-Out, Lunch Time-In, and
-    Afternoon Time-Out.
-  - Display the actual recorded timestamps.
-  - Clearly identify missing or incomplete attendance records.
-    -->
 
 ## 5.2 Intern
 
 <!--
 - [x] View only their own attendance history and DTR. (finished)
+- [x] Do not access another intern's DTR or attendance photos. (finished)
+- [x] Submit a correction request or explanation when allowed. (finished)
 -->
 
 - [ ] Check their own remarks and attendance status.
-- [ ] Submit a correction request or explanation when allowed.
-<!--
-- [x] Do not access another intern's DTR or attendance photos. (finished)
-      -->
 
 # 6. Admin Dashboard and Attendance Management
 
@@ -410,8 +417,8 @@ Attendance Event Sample Scheduled Time
 ---
 
 Morning Time-In 8:00 AM
-Lunch Time-Out 12:00 PM
-Lunch Time-In 1:00 PM
+Morning Time-Out 12:00 PM
+Afternoon Time-In 1:00 PM
 Afternoon Time-Out 5:00 PM
 
 These times are test data only. Replace them with the official schedule
@@ -487,7 +494,8 @@ record.
 
 ---
 
-## B. Lunch Time-Out Scenarios
+
+## B. Morning Time-Out Scenarios
 
 ---
 
@@ -519,7 +527,7 @@ without morning attendance sequence.
 Time-In.
 
 TC-63 Intern Attempt lunch-out Reject the invalid sequence
-after already and flag it for review.
+after already and flag it for r eview.
 recording  
  afternoon  
  Time-In.
@@ -531,7 +539,7 @@ appropriate.
 
 ---
 
-## C. Lunch Time-In Scenarios
+## C. Afternoon Time-In Scenarios
 
 ---
 
@@ -1375,19 +1383,18 @@ Defect / Issue Reference
 
 # 12. Final Acceptance Checklist
 
-- [ ] All approved changes have been implemented.
 <!--
 - [x] Server time is used for attendance transactions. (finished)
 - [x] Actual timestamps display correctly. (finished)
 - [x] Lunch gap and attendance sequence rules work as approved. (finished)
 - [x] Duplicate and replayed attendance requests are prevented. (finished)
-      -->
+- [x] Interns can only access their own DTR. (finished)
+-->
+
+- [ ] All approved changes have been implemented.
 - [ ] Photo evidence is linked to the correct transaction and
       protected.
 - [ ] Admin can review flagged attendance records.
-<!--
-- [x] Interns can only access their own DTR. (finished)
-      -->
 - [ ] DTR remarks and ID numbers display correctly.
 - [ ] Attendance progress is calculated accurately.
 - [ ] Logbook data is reconciled and identifiable.
@@ -1549,16 +1556,17 @@ Interns may submit a correction request when they notice that their recorded DTR
 
 ### Acceptance Criteria for DTR Correction Requests
 
-- [ ] Intern can submit a time-in or time-out correction request for their own record.
-- [ ] The request requires an attendance date, record type, requested time, and reason.
+<!--
+- [x] Intern can submit a time-in or time-out correction request for their own record. (finished — Add Missing, Change Time, Remove/Void via DTR slot click or Request Correction button, plus self-cancel while pending)
+- [x] The request requires an attendance date, record type, requested time (when Add/Change), and reason. (finished)
+- [x] A submitted request does not automatically change the official DTR. (finished)
+- [x] Only an authorized administrator can approve and apply the correction. (finished)
+- [x] The corrected record displays the approved time. (finished)
+- [x] The original value and all correction details remain available in the audit history. (finished)
+- [x] Interns cannot edit official DTR records directly or change another intern's records. (finished)
+- [x] The intern can track the request status and view the final outcome. (finished)
+-->
+
 - [ ] The intern is instructed to visit the DSWD Admin Office for in-person verification.
-- [ ] A submitted request does not automatically change the official DTR.
-- [ ] Only an authorized administrator can approve and apply the correction.
 - [ ] The administrator can approve, reject, or return a request for clarification.
 - [ ] Rejection and clarification decisions include administrator remarks.
-- [ ] The corrected record displays the approved time.
-- [ ] The original value and all correction details remain available in the audit history.
-<!--
-- [x] Interns cannot edit official DTR records directly or change another intern's records. (finished)
-      -->
-- [ ] The intern can track the request status and view the final outcome.

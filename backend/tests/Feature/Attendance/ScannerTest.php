@@ -110,7 +110,7 @@ it('records morning in, morning out, afternoon in, afternoon out, then completed
         ->assertJsonPath('data.work_date', '2026-12-14');
 
     // Duplicate Morning Time In returns duplicate
-    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 07:50:00', 'Asia/Manila'));
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 07:46:00', 'Asia/Manila'));
     $this->postJson('/api/v1/admin/scanner/scan', ['token' => $qr->token])
         ->assertOk()
         ->assertJsonPath('data.state', 'duplicate')

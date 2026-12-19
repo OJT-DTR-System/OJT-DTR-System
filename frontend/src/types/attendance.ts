@@ -263,3 +263,59 @@ export interface LogbookImportResult {
   error_rows: number
   rows: LogbookImportRowResult[]
 }
+
+export type CorrectionRequestStatus = 'pending' | 'approved' | 'rejected'
+export type CorrectionRequestType = 'add' | 'change' | 'void'
+
+export interface AttendanceCorrectionRequest {
+  id: number
+  intern_profile_id: number
+  intern?: {
+    id: number
+    intern_code: string | null
+    full_name: string
+  }
+  work_date: string
+  scan_type: AttendanceSessionType
+  scan_type_label: string
+  request_type: CorrectionRequestType
+  current_time: string | null
+  current_time_display: string | null
+  requested_time: string | null
+  requested_time_display: string | null
+  reason: string
+  status: CorrectionRequestStatus
+  admin_notes: string | null
+  reviewed_by: number | null
+  reviewer?: {
+    id: number
+    name: string
+  } | null
+  reviewed_at: string | null
+  applied_attendance_day_id: number | null
+  created_at: string | null
+}
+
+export interface StoreCorrectionRequestPayload {
+  work_date: string
+  scan_type: AttendanceSessionType
+  request_type: CorrectionRequestType
+  requested_time?: string | null
+  reason: string
+}
+
+export interface ApproveCorrectionRequestPayload {
+  recorded_time?: string | null
+  admin_notes?: string | null
+}
+
+export interface RejectCorrectionRequestPayload {
+  admin_notes: string
+}
+
+export interface AdminCorrectionRequestListParams {
+  status?: CorrectionRequestStatus | ''
+  search?: string
+  page?: number
+  per_page?: number
+}

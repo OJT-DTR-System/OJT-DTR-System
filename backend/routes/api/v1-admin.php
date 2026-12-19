@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\V1\Admin\ArrangementController;
 use App\Http\Controllers\Api\V1\Admin\AttendanceController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
+use App\Http\Controllers\Api\V1\Admin\CorrectionRequestController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\HolidayController;
 use App\Http\Controllers\Api\V1\Admin\IdTemplateController;
@@ -53,6 +54,9 @@ Route::prefix('admin')
         Route::get('/attendance/missing', [AttendanceController::class, 'missing']);
         Route::post('/attendance/manual', [AttendanceController::class, 'storeManual']);
         Route::post('/attendance/import-logbook', [AttendanceController::class, 'importLogbook']);
+        Route::get('/attendance/correction-requests', [CorrectionRequestController::class, 'index']);
+        Route::post('/attendance/correction-requests/{correctionRequest}/approve', [CorrectionRequestController::class, 'approve']);
+        Route::post('/attendance/correction-requests/{correctionRequest}/reject', [CorrectionRequestController::class, 'reject']);
         Route::post('/attendance/{scan}/correct', [AttendanceController::class, 'correct']);
 
         Route::get('/schedules', [ScheduleController::class, 'index']);

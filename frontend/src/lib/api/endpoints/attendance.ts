@@ -3,11 +3,16 @@ import type { PaginatedResponse, ResourceEnvelope } from '@/types/api'
 import type {
   AdminAttendanceDay,
   AdminAttendanceListParams,
+  AdminCorrectionRequestListParams,
+  ApproveCorrectionRequestPayload,
+  AttendanceCorrectionRequest,
   CorrectAttendancePayload,
   InternDtrData,
   InternDtrParams,
   LogbookImportResult,
   MissingAttendanceResponse,
+  RejectCorrectionRequestPayload,
+  StoreCorrectionRequestPayload,
   StoreManualAttendancePayload,
 } from '@/types/attendance'
 
@@ -96,6 +101,65 @@ export const attendanceApi = {
     const response = await apiClient.post<ResourceEnvelope<LogbookImportResult>>(
       '/admin/attendance/import-logbook',
       formData,
+    )
+    return response.data
+  },
+
+  listInternCorrectionRequests(
+    page = 1,
+  ): Promise<PaginatedResponse<AttendanceCorrectionRequest>> {
+    const qs = page > 1 ? `?page=${page}` : ''
+    return apiClient.get<PaginatedResponse<AttendanceCorrectionRequest>>(
+      `/intern/me/correction-requests${qs}`,
+    )
+  },
+
+  async submitCorrectionRequest(
+    payload: StoreCorrectionRequestPayload,
+  ): Promise<AttendanceCorrectionRequest> {
+    const response = await apiClient.post<ResourceEnvelope<AttendanceCorrectionRequest>>(
+      '/intern/me/correction-requests',
+      payload,
+    )
+    return response.data
+  },
+
+  async cancelCorrectionRequest(id: number): Promise<void> {
+    await apiClient.delete(`/intern/me/correction-requests/${id}`)
+  },
+
+  listAdminCorrectionRequests(
+    params: AdminCorrectionRequestListParams = {},
+  ): Promise<PaginatedResponse<AttendanceCorrectionRequest> & { pending_count?: number }> {
+    const search = new URLSearchParams()
+    if (params.status) search.set('status', params.status)
+    if (params.search?.trim()) search.set('search', params.search.trim())
+    if (params.page && params.page > 1) search.set('page', String(params.page))
+    if (params.per_page) search.set('per_page', String(params.per_page))
+    const qs = search.toString()
+    return apiClient.get<PaginatedResponse<AttendanceCorrectionRequest> & { pending_count?: number }>(
+      `/admin/attendance/correction-requests${qs ? `?${qs}` : ''}`,
+    )
+  },
+
+  async approveCorrectionRequest(
+    id: number,
+    payload: ApproveCorrectionRequestPayload,
+  ): Promise<AttendanceCorrectionRequest> {
+    const response = await apiClient.post<ResourceEnvelope<AttendanceCorrectionRequest>>(
+      `/admin/attendance/correction-requests/${id}/approve`,
+      payload,
+    )
+    return response.data
+  },
+
+  async rejectCorrectionRequest(
+    id: number,
+    payload: RejectCorrectionRequestPayload,
+  ): Promise<AttendanceCorrectionRequest> {
+    const response = await apiClient.post<ResourceEnvelope<AttendanceCorrectionRequest>>(
+      `/admin/attendance/correction-requests/${id}/reject`,
+      payload,
     )
     return response.data
   },

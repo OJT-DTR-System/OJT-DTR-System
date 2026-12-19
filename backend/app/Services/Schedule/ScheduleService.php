@@ -76,7 +76,7 @@ class ScheduleService
                 'afternoon_out_opens' => $this->normalizeTime((string) $data['afternoon_out_opens']),
                 'day_closes' => $this->normalizeTime((string) $data['day_closes']),
                 'grace_minutes' => (int) $data['grace_minutes'],
-                'min_scan_gap_minutes' => isset($data['min_scan_gap_minutes']) ? (int) $data['min_scan_gap_minutes'] : 10,
+                'min_scan_gap_minutes' => isset($data['min_scan_gap_minutes']) ? (int) $data['min_scan_gap_minutes'] : 2,
                 'required_minutes_per_day' => (int) $data['required_minutes_per_day'],
                 'max_minutes_per_day' => isset($data['max_minutes_per_day']) ? (int) $data['max_minutes_per_day'] : null,
                 'created_by' => $admin->id,

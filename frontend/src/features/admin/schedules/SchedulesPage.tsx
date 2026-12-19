@@ -67,7 +67,7 @@ function buildInitialForm(base?: WorkSchedule): ScheduleFormState {
     afternoon_out_opens: base?.afternoon_out_opens ?? '18:00',
     day_closes: base?.day_closes ?? '19:00',
     grace_minutes: String(base?.grace_minutes ?? 0),
-    min_scan_gap_minutes: String(base?.min_scan_gap_minutes ?? 10),
+    min_scan_gap_minutes: String(base?.min_scan_gap_minutes ?? 2),
     required_hours_per_day: String(
       base ? Number((base.required_minutes_per_day / 60).toFixed(2)) : 10,
     ),

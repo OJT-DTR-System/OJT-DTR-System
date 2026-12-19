@@ -1,10 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, RefreshCw, RotateCcw } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertCircle, FileEdit, RefreshCw, RotateCcw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { DtrTable } from '@/components/attendance/DtrTable'
 import { EmptyState } from '@/components/common/EmptyState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  type CorrectionRequestPrefill,
+  SubmitCorrectionRequestDialog,
+} from '@/features/intern/dtr/SubmitCorrectionRequestDialog'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { ApiError } from '@/lib/api/errors'
 import {
@@ -13,6 +18,20 @@ import {
   getManilaTodayIso,
 } from '@/lib/date/manila'
 import { cn } from '@/lib/utils'
+import type { AttendanceSessionType, CorrectionRequestStatus } from '@/types/attendance'
+
+const CORRECTION_SESSION_LABELS: Record<AttendanceSessionType, string> = {
+  morning_in: 'Morning Time-In',
+  morning_out: 'Morning Time-Out',
+  afternoon_in: 'Afternoon Time-In',
+  afternoon_out: 'Afternoon Time-Out',
+}
+
+const CORRECTION_STATUS_BADGE: Record<CorrectionRequestStatus, { label: string; className: string }> = {
+  pending: { label: 'Pending', className: 'bg-amber-100 text-amber-800 hover:bg-amber-100' },
+  approved: { label: 'Approved', className: 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100' },
+  rejected: { label: 'Rejected', className: 'bg-red-100 text-red-800 hover:bg-red-100' },
+}
 
 const MAX_RANGE_DAYS = 366
 
@@ -44,8 +63,13 @@ function shiftIsoDate(isoDate: string, deltaDays: number): string {
 
 /* Read-only Intern Daily Time Record page with Manila date range filtering and period summary */
 export function InternDtrPage() {
+  const queryClient = useQueryClient()
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [requestDialogOpen, setRequestDialogOpen] = useState(false)
+  const [requestPrefill, setRequestPrefill] =
+    useState<CorrectionRequestPrefill | null>(null)
+  const [requestNotice, setRequestNotice] = useState<string | null>(null)
 
   const validationError = useMemo(() => {
     if (from && to && from > to) {
@@ -66,6 +90,31 @@ export function InternDtrPage() {
       }),
     enabled: !validationError,
   })
+
+  const correctionRequestsQuery = useQuery({
+    queryKey: ['intern', 'me', 'correction-requests'],
+    queryFn: () => attendanceApi.listInternCorrectionRequests(),
+  })
+
+  const cancelRequestMutation = useMutation({
+    mutationFn: (id: number) => attendanceApi.cancelCorrectionRequest(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ['intern', 'me', 'correction-requests'],
+      })
+      setRequestNotice('Pending correction request cancelled.')
+    },
+  })
+
+  const pendingSlots = useMemo(() => {
+    const set = new Set<string>()
+    for (const item of correctionRequestsQuery.data?.data ?? []) {
+      if (item.status === 'pending') {
+        set.add(`${item.work_date}:${item.scan_type}`)
+      }
+    }
+    return set
+  }, [correctionRequestsQuery.data])
 
   function applyThisMonth() {
     const today = getManilaTodayIso()
@@ -108,7 +157,30 @@ export function InternDtrPage() {
       <PageHeader
         title="Daily Time Record"
         description="Review your daily time-in/time-out logs, credited hours, and attendance status."
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setRequestPrefill(null)
+              setRequestDialogOpen(true)
+            }}
+            className="cursor-pointer disabled:cursor-not-allowed"
+          >
+            <FileEdit className="size-3.5" aria-hidden="true" />
+            Request Correction
+          </Button>
+        }
       />
+
+      {requestNotice && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800"
+        >
+          {requestNotice}
+        </div>
+      )}
 
       {/* Unified flat Civic Ledger surface: filters, period summary, and attendance table */}
       <section
@@ -315,9 +387,115 @@ export function InternDtrPage() {
                 : 'Try expanding or resetting the date range filter to view your records.'
             }
             skeletonRows={6}
+            pendingSlots={pendingSlots}
+            onSelectSlot={({ workDate, session, slot }) => {
+              setRequestPrefill({
+                workDate,
+                scanType: session,
+                currentTimeDisplay: slot?.recorded_time ?? null,
+                hasExistingScan: slot !== null,
+              })
+              setRequestDialogOpen(true)
+            }}
           />
         )}
       </section>
+
+      {/* Intern's submitted attendance correction requests */}
+      <section
+        aria-labelledby="my-correction-requests-heading"
+        className="overflow-hidden rounded-xl border border-border bg-card"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 px-4 py-3.5 sm:px-5">
+          <div>
+            <h2
+              id="my-correction-requests-heading"
+              className="text-sm font-semibold text-foreground"
+            >
+              My Correction Requests
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Track attendance correction requests submitted for Admin review.
+            </p>
+          </div>
+        </div>
+
+        <div className="p-4 sm:p-5">
+          {correctionRequestsQuery.isPending ? (
+            <p className="text-xs text-muted-foreground">Loading correction requests...</p>
+          ) : correctionRequestsQuery.isError ? (
+            <p className="text-xs text-destructive">
+              Unable to load your correction requests right now.
+            </p>
+          ) : (correctionRequestsQuery.data?.data ?? []).length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No correction requests submitted yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-border/70">
+              {(correctionRequestsQuery.data?.data ?? []).map((item) => {
+                const badge = CORRECTION_STATUS_BADGE[item.status]
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between"
+                  >
+                    <div className="space-y-0.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-2 font-medium text-foreground">
+                        <span>{formatManilaDate(item.work_date)}</span>
+                        <span className="text-muted-foreground">·</span>
+                        <span>{CORRECTION_SESSION_LABELS[item.scan_type]}</span>
+                        <span className="text-muted-foreground">·</span>
+                        <span className="tabular-nums">
+                          {item.current_time_display ?? 'Missing'} →{' '}
+                          {item.request_type === 'void'
+                            ? 'Remove / Void'
+                            : (item.requested_time_display ?? '—')}
+                        </span>
+                      </div>
+                      <p className="text-muted-foreground">{item.reason}</p>
+                      {item.admin_notes && (
+                        <p className="text-foreground/80">
+                          <span className="font-medium">Admin note:</span> {item.admin_notes}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge className={cn('w-fit shrink-0', badge.className)}>
+                        {badge.label}
+                      </Badge>
+                      {item.status === 'pending' && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={cancelRequestMutation.isPending}
+                          onClick={() => cancelRequestMutation.mutate(item.id)}
+                          className="h-7 cursor-pointer px-2 text-xs text-destructive hover:text-destructive disabled:cursor-not-allowed"
+                        >
+                          Cancel
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <SubmitCorrectionRequestDialog
+        open={requestDialogOpen}
+        prefill={requestPrefill}
+        onClose={() => {
+          setRequestDialogOpen(false)
+          setRequestPrefill(null)
+        }}
+        onSubmitted={() =>
+          setRequestNotice('Correction request submitted for Admin review.')
+        }
+      />
     </div>
   )
 }

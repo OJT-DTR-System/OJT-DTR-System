@@ -7,7 +7,12 @@ import {
   formatManilaWeekday,
 } from '@/lib/date/manila'
 import { cn } from '@/lib/utils'
-import type { DtrRecord, DtrScanSlot, TodayDisplayStatus } from '@/types/attendance'
+import type {
+  AttendanceSessionType,
+  DtrRecord,
+  DtrScanSlot,
+  TodayDisplayStatus,
+} from '@/types/attendance'
 import type { AttendanceArrangementType } from '@/types/schedule'
 
 const DTR_STATUS_STYLES: Record<
@@ -131,26 +136,32 @@ function isSlotExcluded(
 function ScanSlotCell({
   slot,
   excluded,
+  isPending = false,
+  onClick,
+  ariaLabel,
 }: {
   slot: DtrScanSlot | null
   excluded: boolean
+  isPending?: boolean
+  onClick?: () => void
+  ariaLabel?: string
 }) {
   if (excluded && !slot) {
-    return <span className="text-xs text-muted-foreground">N/A</span>
-  }
-
-  if (!slot) {
     return (
-      <>
-        <span className="text-muted-foreground" aria-hidden="true">
-          —
-        </span>
-        <span className="sr-only">No record</span>
-      </>
+      <span className="text-xs text-muted-foreground" aria-label="Not required">
+        N/A
+      </span>
     )
   }
 
-  return (
+  const content = !slot ? (
+    <>
+      <span className="text-muted-foreground" aria-hidden="true">
+        —
+      </span>
+      <span className="sr-only">No record</span>
+    </>
+  ) : (
     <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums text-foreground">
       <span className="whitespace-nowrap">{slot.recorded_time}</span>
       {slot.is_late && <LateBadge />}
@@ -161,6 +172,27 @@ function ScanSlotCell({
       )}
     </span>
   )
+
+  if (!onClick) {
+    return content
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      title="Click to request a correction for this session"
+      className="group inline-flex cursor-pointer flex-wrap items-center gap-1.5 rounded-md px-1.5 py-0.5 -mx-1.5 text-left transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      {content}
+      {isPending && (
+        <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800">
+          Pending
+        </span>
+      )}
+    </button>
+  )
 }
 
 interface DtrTableProps {
@@ -169,6 +201,12 @@ interface DtrTableProps {
   emptyTitle?: string
   emptyDescription?: string
   skeletonRows?: number
+  onSelectSlot?: (selection: {
+    workDate: string
+    session: AttendanceSessionType
+    slot: DtrScanSlot | null
+  }) => void
+  pendingSlots?: Set<string>
 }
 
 /* Responsive Daily Time Record view: semantic table on md+ screens, stacked cards on mobile */
@@ -178,6 +216,8 @@ export function DtrTable({
   emptyTitle = 'No attendance records found',
   emptyDescription = 'Attendance records for the selected period will appear here once logged.',
   skeletonRows = 5,
+  onSelectSlot,
+  pendingSlots,
 }: DtrTableProps) {
   if (isLoading) {
     return (
@@ -190,10 +230,10 @@ export function DtrTable({
             <thead>
               <tr className="border-b border-border bg-muted/40 text-muted-foreground">
                 <th className="px-4 py-2.5 font-medium">Date</th>
-                <th className="px-3 py-2.5 font-medium">Time-In</th>
-                <th className="px-3 py-2.5 font-medium">Lunch Time-Out</th>
-                <th className="px-3 py-2.5 font-medium">Lunch Time-In</th>
-                <th className="px-3 py-2.5 font-medium">Time-Out</th>
+                <th className="px-3 py-2.5 font-medium">Morning Time-In</th>
+                <th className="px-3 py-2.5 font-medium">Morning Time-Out</th>
+                <th className="px-3 py-2.5 font-medium">Afternoon Time-In</th>
+                <th className="px-3 py-2.5 font-medium">Afternoon Time-Out</th>
                 <th className="py-2.5 pl-3 pr-6 text-right font-medium">
                   Hours
                 </th>
@@ -274,16 +314,16 @@ export function DtrTable({
                 Date
               </th>
               <th scope="col" className="px-3 py-2.5 font-medium">
-                Time-In
+                Morning Time-In
               </th>
               <th scope="col" className="px-3 py-2.5 font-medium">
-                Lunch Time-Out
+                Morning Time-Out
               </th>
               <th scope="col" className="px-3 py-2.5 font-medium">
-                Lunch Time-In
+                Afternoon Time-In
               </th>
               <th scope="col" className="px-3 py-2.5 font-medium">
-                Time-Out
+                Afternoon Time-Out
               </th>
               <th scope="col" className="py-2.5 pl-3 pr-6 text-right font-medium">
                 Hours
@@ -341,24 +381,72 @@ export function DtrTable({
                     <ScanSlotCell
                       slot={record.morning_in}
                       excluded={excludeAm}
+                      isPending={pendingSlots?.has(`${record.work_date}:morning_in`)}
+                      onClick={
+                        onSelectSlot
+                          ? () =>
+                              onSelectSlot({
+                                workDate: record.work_date,
+                                session: 'morning_in',
+                                slot: record.morning_in,
+                              })
+                          : undefined
+                      }
+                      ariaLabel={`Request correction for Morning Time-In on ${formatManilaDate(record.work_date)}`}
                     />
                   </td>
                   <td className="px-3 py-3 align-top">
                     <ScanSlotCell
                       slot={record.morning_out}
                       excluded={excludeAm}
+                      isPending={pendingSlots?.has(`${record.work_date}:morning_out`)}
+                      onClick={
+                        onSelectSlot
+                          ? () =>
+                              onSelectSlot({
+                                workDate: record.work_date,
+                                session: 'morning_out',
+                                slot: record.morning_out,
+                              })
+                          : undefined
+                      }
+                      ariaLabel={`Request correction for Morning Time-Out on ${formatManilaDate(record.work_date)}`}
                     />
                   </td>
                   <td className="px-3 py-3 align-top">
                     <ScanSlotCell
                       slot={record.afternoon_in}
                       excluded={excludePm}
+                      isPending={pendingSlots?.has(`${record.work_date}:afternoon_in`)}
+                      onClick={
+                        onSelectSlot
+                          ? () =>
+                              onSelectSlot({
+                                workDate: record.work_date,
+                                session: 'afternoon_in',
+                                slot: record.afternoon_in,
+                              })
+                          : undefined
+                      }
+                      ariaLabel={`Request correction for Afternoon Time-In on ${formatManilaDate(record.work_date)}`}
                     />
                   </td>
                   <td className="px-3 py-3 align-top">
                     <ScanSlotCell
                       slot={record.afternoon_out}
                       excluded={excludePm}
+                      isPending={pendingSlots?.has(`${record.work_date}:afternoon_out`)}
+                      onClick={
+                        onSelectSlot
+                          ? () =>
+                              onSelectSlot({
+                                workDate: record.work_date,
+                                session: 'afternoon_out',
+                                slot: record.afternoon_out,
+                              })
+                          : undefined
+                      }
+                      ariaLabel={`Request correction for Afternoon Time-Out on ${formatManilaDate(record.work_date)}`}
                     />
                   </td>
                   <td className="py-3 pl-3 pr-6 text-right align-top">
@@ -447,42 +535,90 @@ export function DtrTable({
 
               <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
-                  <div className="text-xs text-muted-foreground">Time-In</div>
+                  <div className="text-xs text-muted-foreground">Morning Time-In</div>
                   <div className="mt-0.5">
                     <ScanSlotCell
                       slot={record.morning_in}
                       excluded={excludeAm}
+                      isPending={pendingSlots?.has(`${record.work_date}:morning_in`)}
+                      onClick={
+                        onSelectSlot
+                          ? () =>
+                              onSelectSlot({
+                                workDate: record.work_date,
+                                session: 'morning_in',
+                                slot: record.morning_in,
+                              })
+                          : undefined
+                      }
+                      ariaLabel={`Request correction for Morning Time-In on ${formatManilaDate(record.work_date)}`}
                     />
                   </div>
                 </div>
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
                   <div className="text-xs text-muted-foreground">
-                    Lunch Time-Out
+                    Morning Time-Out
                   </div>
                   <div className="mt-0.5">
                     <ScanSlotCell
                       slot={record.morning_out}
                       excluded={excludeAm}
+                      isPending={pendingSlots?.has(`${record.work_date}:morning_out`)}
+                      onClick={
+                        onSelectSlot
+                          ? () =>
+                              onSelectSlot({
+                                workDate: record.work_date,
+                                session: 'morning_out',
+                                slot: record.morning_out,
+                              })
+                          : undefined
+                      }
+                      ariaLabel={`Request correction for Morning Time-Out on ${formatManilaDate(record.work_date)}`}
                     />
                   </div>
                 </div>
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
-                  <div className="text-xs text-muted-foreground">Lunch Time-In</div>
+                  <div className="text-xs text-muted-foreground">Afternoon Time-In</div>
                   <div className="mt-0.5">
                     <ScanSlotCell
                       slot={record.afternoon_in}
                       excluded={excludePm}
+                      isPending={pendingSlots?.has(`${record.work_date}:afternoon_in`)}
+                      onClick={
+                        onSelectSlot
+                          ? () =>
+                              onSelectSlot({
+                                workDate: record.work_date,
+                                session: 'afternoon_in',
+                                slot: record.afternoon_in,
+                              })
+                          : undefined
+                      }
+                      ariaLabel={`Request correction for Afternoon Time-In on ${formatManilaDate(record.work_date)}`}
                     />
                   </div>
                 </div>
                 <div className="rounded-md border border-border/70 bg-card px-2.5 py-1.5">
                   <div className="text-xs text-muted-foreground">
-                    Time-Out
+                    Afternoon Time-Out
                   </div>
                   <div className="mt-0.5">
                     <ScanSlotCell
                       slot={record.afternoon_out}
                       excluded={excludePm}
+                      isPending={pendingSlots?.has(`${record.work_date}:afternoon_out`)}
+                      onClick={
+                        onSelectSlot
+                          ? () =>
+                              onSelectSlot({
+                                workDate: record.work_date,
+                                session: 'afternoon_out',
+                                slot: record.afternoon_out,
+                              })
+                          : undefined
+                      }
+                      ariaLabel={`Request correction for Afternoon Time-Out on ${formatManilaDate(record.work_date)}`}
                     />
                   </div>
                 </div>

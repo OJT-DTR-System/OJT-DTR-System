@@ -174,7 +174,7 @@ export function ViewScheduleDetails({ schedule, isCurrent, onClose }: ViewSchedu
             <div>
               <dt className="text-xs font-medium text-muted-foreground">Minimum Scan Gap</dt>
               <dd className="mt-0.5 font-medium text-foreground tabular-nums">
-                {formatMinutes(schedule.min_scan_gap_minutes ?? 10)}
+                {formatMinutes(schedule.min_scan_gap_minutes ?? 2)}
               </dd>
             </div>
             <div>

@@ -472,7 +472,7 @@ These must be resolved before the relevant phase begins. Do not assume answers.
 | D6  | **Resolved:** Plain random 64-char opaque token (server-side DB lookup only, no PII, instant revocation).                                                                                                   | Phase 4   |
 | D7  | **Resolved:** Portrait CR80 default (`54mm × 86mm`, editable in template settings), A4 multi-card print sheet with cut guides, built-in DSWD logo + optional PNG/SVG/JPG upload with visibility/size/position controls. | Phase 10  |
 | D8  | **Resolved:** Online-only scanner. Show a clear network error state if the backend is unreachable; no offline queue.                                                                                         | Phase 4   |
-| D9  | Whether interns can request correction of their own missing record (note: intern cannot modify records; this would be a request only)                                                                        | Phase 6   |
+| D9  | **Resolved:** Interns may submit attendance correction requests (date, session, requested time, reason); admins review and approve (creating an audited manual/correction scan) or reject with reason. Interns still cannot directly modify attendance. | Phase 6   |
 
 ---
 

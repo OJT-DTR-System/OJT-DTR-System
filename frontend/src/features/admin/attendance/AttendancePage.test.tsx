@@ -304,9 +304,9 @@ describe('AttendancePage', () => {
     // Switch to Missing / Incomplete tab
     await user.click(await screen.findByRole('tab', { name: /Missing \/ Incomplete/i }))
     expect(await screen.findByText('Juan Dela Cruz')).toBeInTheDocument()
-    expect(screen.getByText('Lunch Time-Out')).toBeInTheDocument()
-    expect(screen.getByText('Lunch Time-In')).toBeInTheDocument()
-    expect(screen.getByText('Time-Out')).toBeInTheDocument()
+    expect(screen.getByText('Morning Time-Out')).toBeInTheDocument()
+    expect(screen.getByText('Afternoon Time-In')).toBeInTheDocument()
+    expect(screen.getByText('Afternoon Time-Out')).toBeInTheDocument()
 
     // Click quick Add Manual on the missing intern row (prefills intern, date, and morning_out)
     await user.click(screen.getByRole('button', { name: /^Add Manual$/i }))
@@ -456,6 +456,14 @@ describe('AttendancePage', () => {
         return jsonResponse({ data: adminUser })
       }
 
+      if (url.includes('/admin/attendance/correction-requests') && method === 'GET') {
+        return jsonResponse({
+          data: [],
+          pending_count: 0,
+          meta: { current_page: 1, from: null, last_page: 1, per_page: 1, to: null, total: 0 },
+        })
+      }
+
       if (url.includes('/admin/attendance') && method === 'GET') {
         attendanceCalls += 1
         if (attendanceCalls === 1) {
@@ -479,5 +487,97 @@ describe('AttendancePage', () => {
 
     expect(await screen.findByText('Juan Dela Cruz')).toBeInTheDocument()
     expect(attendanceCalls).toBe(2)
+  })
+
+  it('switches to Correction Requests tab and allows admin to approve and reject requests', async () => {
+    const user = userEvent.setup()
+    let requests = [
+      {
+        id: 501,
+        intern_profile_id: 202,
+        intern: {
+          id: 202,
+          intern_code: 'OJT-2026-0002',
+          full_name: 'Juan Dela Cruz',
+        },
+        work_date: '2026-12-18',
+        scan_type: 'afternoon_out',
+        scan_type_label: 'Afternoon Time Out',
+        request_type: 'change',
+        current_time: '13:05',
+        current_time_display: '1:05 PM',
+        requested_time: '18:00',
+        requested_time_display: '6:00 PM',
+        reason: 'Accidental early scan after lunch.',
+        status: 'pending',
+        admin_notes: null,
+        reviewed_by: null,
+        reviewer: null,
+        reviewed_at: null,
+        applied_attendance_day_id: null,
+        created_at: '2026-12-18T18:10:00+08:00',
+      },
+    ]
+    const approvedPayloads: Array<{ recorded_time?: string; admin_notes?: string }> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      const method = init?.method ?? 'GET'
+
+      if (url.endsWith('/auth/me')) {
+        return jsonResponse({ data: adminUser })
+      }
+      if (url.includes('/admin/attendance/correction-requests/501/approve') && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          recorded_time?: string
+          admin_notes?: string
+        }
+        approvedPayloads.push(body)
+        requests = []
+        return jsonResponse({
+          data: { id: 501, status: 'approved', admin_notes: body.admin_notes ?? null },
+        })
+      }
+      if (url.includes('/admin/attendance/correction-requests') && method === 'GET') {
+        return jsonResponse({
+          data: requests,
+          meta: {
+            current_page: 1,
+            from: requests.length ? 1 : null,
+            last_page: 1,
+            per_page: 15,
+            to: requests.length || null,
+            total: requests.length,
+          },
+        })
+      }
+      if (url.includes('/admin/attendance') && method === 'GET') {
+        return jsonResponse({
+          data: [],
+          meta: { current_page: 1, from: null, last_page: 1, per_page: 15, to: null, total: 0 },
+        })
+      }
+
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderAttendancePage()
+
+    await user.click(await screen.findByRole('tab', { name: /Correction Requests/i }))
+    expect(await screen.findByText('Accidental early scan after lunch.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^Approve$/i }))
+    const dialog = await screen.findByRole('dialog', { name: /Approve Correction Request/i })
+    await user.type(
+      within(dialog).getByLabelText(/Admin Notes/i),
+      'Verified with logbook.',
+    )
+    await user.click(within(dialog).getByRole('button', { name: /Approve & Apply/i }))
+
+    await waitFor(() => {
+      expect(approvedPayloads).toHaveLength(1)
+    })
+    expect(approvedPayloads[0].recorded_time).toBe('18:00')
+    expect(approvedPayloads[0].admin_notes).toBe('Verified with logbook.')
   })
 })

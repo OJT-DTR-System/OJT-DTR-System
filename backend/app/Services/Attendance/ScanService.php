@@ -372,7 +372,7 @@ class ScanService
         WorkSchedule $schedule,
         array $effectiveScans,
     ): ?array {
-        $inToOutGapSeconds = max(0, (int) ($schedule->min_scan_gap_minutes ?? 10)) * 60;
+        $inToOutGapSeconds = max(0, (int) ($schedule->min_scan_gap_minutes ?? 2)) * 60;
         $outWindowCooldown = min($inToOutGapSeconds, self::INTER_SESSION_COOLDOWN_SECONDS);
         $date = $manilaNow->toDateString();
 

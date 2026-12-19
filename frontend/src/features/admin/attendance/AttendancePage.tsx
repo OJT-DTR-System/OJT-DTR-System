@@ -31,6 +31,7 @@ import { CorrectAttendanceDialog } from "@/features/admin/attendance/CorrectAtte
 import { ImportLogbookDialog } from "@/features/admin/attendance/ImportLogbookDialog";
 import { InternDailyViewDialog } from "@/features/admin/attendance/InternDailyViewDialog";
 import { ManualAttendanceDialog } from "@/features/admin/attendance/ManualAttendanceDialog";
+import { ReviewCorrectionRequestDialog } from "@/features/admin/attendance/ReviewCorrectionRequestDialog";
 import { arrangementsApi } from "@/lib/api/endpoints/arrangements";
 import { attendanceApi } from "@/lib/api/endpoints/attendance";
 import { ApiError } from "@/lib/api/errors";
@@ -43,11 +44,31 @@ import type {
   AdminAttendanceDay,
   AdminAttendanceStatus,
   AdminScanSlot,
+  AttendanceCorrectionRequest,
   AttendanceSessionType,
+  CorrectionRequestStatus,
 } from "@/types/attendance";
 import type { AttendanceArrangementType } from "@/types/schedule";
 
-type AttendanceTab = "records" | "missing" | "arrangements";
+type AttendanceTab = "records" | "missing" | "arrangements" | "corrections";
+
+const CORRECTION_STATUS_BADGE: Record<
+  CorrectionRequestStatus,
+  { label: string; className: string }
+> = {
+  pending: {
+    label: "Pending",
+    className: "bg-amber-100 text-amber-800 hover:bg-amber-100",
+  },
+  approved: {
+    label: "Approved",
+    className: "bg-emerald-100 text-emerald-800 hover:bg-emerald-100",
+  },
+  rejected: {
+    label: "Rejected",
+    className: "bg-red-100 text-red-800 hover:bg-red-100",
+  },
+};
 
 const ARRANGEMENT_BADGE: Record<
   AttendanceArrangementType,
@@ -98,10 +119,10 @@ const STATUS_BADGE: Record<
 };
 
 const SESSION_SHORT_LABELS: Record<AttendanceSessionType, string> = {
-  morning_in: "Time-In",
-  morning_out: "Lunch Time-Out",
-  afternoon_in: "Lunch Time-In",
-  afternoon_out: "Time-Out",
+  morning_in: "Morning Time-In",
+  morning_out: "Morning Time-Out",
+  afternoon_in: "Afternoon Time-In",
+  afternoon_out: "Afternoon Time-Out",
 };
 
 /* Return today's YYYY-MM-DD date string in Asia/Manila */
@@ -171,6 +192,17 @@ export function AttendancePage() {
   const [arrangementToDate, setArrangementToDate] = useState("");
   const [arrangementPage, setArrangementPage] = useState(1);
 
+  /* Tab 4: Intern Correction Requests filter, pagination & review dialog state */
+  const [correctionStatus, setCorrectionStatus] = useState<
+    CorrectionRequestStatus | ""
+  >("pending");
+  const [correctionSearch, setCorrectionSearch] = useState("");
+  const [correctionPage, setCorrectionPage] = useState(1);
+  const [reviewTarget, setReviewTarget] = useState<{
+    request: AttendanceCorrectionRequest;
+    mode: "approve" | "reject";
+  } | null>(null);
+
   /* Dialog state for manual entry, logbook import, correction, daily view, and special duty arrangements */
   const [arrangementDialogOpen, setArrangementDialogOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
@@ -207,6 +239,37 @@ export function AttendancePage() {
       }),
     enabled: activeTab === "records",
   });
+
+  const correctionRequestsQuery = useQuery({
+    queryKey: [
+      "admin",
+      "correction-requests",
+      { correctionStatus, correctionSearch, correctionPage },
+    ],
+    queryFn: () =>
+      attendanceApi.listAdminCorrectionRequests({
+        status: correctionStatus || undefined,
+        search: correctionSearch || undefined,
+        page: correctionPage,
+        per_page: 15,
+      }),
+    enabled: activeTab === "corrections",
+  });
+
+  const pendingCorrectionCountQuery = useQuery({
+    queryKey: ["admin", "correction-requests", "pending-count"],
+    queryFn: () =>
+      attendanceApi.listAdminCorrectionRequests({
+        status: "pending",
+        per_page: 1,
+      }),
+  });
+
+  const pendingCorrectionCount =
+    correctionRequestsQuery.data?.pending_count ??
+    pendingCorrectionCountQuery.data?.pending_count ??
+    pendingCorrectionCountQuery.data?.meta?.total ??
+    0;
 
   const missingQuery = useQuery({
     queryKey: ["admin", "attendance-missing", { missingDate, missingSearch }],
@@ -371,6 +434,24 @@ export function AttendancePage() {
         >
           Half-Day &amp; Special Duty
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "corrections"}
+          onClick={() => setActiveTab("corrections")}
+          className={`cursor-pointer border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+            activeTab === "corrections"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Correction Requests
+          {pendingCorrectionCount > 0 && (
+            <span className="ml-1.5 inline-flex items-center justify-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-amber-800">
+              {pendingCorrectionCount}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* Tab 1: Attendance Records */}
@@ -519,16 +600,16 @@ export function AttendancePage() {
                         Intern
                       </th>
                       <th scope="col" className="py-2 pr-2">
-                        Time-In
+                        Morning Time-In
                       </th>
                       <th scope="col" className="py-2 pr-2">
-                        Lunch Time-Out
+                        Morning Time-Out
                       </th>
                       <th scope="col" className="py-2 pr-2">
-                        Lunch Time-In
+                        Afternoon Time-In
                       </th>
                       <th scope="col" className="py-2 pr-2">
-                        Time-Out
+                        Afternoon Time-Out
                       </th>
                       <th scope="col" className="py-2 pr-2">
                         Hours
@@ -1000,6 +1081,216 @@ export function AttendancePage() {
         </Card>
       )}
 
+      {/* Tab 4: Intern Correction Requests */}
+      {activeTab === "corrections" && (
+        <Card className="border-border bg-card shadow-sm">
+          <CardHeader className="pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-base">
+                  Intern Correction Requests
+                </CardTitle>
+                <CardDescription>
+                  Review missed or accidental scan requests submitted by interns. Approving applies an audited manual or correction scan.
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:w-auto">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="search"
+                    aria-label="Search correction requests"
+                    value={correctionSearch}
+                    onChange={(e) => {
+                      setCorrectionSearch(e.target.value);
+                      setCorrectionPage(1);
+                    }}
+                    placeholder="Search name or intern ID..."
+                    className="w-full min-w-0 rounded-lg border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none sm:w-52"
+                  />
+                </div>
+                <select
+                  aria-label="Filter correction requests by status"
+                  value={correctionStatus}
+                  onChange={(e) => {
+                    setCorrectionStatus(
+                      e.target.value as CorrectionRequestStatus | "",
+                    );
+                    setCorrectionPage(1);
+                  }}
+                  className="cursor-pointer rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+                >
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="">All Statuses</option>
+                </select>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {correctionRequestsQuery.isPending ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                Loading correction requests...
+              </p>
+            ) : correctionRequestsQuery.isError ? (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+                Unable to load correction requests.
+              </div>
+            ) : (correctionRequestsQuery.data?.data ?? []).length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                No correction requests match the current filter.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs font-medium text-muted-foreground">
+                      <th scope="col" className="py-2 pr-3">Intern</th>
+                      <th scope="col" className="py-2 pr-3">Date</th>
+                      <th scope="col" className="py-2 pr-3">Session</th>
+                      <th scope="col" className="py-2 pr-3">Change (Before → After)</th>
+                      <th scope="col" className="py-2 pr-3">Reason</th>
+                      <th scope="col" className="py-2 pr-3">Status</th>
+                      <th scope="col" className="py-2 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/70">
+                    {(correctionRequestsQuery.data?.data ?? []).map((item) => {
+                      const badge = CORRECTION_STATUS_BADGE[item.status];
+                      return (
+                        <tr key={item.id} className="align-top">
+                          <td className="py-2.5 pr-3">
+                            <div className="font-medium text-foreground">
+                              {item.intern?.full_name ?? "Intern"}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {item.intern?.intern_code ?? "—"}
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-3 whitespace-nowrap text-xs text-foreground">
+                            {formatManilaDate(item.work_date)}
+                          </td>
+                          <td className="py-2.5 pr-3 whitespace-nowrap text-xs text-foreground">
+                            {SESSION_SHORT_LABELS[item.scan_type]}
+                          </td>
+                          <td className="py-2.5 pr-3 whitespace-nowrap text-xs font-medium tabular-nums text-foreground">
+                            <span className="text-muted-foreground">
+                              {item.current_time_display ?? "Missing"}
+                            </span>
+                            <span className="mx-1 text-muted-foreground">→</span>
+                            <span
+                              className={
+                                item.request_type === "void"
+                                  ? "font-semibold text-destructive"
+                                  : "text-foreground"
+                              }
+                            >
+                              {item.request_type === "void"
+                                ? "Remove / Void"
+                                : (item.requested_time_display ?? "—")}
+                            </span>
+                          </td>
+                          <td className="max-w-xs py-2.5 pr-3 text-xs text-muted-foreground">
+                            <p>{item.reason}</p>
+                            {item.admin_notes && (
+                              <p className="mt-1 text-foreground/80">
+                                <span className="font-medium">Admin:</span>{" "}
+                                {item.admin_notes}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <Badge className={badge.className}>
+                              {badge.label}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 text-right whitespace-nowrap">
+                            {item.status === "pending" ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() =>
+                                    setReviewTarget({
+                                      request: item,
+                                      mode: "approve",
+                                    })
+                                  }
+                                  className="h-7 cursor-pointer px-2.5 text-xs disabled:cursor-not-allowed"
+                                >
+                                  Approve
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() =>
+                                    setReviewTarget({
+                                      request: item,
+                                      mode: "reject",
+                                    })
+                                  }
+                                  className="h-7 cursor-pointer px-2.5 text-xs text-destructive hover:text-destructive disabled:cursor-not-allowed"
+                                >
+                                  Reject
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                {item.reviewer?.name ?? "Reviewed"}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {correctionRequestsQuery.data?.meta &&
+              correctionRequestsQuery.data.meta.last_page > 1 && (
+                <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
+                  <span>
+                    Page {correctionRequestsQuery.data.meta.current_page} of{" "}
+                    {correctionRequestsQuery.data.meta.last_page} (
+                    {correctionRequestsQuery.data.meta.total} total)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={correctionPage <= 1}
+                      onClick={() =>
+                        setCorrectionPage((p) => Math.max(1, p - 1))
+                      }
+                      className="cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={
+                        correctionPage >=
+                        correctionRequestsQuery.data.meta.last_page
+                      }
+                      onClick={() => setCorrectionPage((p) => p + 1)}
+                      className="cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Modals for daily view, manual entry, correction, and special duty arrangements */}
       <InternDailyViewDialog
         open={selectedDay !== null}
@@ -1063,6 +1354,13 @@ export function AttendancePage() {
             `Imported ${result.imported_scans} logbook scan${result.imported_scans === 1 ? "" : "s"} across ${result.valid_rows} row${result.valid_rows === 1 ? "" : "s"}${result.skipped_slots > 0 ? ` (${result.skipped_slots} skipped)` : ""}.`,
           )
         }
+      />
+
+      <ReviewCorrectionRequestDialog
+        request={reviewTarget?.request ?? null}
+        mode={reviewTarget?.mode ?? null}
+        onClose={() => setReviewTarget(null)}
+        onReviewed={(message) => setNotice(message)}
       />
     </div>
   );

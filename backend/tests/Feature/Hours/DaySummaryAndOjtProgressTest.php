@@ -104,7 +104,7 @@ it('rejects duplicate scans and never double-counts rendered minutes', function 
     $scanService = app(ScanService::class);
 
     $scanService->process($qr->token, $admin, CarbonImmutable::parse('2026-12-14 08:00:00', 'Asia/Manila'));
-    $duplicate = $scanService->process($qr->token, $admin, CarbonImmutable::parse('2026-12-14 08:05:00', 'Asia/Manila'));
+    $duplicate = $scanService->process($qr->token, $admin, CarbonImmutable::parse('2026-12-14 08:01:00', 'Asia/Manila'));
     $scanService->process($qr->token, $admin, CarbonImmutable::parse('2026-12-14 12:00:00', 'Asia/Manila'));
 
     $day = AttendanceDay::query()->where('intern_profile_id', $intern->id)->firstOrFail();

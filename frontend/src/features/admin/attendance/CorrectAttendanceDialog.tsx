@@ -23,10 +23,10 @@ interface CorrectAttendanceDialogProps {
 }
 
 const SESSION_LABELS: Record<AttendanceSessionType, string> = {
-  morning_in: 'Time-In',
-  morning_out: 'Lunch Time-Out',
-  afternoon_in: 'Lunch Time-In',
-  afternoon_out: 'Time-Out',
+  morning_in: 'Morning Time-In',
+  morning_out: 'Morning Time-Out',
+  afternoon_in: 'Afternoon Time-In',
+  afternoon_out: 'Afternoon Time-Out',
 }
 
 export function CorrectAttendanceDialog({

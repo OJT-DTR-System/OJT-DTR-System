@@ -576,22 +576,22 @@ export function InternDashboardPage() {
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <TodaySlotCell
-              label="Time-In"
+              label="Morning Time-In"
               slot={today.morning_in}
               excluded={todayExcludeAm}
             />
             <TodaySlotCell
-              label="Lunch Time-Out"
+              label="Morning Time-Out"
               slot={today.morning_out}
               excluded={todayExcludeAm}
             />
             <TodaySlotCell
-              label="Lunch Time-In"
+              label="Afternoon Time-In"
               slot={today.afternoon_in}
               excluded={todayExcludePm}
             />
             <TodaySlotCell
-              label="Time-Out"
+              label="Afternoon Time-Out"
               slot={today.afternoon_out}
               excluded={todayExcludePm}
             />

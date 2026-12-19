@@ -59,7 +59,7 @@ function setupDtrEnvironment(): array
         'required_minutes' => 2400,
         'start_date' => '2026-12-14',
         'approved_by' => $admin->id,
-        'approved_at' => now(),
+        'approved_at' => CarbonImmutable::parse('2026-12-14 08:00:00', 'Asia/Manila')->utc(),
     ]);
 
     $internBUser = User::factory()->create([
@@ -74,7 +74,7 @@ function setupDtrEnvironment(): array
         'required_minutes' => 2400,
         'start_date' => '2026-12-14',
         'approved_by' => $admin->id,
-        'approved_at' => now(),
+        'approved_at' => CarbonImmutable::parse('2026-12-14 08:00:00', 'Asia/Manila')->utc(),
     ]);
 
     return [$admin, $schedule, $internAUser, $internA, $internBUser, $internB];

@@ -231,12 +231,31 @@ it('includes credited OJT progress and remaining hours on the admin intern list 
         'ojt_status' => OjtStatus::Ongoing,
     ]);
 
+    $schedule = App\Models\WorkSchedule::create([
+        'name' => 'Default Schedule',
+        'effective_from' => '2026-01-01',
+        'working_days' => '1,2,3,4,5',
+        'morning_in_opens' => '07:00:00',
+        'morning_in_late_after' => '08:00:00',
+        'morning_out_opens' => '12:00:00',
+        'afternoon_in_opens' => '12:45:00',
+        'afternoon_start' => '13:00:00',
+        'afternoon_in_late_after' => '13:15:00',
+        'afternoon_out_opens' => '18:00:00',
+        'day_closes' => '19:00:00',
+        'grace_minutes' => 0,
+        'min_scan_gap_minutes' => 2,
+        'required_minutes_per_day' => 600,
+        'max_minutes_per_day' => 600,
+        'created_by' => $admin->id,
+    ]);
+
     AttendanceDay::create([
         'intern_profile_id' => $profile->id,
         'work_date' => '2026-12-10',
-        'arrangement' => AttendanceArrangement::Onsite,
+        'work_schedule_id' => $schedule->id,
+        'arrangement' => AttendanceArrangement::FullDay,
         'rendered_minutes' => 100 * 60,
-        'late_minutes' => 0,
         'undertime_minutes' => 0,
         'status' => AttendanceStatus::Present,
     ]);
@@ -255,9 +274,9 @@ it('includes credited OJT progress and remaining hours on the admin intern list 
     AttendanceDay::create([
         'intern_profile_id' => $profile->id,
         'work_date' => '2026-12-11',
-        'arrangement' => AttendanceArrangement::Onsite,
+        'work_schedule_id' => $schedule->id,
+        'arrangement' => AttendanceArrangement::FullDay,
         'rendered_minutes' => 480,
-        'late_minutes' => 0,
         'undertime_minutes' => 0,
         'status' => AttendanceStatus::Present,
     ]);

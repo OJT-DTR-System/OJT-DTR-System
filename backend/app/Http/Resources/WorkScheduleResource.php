@@ -33,7 +33,7 @@ class WorkScheduleResource extends JsonResource
             'afternoon_out_opens' => substr($this->afternoon_out_opens, 0, 5),
             'day_closes' => substr($this->day_closes, 0, 5),
             'grace_minutes' => $this->grace_minutes,
-            'min_scan_gap_minutes' => $this->min_scan_gap_minutes ?? 10,
+            'min_scan_gap_minutes' => $this->min_scan_gap_minutes ?? 2,
             'required_minutes_per_day' => $this->required_minutes_per_day,
             'max_minutes_per_day' => $this->max_minutes_per_day,
             'created_by' => $this->created_by,

@@ -49,7 +49,7 @@ class ScheduleSeeder extends Seeder
             'afternoon_out_opens' => '18:00:00',
             'day_closes' => '19:00:00',
             'grace_minutes' => 0,
-            'min_scan_gap_minutes' => 10,
+            'min_scan_gap_minutes' => 2,
             'required_minutes_per_day' => 600,
             'max_minutes_per_day' => 600,
             'created_by' => $admin->id,

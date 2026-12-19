@@ -166,16 +166,16 @@ describe('InternDtrPage', () => {
       screen.getByRole('columnheader', { name: 'Date' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('columnheader', { name: 'Time-In' }),
+      screen.getByRole('columnheader', { name: 'Morning Time-In' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('columnheader', { name: 'Lunch Time-Out' }),
+      screen.getByRole('columnheader', { name: 'Morning Time-Out' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('columnheader', { name: 'Lunch Time-In' }),
+      screen.getByRole('columnheader', { name: 'Afternoon Time-In' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('columnheader', { name: 'Time-Out' }),
+      screen.getByRole('columnheader', { name: 'Afternoon Time-Out' }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('columnheader', { name: 'Hours' }),
@@ -266,5 +266,87 @@ describe('InternDtrPage', () => {
     expect(
       screen.queryByRole('button', { name: /print dtr/i }),
     ).not.toBeInTheDocument()
+  })
+
+  it('allows an intern to submit an attendance correction request and displays it', async () => {
+    const submittedRequests: Array<Record<string, unknown>> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      const method = init?.method ?? 'GET'
+      if (url.endsWith('/auth/me')) return jsonResponse({ data: activeIntern })
+      if (url.includes('/intern/me/dtr')) return jsonResponse({ data: dtrPayload })
+      if (url.includes('/intern/me/correction-requests') && method === 'GET') {
+        return jsonResponse({
+          data: submittedRequests,
+          meta: {
+            current_page: 1,
+            from: submittedRequests.length ? 1 : null,
+            last_page: 1,
+            per_page: 15,
+            to: submittedRequests.length || null,
+            total: submittedRequests.length,
+          },
+        })
+      }
+      if (url.includes('/intern/me/correction-requests') && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}'))
+        const created = {
+          id: 101,
+          intern_profile_id: 1,
+          work_date: body.work_date,
+          scan_type: body.scan_type,
+          scan_type_label: 'Afternoon Time Out',
+          request_type: body.request_type ?? 'change',
+          current_time: '13:05',
+          current_time_display: '1:05 PM',
+          requested_time: body.requested_time ?? null,
+          requested_time_display: body.requested_time ? '6:00 PM' : null,
+          reason: body.reason,
+          status: 'pending',
+          admin_notes: null,
+          reviewed_by: null,
+          reviewer: null,
+          reviewed_at: null,
+          applied_attendance_day_id: null,
+          created_at: '2026-12-19T18:05:00+08:00',
+        }
+        submittedRequests.push(created)
+        return jsonResponse({ data: created }, 201)
+      }
+      if (url.includes('/intern/me/correction-requests/101') && method === 'DELETE') {
+        submittedRequests.length = 0
+        return new Response(null, { status: 204 })
+      }
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderDtrPage()
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Request Correction/i }),
+    )
+
+    const dialog = await screen.findByRole('dialog', {
+      name: /Request Attendance Correction/i,
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Remove \/ Void/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Accidental double scan/i }))
+    fireEvent.submit(dialog.querySelector('form') as HTMLFormElement)
+
+    expect(
+      await screen.findByText('Correction request submitted for Admin review.'),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText('Accidental double scan'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Pending')).toBeInTheDocument()
+
+    // Intern can cancel their own pending request
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }))
+    expect(
+      await screen.findByText('Pending correction request cancelled.'),
+    ).toBeInTheDocument()
   })
 })

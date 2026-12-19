@@ -23,10 +23,10 @@ interface InternDailyViewDialogProps {
 }
 
 const SESSION_META: Array<{ key: AttendanceSessionType; label: string }> = [
-  { key: 'morning_in', label: 'Time-In' },
-  { key: 'morning_out', label: 'Lunch Time-Out' },
-  { key: 'afternoon_in', label: 'Lunch Time-In' },
-  { key: 'afternoon_out', label: 'Time-Out' },
+  { key: 'morning_in', label: 'Morning Time-In' },
+  { key: 'morning_out', label: 'Morning Time-Out' },
+  { key: 'afternoon_in', label: 'Afternoon Time-In' },
+  { key: 'afternoon_out', label: 'Afternoon Time-Out' },
 ]
 
 const STATUS_BADGE: Record<AdminAttendanceStatus, { label: string; className: string }> = {
