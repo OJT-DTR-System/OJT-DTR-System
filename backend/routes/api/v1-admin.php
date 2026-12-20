@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\V1\Admin\RegistrationController;
 use App\Http\Controllers\Api\V1\Admin\ReportController;
 use App\Http\Controllers\Api\V1\Admin\ScannerController;
 use App\Http\Controllers\Api\V1\Admin\ScannerSessionController;
+use App\Http\Controllers\Api\V1\Admin\ScanPhotoController;
 use App\Http\Controllers\Api\V1\Admin\ScheduleController;
 use Illuminate\Support\Facades\Route;
 
@@ -47,11 +48,16 @@ Route::prefix('admin')
         Route::get('/scanner/session', [ScannerSessionController::class, 'show']);
         Route::get('/scanner/bootstrap', [ScannerController::class, 'bootstrap']);
         Route::post('/scanner/scan', [ScannerController::class, 'scan'])->middleware('throttle:scanner-scan');
+        Route::post('/scanner/scans/{scan}/photo', [ScannerController::class, 'uploadPhoto'])->middleware('throttle:scanner-scan');
         Route::get('/scanner/recent', [ScannerController::class, 'recent']);
         Route::get('/scanner/failed-scans', [ScannerController::class, 'failedScans']);
 
         Route::get('/attendance', [AttendanceController::class, 'index']);
         Route::get('/attendance/missing', [AttendanceController::class, 'missing']);
+        Route::get('/attendance/photos', [ScanPhotoController::class, 'index']);
+        Route::get('/attendance/photos/{scan}/image', [ScanPhotoController::class, 'image']);
+        Route::post('/attendance/photos/{scan}/verify', [ScanPhotoController::class, 'verify']);
+        Route::post('/attendance/photos/{scan}/flag', [ScanPhotoController::class, 'flag']);
         Route::post('/attendance/manual', [AttendanceController::class, 'storeManual']);
         Route::post('/attendance/import-logbook', [AttendanceController::class, 'importLogbook']);
         Route::get('/attendance/correction-requests', [CorrectionRequestController::class, 'index']);

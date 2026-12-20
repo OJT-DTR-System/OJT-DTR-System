@@ -28,9 +28,16 @@ const CORRECTION_SESSION_LABELS: Record<AttendanceSessionType, string> = {
 }
 
 const CORRECTION_STATUS_BADGE: Record<CorrectionRequestStatus, { label: string; className: string }> = {
-  pending: { label: 'Pending', className: 'bg-amber-100 text-amber-800 hover:bg-amber-100' },
-  approved: { label: 'Approved', className: 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100' },
+  pending: {
+    label: 'Pending – For In-Person Verification',
+    className: 'bg-amber-100 text-amber-800 hover:bg-amber-100',
+  },
+  approved: {
+    label: 'Approved – DTR Updated',
+    className: 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100',
+  },
   rejected: { label: 'Rejected', className: 'bg-red-100 text-red-800 hover:bg-red-100' },
+  cancelled: { label: 'Cancelled', className: 'bg-slate-100 text-slate-700 hover:bg-slate-100' },
 }
 
 const MAX_RANGE_DAYS = 366
@@ -442,6 +449,11 @@ export function InternDtrPage() {
                   >
                     <div className="space-y-0.5 text-xs">
                       <div className="flex flex-wrap items-center gap-2 font-medium text-foreground">
+                        {item.reference_number && (
+                          <Badge variant="outline" className="font-mono text-[11px]">
+                            {item.reference_number}
+                          </Badge>
+                        )}
                         <span>{formatManilaDate(item.work_date)}</span>
                         <span className="text-muted-foreground">·</span>
                         <span>{CORRECTION_SESSION_LABELS[item.scan_type]}</span>
@@ -492,8 +504,12 @@ export function InternDtrPage() {
           setRequestDialogOpen(false)
           setRequestPrefill(null)
         }}
-        onSubmitted={() =>
-          setRequestNotice('Correction request submitted for Admin review.')
+        onSubmitted={(created) =>
+          setRequestNotice(
+            created?.reference_number
+              ? `Correction request ${created.reference_number} submitted (Pending – For In-Person Verification).`
+              : 'Correction request submitted for Admin review.',
+          )
         }
       />
     </div>

@@ -7,10 +7,13 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Enums\ScanResultState;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ScanQrRequest;
+use App\Http\Requests\Admin\StoreScanPhotoRequest;
 use App\Http\Resources\ScanResultResource;
 use App\Http\Resources\WorkScheduleResource;
+use App\Models\AttendanceScan;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Services\Attendance\ScanPhotoService;
 use App\Services\Attendance\ScanService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -30,6 +33,7 @@ class ScannerController extends Controller
 
     public function __construct(
         private readonly ScanService $scanService,
+        private readonly ScanPhotoService $scanPhotoService,
     ) {}
 
     /**
@@ -135,6 +139,28 @@ class ScannerController extends Controller
     public function recent(): AnonymousResourceCollection
     {
         return ScanResultResource::collection($this->scanService->recentToday());
+    }
+
+    /**
+     * Attach a compressed webcam photo or missing-photo fallback to a recent QR scan.
+     */
+    public function uploadPhoto(StoreScanPhotoRequest $request, AttendanceScan $scan): JsonResponse
+    {
+        $photo = $this->scanPhotoService->storeFromKiosk(
+            scan: $scan,
+            photo: $request->file('photo'),
+            missing: $request->boolean('missing'),
+            missingReason: $request->validated('missing_reason'),
+        );
+
+        return response()->json([
+            'data' => [
+                'scan_id' => $scan->id,
+                'photo_status' => $photo->status->value,
+                'has_photo' => $photo->photo_path !== null,
+                'captured_at' => $photo->captured_at?->setTimezone('Asia/Manila')->toIso8601String(),
+            ],
+        ], 201);
     }
 
     /**

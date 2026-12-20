@@ -341,7 +341,9 @@ describe('InternDtrPage', () => {
     expect(
       await screen.findByText('Accidental double scan'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Pending')).toBeInTheDocument()
+    expect(
+      screen.getByText('Pending – For In-Person Verification'),
+    ).toBeInTheDocument()
 
     // Intern can cancel their own pending request
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }))

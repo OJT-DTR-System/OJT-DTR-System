@@ -6,6 +6,7 @@ namespace App\Http\Resources;
 
 use App\Enums\AttendanceSession;
 use App\Enums\ScanMethod;
+use App\Enums\ScanPhotoStatus;
 use App\Models\AttendanceDay;
 use App\Models\AttendanceScan;
 use App\Models\WorkSchedule;
@@ -102,6 +103,26 @@ class AdminAttendanceDayResource extends JsonResource
                 CarbonImmutable::parse("{$manila->toDateString()} {$schedule->morning_out_opens}", 'Asia/Manila')->subMinutes(30),
             );
 
+        $photoSummary = null;
+        if ($scan->method === ScanMethod::Qr && $scan->relationLoaded('photo')) {
+            $photo = $scan->photo;
+            $isCaptured = $photo !== null
+                && $photo->status === ScanPhotoStatus::Captured
+                && $photo->photo_path !== null;
+            $verifiedManila = $photo?->verified_at !== null
+                ? CarbonImmutable::instance($photo->verified_at)->setTimezone('Asia/Manila')
+                : null;
+
+            $photoSummary = [
+                'status' => $isCaptured ? ScanPhotoStatus::Captured->value : ScanPhotoStatus::Missing->value,
+                'has_photo' => $isCaptured,
+                'verified_at' => $verifiedManila?->toIso8601String(),
+                'verified_by_name' => ($photo !== null && $photo->relationLoaded('verifier')) ? $photo->verifier?->name : null,
+                'flagged_for_review' => (bool) ($photo?->flagged_for_review ?? false),
+                'review_note' => $photo?->review_note,
+            ];
+        }
+
         return [
             'id' => $scan->id,
             'recorded_at' => $manila->toIso8601String(),
@@ -114,6 +135,7 @@ class AdminAttendanceDayResource extends JsonResource
             'is_late' => $scan->is_late,
             'method' => $scan->method->value,
             'reason' => $scan->reason,
+            'photo' => $photoSummary,
         ];
     }
 

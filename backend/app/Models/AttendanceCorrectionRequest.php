@@ -16,6 +16,7 @@ class AttendanceCorrectionRequest extends Model
      * @var list<string>
      */
     protected $fillable = [
+        'reference_number',
         'intern_profile_id',
         'work_date',
         'scan_type',

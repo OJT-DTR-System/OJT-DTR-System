@@ -11,10 +11,41 @@ use Carbon\CarbonImmutable;
 class ScannerKioskService
 {
     /**
+     * Resolve the secret scanner kiosk code (from SCANNER_KIOSK_CODE or deterministic APP_KEY HMAC).
+     */
+    public function getKioskCode(): string
+    {
+        $configured = trim((string) config('scanner.kiosk_code', ''));
+        if ($configured !== '') {
+            return $configured;
+        }
+
+        return substr(
+            hash_hmac('sha256', 'dswd-ojt-scanner-kiosk-v1', (string) config('app.key')),
+            0,
+            24,
+        );
+    }
+
+    /**
+     * Constant-time check for a provided scanner access code.
+     */
+    public function isValidKioskCode(?string $code): bool
+    {
+        $trimmed = trim((string) $code);
+        if ($trimmed === '') {
+            return false;
+        }
+
+        return hash_equals($this->getKioskCode(), $trimmed);
+    }
+
+    /**
      * Return the fixed, always-active kiosk scanner status (no expiry) with latest QR scan timestamp.
      *
      * @return array{
      *     status: 'active',
+     *     kiosk_code: string,
      *     created_at: null,
      *     expires_at: null,
      *     last_used_at: ?CarbonImmutable,
@@ -32,6 +63,7 @@ class ScannerKioskService
 
         return [
             'status' => 'active',
+            'kiosk_code' => $this->getKioskCode(),
             'created_at' => null,
             'expires_at' => null,
             'last_used_at' => $lastScan?->recorded_at

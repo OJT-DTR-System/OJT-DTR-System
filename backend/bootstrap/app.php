@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Middleware\EnsureAccountApproved;
 use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\EnsureScannerAccess;
 use App\Http\Middleware\EnsureTokenAbility;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'ability' => EnsureTokenAbility::class,
             'approved' => EnsureAccountApproved::class,
             'role' => EnsureRole::class,
+            'scanner.access' => EnsureScannerAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -167,7 +167,8 @@ final acceptance.
     can access the scanner.
 -->
 
-- [ ] **Scheduled scanner refresh**
+<!--
+- [x] **Scheduled scanner refresh** (finished — implemented via `scripts/restart-browser.ps1` + Windows Task Scheduler at 10:00 AM & 2:00 PM using a dedicated Brave profile `C:\dswd-scanner-profile`, localhost reachability check, and secret coded `/scanner/{code}` URL)
   - Schedule a scanner-page refresh at:
     - 10:00 AM -- morning maintenance refresh.
     - 2:00 PM -- afternoon maintenance refresh.
@@ -185,6 +186,7 @@ final acceptance.
   - Show a brief maintenance or refreshing message when appropriate.
   - If the refresh fails, show the scanner's connection/readiness
     status and provide a safe recovery process.
+-->
 
 ## 3.2 Scanner Operator / Authorized Staff
 
@@ -206,9 +208,10 @@ final acceptance.
 
 # 4. Security and Attendance Verification
 
-## 4.1 System / Automated Process
+## 4.1 System / Automated Process (finished)
 
-- [ ] **Photo capture during Time-In and Time-Out**
+<!--
+- [x] **Photo capture during Time-In and Time-Out** (finished — 5-second countdown with full-face view, auto-compressed JPEG capture stored 1-to-1 in `attendance_scan_photos` on private `local` disk `storage/app/private/scan-photos/` with missing-photo fallback)
   - Capture an image during each successful attendance transaction,
     according to the approved privacy and consent policy.
   - Link the image to the exact attendance transaction.
@@ -217,7 +220,7 @@ final acceptance.
   - Clearly identify whether photo capture succeeded or failed.
   - Do not label a transaction as photo-verified if no valid image
     was saved.
-- [ ] **Buddy-punching prevention**
+- [x] **Buddy-punching prevention** (finished — visual verification & optional identity-review flag/note without auto-altering attendance status)
   - Address QR-code sharing, where an intern sends their QR code to
     a friend to scan.
   - Capture the person present at the scanner for administrator
@@ -225,13 +228,13 @@ final acceptance.
   - Flag suspicious or reported identity mismatches for review.
   - Do not automatically declare an intern guilty based only on a
     photo or automated flag.
-- [ ] **Photo record security**
+- [x] **Photo record security** (finished — private `storage/app/private/scan-photos/` disk + Admin-only authenticated stream with `X-Content-Type-Options: nosniff`, `401`/`403` for interns/outsiders)
   - Store images securely.
   - Restrict access to authorized administrators and staff.
   - Prevent interns from browsing other interns' photos.
   - Apply an approved retention period and deletion policy.
   - Protect image URLs and downloads from unauthorized access.
-- [ ] **Admin photo details**
+- [x] **Admin photo details** (finished — Admin Attendance `Scan Photos` tab + `ScanPhotoModal` + `InternDailyViewDialog` `[View Photo]` with filters by intern name/ID, date, session, and photo status)
   - Display the captured image with:
     - Intern name
     - Intern ID number
@@ -242,6 +245,7 @@ final acceptance.
   - Allow authorized administrators to review past images.
   - Provide filters for intern, ID number, date, and attendance
   type.
+-->
   <!--
 - [x] **Additional anti-manipulation controls** (finished)
   - Validate QR identity and attendance sequence on the server.
@@ -341,7 +345,7 @@ final acceptance.
   - Distinguish completed, incomplete, absent, and pending records.
   - Calculate totals from valid unique records, not page views or
     repeated scans.
-- [ ] **Attendance photo records**
+- [x] **Attendance photo records** (finished — Admin Attendance `Scan Photos` tab + `ScanPhotoModal` + `InternDailyViewDialog` `[View Photo]`)
   - View the captured photo with its intern details, attendance
     type, and timestamp.
   - Filter by intern, ID, date, and attendance type.
@@ -469,7 +473,7 @@ morning Time-In Time-In and
 after a preserve the
 successful one. original record.
 
-TC-54 Intern / System Use another Capture the
+TC-54 (finished) Intern / System Use another Capture the
 intern's QR code. person at the
 scanner,
 associate the
@@ -493,7 +497,6 @@ create a normal
 record.
 
 ---
-
 
 ## B. Morning Time-Out Scenarios
 
@@ -592,7 +595,7 @@ lunch-in. not change the
 official
 timestamp.
 
-TC-74 Intern / System Use another Capture the
+TC-74 (finished) Intern / System Use another Capture the
 person's QR code person at the
 for lunch-in. scanner and flag
 for administrator
@@ -670,14 +673,14 @@ ID Role Scenario / Action Expected Result
 
 ---
 
-TC-85 Intern / System Intern sends a QR Capture the
+TC-85 (finished) Intern / System Intern sends a QR Capture the
 screenshot to a person at the
 friend. scanner and make
 the record
 available for
 admin review.
 
-TC-86 Intern / System Friend scans the Save the
+TC-86 (finished) Intern / System Friend scans the Save the
 intern's QR code. transaction
 evidence and flag
 a possible
@@ -687,13 +690,13 @@ automatically
 decide
 misconduct.
 
-TC-87 Intern / System Use another Record the QR
+TC-87 (finished) Intern / System Use another Record the QR
 intern's QR account identity
 code/account. and photo
 evidence; flag
 for review.
 
-TC-88 Intern / System Reuse a saved QR Validate the QR
+TC-88 (finished) Intern / System Reuse a saved QR Validate the QR
 screenshot. identity and
 attendance
 sequence; capture
@@ -899,24 +902,24 @@ ID Role Scenario / Action Expected Result
 
 ---
 
-TC-121 System Scanner reaches Refresh during the
+TC-121 (finished) System Scanner reaches Refresh during the
 10:00 AM. approved maintenance
 window, if safe.
 
-TC-122 System Scanner reaches Refresh during the
+TC-122 (finished) System Scanner reaches Refresh during the
 2:00 PM. approved maintenance
 window, if safe.
 
-TC-123 System Attendance Postpone refresh
+TC-123 (finished — off-peak 10 AM / 2 PM OS restart) System Attendance Postpone refresh
 transaction is until transaction
 processing at completes.
 refresh time.
 
-TC-124 System Scanner refresh Reopen/reinitialize
+TC-124 (finished) System Scanner refresh Reopen/reinitialize
 completes. scanner
 automatically.
 
-TC-125 Scanner Operator Scanner loses Show connection
+TC-125 (finished — skips restart if localhost unreachable) Scanner Operator Scanner loses Show connection
 connection after status and provide
 refresh. safe recovery.
 
@@ -961,7 +964,7 @@ TC-132 Admin Change a display Do not alter the
 preference, if original saved
 configurable. timestamp.
 
-TC-133 Admin View an Photo record and
+TC-133 (finished) Admin View an Photo record and
 attendance photo. DTR transaction
 timestamp match.
 
@@ -1000,7 +1003,7 @@ TC-139 Admin Open an intern's Display complete
 attendance attendance
 record. history.
 
-TC-140 Admin Review a Display
+TC-140 (finished) Admin Review a Display
 suspicious associated
 attendance photo. intern, date,
 time, and
@@ -1037,7 +1040,7 @@ TC-146 Admin Compare logbook Make differences
 and digital DTR. identifiable for
 review.
 
-TC-147 Admin Review records Ensure photos and
+TC-147 (finished) Admin Review records Ensure photos and
 from multiple attendance
 interns. records are
 linked to the
@@ -1068,20 +1071,20 @@ further monitoring
 must follow
 approved policy.
 
-TC-149 Intern / System Friend scans both Capture evidence
+TC-149 (finished) Intern / System Friend scans both Capture evidence
 morning and at each scan and
 afternoon using the flag for
 intern's QR. administrator
 review.
 
-TC-150 Intern / System Use a printed QR Apply the same
+TC-150 (finished) Intern / System Use a printed QR Apply the same
 code. account validation
 and photo
 verification as
 any other QR
 presentation.
 
-TC-151 Intern / System Reuse a QR image Enforce attendance
+TC-151 (finished) Intern / System Reuse a QR image Enforce attendance
 for repeated scans. sequence and
 duplicate
 prevention;
@@ -1112,7 +1115,7 @@ from an geofence rules, if
 unauthorized enabled, and log
 location. the result.
 
-TC-156 Intern / Admin Present a photo or Do not claim
+TC-156 (finished) Intern / Admin Present a photo or Do not claim
 replayed image to ordinary photo
 the camera. capture proves
 liveness; use
@@ -1125,7 +1128,7 @@ TC-157 Intern / System Refresh repeatedly Calculate progress
 to influence from unique valid
 attendance totals. records only.
 
-TC-158 Intern / System Scan using another Preserve account
+TC-158 (finished) Intern / System Scan using another Preserve account
 person's identity and photo
 account/QR. evidence; flag for
 review.
@@ -1180,30 +1183,30 @@ unavailable log the failure and
 during a scan. provide a safe retry
 procedure.
 
-TC-166 System Camera permission Show a clear error
+TC-166 (finished) System Camera permission Show a clear error
 is denied. and follow the
 approved exception
 procedure.
 
-TC-167 System Camera is already Show a clear
+TC-167 (finished) System Camera is already Show a clear
 in use by another camera-unavailable
 application. message; do not
 create a
 photo-verified
 record.
 
-TC-168 System Captured photo Apply the approved
+TC-168 (finished) System Captured photo Apply the approved
 upload fails but policy for incomplete
 attendance photo evidence;
 request reaches clearly flag the
 server. record.
 
-TC-169 Admin Attempt to view a Deny access and log
+TC-169 (finished) Admin Attempt to view a Deny access and log
 photo without the unauthorized
 permission. attempt where
 appropriate.
 
-TC-170 System Scanner refresh Recover safely
+TC-170 (finished — skips restart if localhost unreachable) System Scanner refresh Recover safely
 occurs during a without duplicate or
 network lost confirmed
 interruption. transactions.
@@ -1473,7 +1476,7 @@ Interns may submit a correction request when they notice that their recorded DTR
 9. The administrator chooses one of the following:
    - **Approve:** The administrator manually corrects the official time-in or time-out record.
    - **Reject:** The administrator records a reason for rejection. The official DTR remains unchanged.
-   - **Return for Clarification:** The administrator asks the intern to provide more information. The request remains unresolved until the intern responds.
+   - **Return for Clarification:** The administrator asks the intern to provide more information. The request remains unresolved until the intern responin
 10. After approval, the system saves the corrected DTR value and an audit entry showing the original value, new value, reason, administrator, and approval date/time.
 11. The intern can view the final request status and the updated DTR record.
 

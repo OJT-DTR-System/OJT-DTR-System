@@ -1,6 +1,8 @@
 import type { CameraDevice } from "html5-qrcode";
 import {
   AlertTriangle,
+  Camera,
+  CheckCircle2,
   Maximize2,
   Minimize2,
   QrCode,
@@ -10,8 +12,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams } from "react-router-dom";
 import dswdSquareLogo from "@/assets/dswd-ojt-dtr-logo.svg";
-import { LoadingWave } from "@/components/Loader/LoadingAnimation";
+import {
+  LoadingAnimation,
+  LoadingWave,
+} from "@/components/Loader/LoadingAnimation";
+import { StatusErrorPage } from "@/components/status_code_errors/StatusErrorPage";
 import { ApiError } from "@/lib/api/errors";
 import { scannerApi } from "@/lib/api/endpoints/scanner";
 import type { ScanResultState } from "@/types/scanner";
@@ -34,10 +41,29 @@ import {
   getAnchoredServerDate,
   useKioskSession,
 } from "./hooks/useKioskSession";
-import { playScanFeedbackTone, type FeedbackTone } from "./utils/feedbackAudio";
+import {
+  playCountdownTick,
+  playScanFeedbackTone,
+  playShutterCue,
+  type FeedbackTone,
+} from "./utils/feedbackAudio";
 
 const AUTO_RESET_MS = 15_000;
 const SAME_TOKEN_DEBOUNCE_MS = 2500;
+const DEFAULT_PHOTO_COUNTDOWN_SECONDS = 5;
+const DEFAULT_PHOTO_COUNTDOWN_TICK_MS = 1000;
+
+type PhotoCaptureState =
+  | { phase: "idle" }
+  | {
+      phase: "countdown";
+      secondsLeft: number;
+      totalSeconds: number;
+      scanId: number;
+    }
+  | { phase: "uploading"; scanId: number }
+  | { phase: "captured" }
+  | { phase: "missing"; reason: string };
 
 function toneForResultState(state: ScanResultState): FeedbackTone {
   if (state === "success") return "success";
@@ -66,20 +92,51 @@ export interface ScannerPageProps {
   autoResetMs?: number;
   /** Disable live camera initialization (useful for tests). */
   disableCamera?: boolean;
+  /** Override 3-second photo capture countdown length (useful for tests). */
+  photoCountdownSeconds?: number;
+  /** Override per-second countdown tick duration in ms (useful for tests). */
+  photoCountdownTickMs?: number;
+  /** Override webcam frame capture function (useful for tests). */
+  onCapturePhoto?: () => Promise<Blob | null>;
 }
 
 export function ScannerPage({
   autoResetMs = AUTO_RESET_MS,
   disableCamera = false,
+  photoCountdownSeconds = DEFAULT_PHOTO_COUNTDOWN_SECONDS,
+  photoCountdownTickMs = DEFAULT_PHOTO_COUNTDOWN_TICK_MS,
+  onCapturePhoto,
 }: ScannerPageProps) {
+  const { code: kioskCode } = useParams<{ code?: string }>();
   const [status, setStatus] = useState<KioskStatus>({ kind: "ready" });
+  const [photoCapture, setPhotoCapture] = useState<PhotoCaptureState>({
+    phase: "idle",
+  });
+  const [showShutterFlash, setShowShutterFlash] = useState(false);
   const [cameras, setCameras] = useState<CameraDevice[]>([]);
   const [selectedCameraId, setSelectedCameraId] = useState("");
   const [scanSeq, setScanSeq] = useState(0);
 
   const resetTimerRef = useRef<number | null>(null);
+  const countdownTimerRef = useRef<number | null>(null);
+  const shutterTimerRef = useRef<number | null>(null);
+  const photoRunIdRef = useRef(0);
+  const cameraCaptureRef = useRef<(() => Promise<Blob | null>) | null>(null);
   const isBusyRef = useRef(false);
   const lastScannedRef = useRef<{ token: string; at: number } | null>(null);
+
+  const clearPhotoTimers = useCallback(() => {
+    photoRunIdRef.current += 1;
+    if (countdownTimerRef.current !== null) {
+      window.clearTimeout(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    if (shutterTimerRef.current !== null) {
+      window.clearTimeout(shutterTimerRef.current);
+      shutterTimerRef.current = null;
+    }
+    setShowShutterFlash(false);
+  }, []);
 
   const clearResetTimer = useCallback(() => {
     if (resetTimerRef.current !== null) {
@@ -90,10 +147,12 @@ export function ScannerPage({
 
   const resetToReady = useCallback(() => {
     clearResetTimer();
+    clearPhotoTimers();
     isBusyRef.current = false;
     lastScannedRef.current = null;
+    setPhotoCapture({ phase: "idle" });
     setStatus({ kind: "ready" });
-  }, [clearResetTimer]);
+  }, [clearPhotoTimers, clearResetTimer]);
 
   const {
     activeSchedule,
@@ -101,16 +160,21 @@ export function ScannerPage({
     handleToggleFullscreen,
     isBootstrapConnectionError,
     isBootstrapFetching,
+    isBootstrapPending,
     isBootstrapReady,
     isFullscreen,
+    isInvalidKioskCode,
     isOnline,
     refetchBootstrap,
     serverTimeAnchor,
-  } = useKioskSession();
+  } = useKioskSession(kioskCode);
 
   useEffect(() => {
-    return () => clearResetTimer();
-  }, [clearResetTimer]);
+    return () => {
+      clearResetTimer();
+      clearPhotoTimers();
+    };
+  }, [clearPhotoTimers, clearResetTimer]);
 
   /* Start the auto-reset timeout back to Ready state */
   const scheduleAutoReset = useCallback(
@@ -121,6 +185,102 @@ export function ScannerPage({
       }, durationMs);
     },
     [autoResetMs, clearResetTimer, resetToReady],
+  );
+
+  /* Run the 3-second countdown, grab a compressed JPEG snapshot, and upload it for the scan */
+  const startPhotoCaptureFlow = useCallback(
+    (scanId: number) => {
+      clearPhotoTimers();
+      const runId = photoRunIdRef.current;
+      const totalSeconds = Math.max(1, photoCountdownSeconds);
+
+      const finishCapture = async () => {
+        if (runId !== photoRunIdRef.current) return;
+
+        playShutterCue();
+        setShowShutterFlash(true);
+        shutterTimerRef.current = window.setTimeout(() => {
+          setShowShutterFlash(false);
+        }, 180);
+        setPhotoCapture({ phase: "uploading", scanId });
+
+        try {
+          const captureFn = onCapturePhoto ?? cameraCaptureRef.current;
+          const blob = captureFn ? await captureFn() : null;
+          if (runId !== photoRunIdRef.current) return;
+
+          if (!blob) {
+            await scannerApi
+              .reportMissingPhoto(
+                scanId,
+                "Camera frame unavailable during capture.",
+                kioskCode,
+              )
+              .catch(() => {});
+            if (runId !== photoRunIdRef.current) return;
+            setPhotoCapture({
+              phase: "missing",
+              reason: "Camera frame unavailable — attendance is still saved.",
+            });
+          } else {
+            await scannerApi.uploadPhoto(scanId, blob, kioskCode);
+            if (runId !== photoRunIdRef.current) return;
+            setPhotoCapture({ phase: "captured" });
+          }
+        } catch {
+          if (runId !== photoRunIdRef.current) return;
+          await scannerApi
+            .reportMissingPhoto(
+              scanId,
+              "Photo upload failed at kiosk.",
+              kioskCode,
+            )
+            .catch(() => {});
+          if (runId !== photoRunIdRef.current) return;
+          setPhotoCapture({
+            phase: "missing",
+            reason: "Photo upload failed — attendance is still saved.",
+          });
+        } finally {
+          if (runId === photoRunIdRef.current) {
+            isBusyRef.current = false;
+            scheduleAutoReset(autoResetMs);
+          }
+        }
+      };
+
+      const tick = (remaining: number) => {
+        if (runId !== photoRunIdRef.current) return;
+
+        if (remaining <= 0) {
+          void finishCapture();
+          return;
+        }
+
+        setPhotoCapture({
+          phase: "countdown",
+          secondsLeft: remaining,
+          totalSeconds,
+          scanId,
+        });
+        playCountdownTick();
+
+        countdownTimerRef.current = window.setTimeout(() => {
+          tick(remaining - 1);
+        }, photoCountdownTickMs);
+      };
+
+      tick(totalSeconds);
+    },
+    [
+      autoResetMs,
+      clearPhotoTimers,
+      kioskCode,
+      onCapturePhoto,
+      photoCountdownSeconds,
+      photoCountdownTickMs,
+      scheduleAutoReset,
+    ],
   );
 
   /* Allow Esc (always) or Space/Enter (when not focused on a header control) to dismiss feedback */
@@ -167,17 +327,30 @@ export function ScannerPage({
       isBusyRef.current = true;
       lastScannedRef.current = { token, at: Date.now() };
       clearResetTimer();
+      clearPhotoTimers();
+      setPhotoCapture({ phase: "idle" });
       setStatus({ kind: "processing" });
 
       try {
-        const result = await scannerApi.scan(token);
+        const result = await scannerApi.scan(token, kioskCode);
         setScanSeq((seq) => seq + 1);
         setStatus({ kind: "result", result });
         playScanFeedbackTone(toneForResultState(result.state));
 
-        // Allow another intern's QR to immediately replace the 15s profile card
-        isBusyRef.current = false;
-        scheduleAutoReset(autoResetMs);
+        const captureFn = onCapturePhoto ?? cameraCaptureRef.current;
+        const shouldCapturePhoto =
+          result.state === "success" &&
+          typeof result.scan_id === "number" &&
+          Boolean(captureFn);
+
+        if (shouldCapturePhoto && result.scan_id !== null) {
+          // Keep scanner paused during the 3-second photo countdown so the next intern doesn't scan early
+          startPhotoCaptureFlow(result.scan_id);
+        } else {
+          // Allow another intern's QR to immediately replace the 15s profile card
+          isBusyRef.current = false;
+          scheduleAutoReset(autoResetMs);
+        }
       } catch (err) {
         const message =
           err instanceof ApiError
@@ -191,7 +364,15 @@ export function ScannerPage({
         scheduleAutoReset(autoResetMs);
       }
     },
-    [autoResetMs, clearResetTimer, scheduleAutoReset],
+    [
+      autoResetMs,
+      clearPhotoTimers,
+      clearResetTimer,
+      kioskCode,
+      onCapturePhoto,
+      scheduleAutoReset,
+      startPhotoCaptureFlow,
+    ],
   );
 
   const handleCamerasLoaded = useCallback((loaded: CameraDevice[]) => {
@@ -205,8 +386,11 @@ export function ScannerPage({
     [handleScanToken],
   );
 
+  const isPhotoCaptureActive =
+    photoCapture.phase === "countdown" || photoCapture.phase === "uploading";
   const isPaused =
     status.kind === "processing" ||
+    isPhotoCaptureActive ||
     !isOnline ||
     clockAlert?.kind === "unavailable";
   const panelDataState =
@@ -241,6 +425,21 @@ export function ScannerPage({
           : viewfinderTone === "success"
             ? "ring-2 ring-[var(--status-success)]/80 border-[var(--status-success)]/50"
             : "border-[var(--kiosk-border)]";
+
+  /* Hold scanner UI and camera until a coded kiosk URL is verified by the backend */
+  if (kioskCode && isBootstrapPending) {
+    return <LoadingAnimation fullScreen label="Verifying scanner link..." />;
+  }
+
+  if (isInvalidKioskCode) {
+    return (
+      <StatusErrorPage
+        status={403}
+        title="Invalid Scanner Link"
+        description="The scanner URL you entered is invalid or has been modified. Please ask your DSWD Administrator for the official scanner link."
+      />
+    );
+  }
 
   return (
     <div className="relative flex min-h-dvh w-full flex-col bg-[var(--kiosk-bg)] text-white select-none md:h-dvh md:overflow-hidden">
@@ -393,7 +592,54 @@ export function ScannerPage({
                 onCamerasLoaded={handleCamerasLoaded}
                 selectedCameraId={selectedCameraId}
                 feedbackTone={viewfinderTone}
+                captureRef={cameraCaptureRef}
+                hideViewfinder={isPhotoCaptureActive}
               />
+            )}
+
+            {/* Brief white shutter flash when webcam photo is captured */}
+            {showShutterFlash && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-20 bg-white/75 transition-opacity duration-150"
+              />
+            )}
+
+            {/* Standing-distance 5-second countdown overlay prompting intern to stay steady & face camera */}
+            {photoCapture.phase === "countdown" && (
+              <div
+                role="status"
+                aria-live="assertive"
+                data-testid="photo-countdown-overlay"
+                className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-end bg-gradient-to-t from-slate-950/75 via-transparent to-transparent p-5 text-center sm:p-6"
+              >
+                <div className="flex size-20 items-center justify-center rounded-full border-4 border-emerald-400 bg-slate-950/85 text-4xl font-extrabold tabular-nums text-white shadow-xl sm:size-24 sm:text-5xl">
+                  {photoCapture.secondsLeft}
+                </div>
+                <div className="mt-3 rounded-2xl border border-emerald-400/50 bg-slate-950/90 px-4 py-2.5 shadow-lg">
+                  <p className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-200 sm:text-base">
+                    <Camera className="size-4 shrink-0" aria-hidden="true" />
+                    <span>Stay steady and look at the camera</span>
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-300 sm:text-sm">
+                    Capturing photo in {photoCapture.secondsLeft}s...
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {photoCapture.phase === "uploading" && (
+              <div
+                role="status"
+                aria-live="polite"
+                data-testid="photo-uploading-overlay"
+                className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/35 p-4 text-center"
+              >
+                <div className="inline-flex items-center gap-2 rounded-full border border-sky-400/50 bg-slate-950/90 px-4 py-2 text-sm font-semibold text-sky-200 shadow-lg">
+                  <Camera className="size-4 animate-pulse" aria-hidden="true" />
+                  <span>Saving photo...</span>
+                </div>
+              </div>
             )}
 
             {/* Floating viewfinder status pill */}
@@ -436,7 +682,7 @@ export function ScannerPage({
               </div>
             )}
 
-            {isOnline && status.kind === "result" && (
+            {isOnline && status.kind === "result" && !isPhotoCaptureActive && (
               <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center sm:bottom-4 2xl:bottom-6">
                 <div className="inline-flex items-center gap-2 rounded-full border border-[var(--kiosk-border-strong)] bg-[var(--kiosk-surface)]/90 px-3 py-1 text-[var(--kiosk-text-bright)] sm:px-3.5 sm:py-1.5 lg:px-4 lg:py-2 2xl:px-5 2xl:py-2.5">
                   <span
@@ -588,7 +834,8 @@ export function ScannerPage({
                       {getManilaGreeting(
                         status.result.recorded_at
                           ? new Date(status.result.recorded_at)
-                          : (getAnchoredServerDate(serverTimeAnchor) ?? undefined),
+                          : (getAnchoredServerDate(serverTimeAnchor) ??
+                              undefined),
                       )}
                     </p>
                   )}
@@ -608,18 +855,72 @@ export function ScannerPage({
                 </div>
 
                 {/* Advisory warning banner for flagged scans (TC-62 / TC-64) */}
+                {status.result.state === "success" && status.result.warning && (
+                  <div
+                    role="alert"
+                    data-testid="scanner-warning-banner"
+                    className="mt-3 flex w-full items-start gap-2 rounded-xl border border-[var(--status-warning)]/40 bg-[var(--status-warning)]/15 px-3 py-2 text-left text-xs leading-relaxed text-[var(--kiosk-warning-text)]"
+                  >
+                    <AlertTriangle
+                      className="mt-0.5 size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>{status.result.warning}</span>
+                  </div>
+                )}
+
+                {/* Live photo capture status pill (countdown -> saving -> captured / missing fallback) */}
                 {status.result.state === "success" &&
-                  status.result.warning && (
+                  photoCapture.phase !== "idle" && (
                     <div
-                      role="alert"
-                      data-testid="scanner-warning-banner"
-                      className="mt-3 flex w-full items-start gap-2 rounded-xl border border-[var(--status-warning)]/40 bg-[var(--status-warning)]/15 px-3 py-2 text-left text-xs leading-relaxed text-[var(--kiosk-warning-text)]"
+                      data-testid="scanner-photo-status"
+                      className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold sm:text-sm ${
+                        photoCapture.phase === "captured"
+                          ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200"
+                          : photoCapture.phase === "missing"
+                            ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
+                            : "border-sky-400/40 bg-sky-500/15 text-sky-200"
+                      }`}
                     >
-                      <AlertTriangle
-                        className="mt-0.5 size-4 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>{status.result.warning}</span>
+                      {photoCapture.phase === "countdown" && (
+                        <>
+                          <Camera
+                            className="size-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            Stay steady &amp; look at camera — Capturing in{" "}
+                            {photoCapture.secondsLeft}s...
+                          </span>
+                        </>
+                      )}
+                      {photoCapture.phase === "uploading" && (
+                        <>
+                          <Camera
+                            className="size-4 shrink-0 animate-pulse"
+                            aria-hidden="true"
+                          />
+                          <span>Saving compressed photo...</span>
+                        </>
+                      )}
+                      {photoCapture.phase === "captured" && (
+                        <>
+                          <CheckCircle2
+                            className="size-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>Photo Captured ✓</span>
+                        </>
+                      )}
+                      {photoCapture.phase === "missing" && (
+                        <>
+                          <AlertTriangle
+                            className="size-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>Attendance Saved — Photo Missing</span>
+                        </>
+                      )}
                     </div>
                   )}
 
@@ -703,44 +1004,44 @@ export function ScannerPage({
 
           {/* Pinned footer action for normal results & errors */}
           {(status.kind === "result" || status.kind === "network_error") && (
-              <div className="shrink-0 border-t border-[var(--kiosk-border)] px-4 py-2.5 sm:px-5 sm:py-3 2xl:px-6 2xl:py-3.5">
-                <button
-                  type="button"
-                  onClick={resetToReady}
-                  className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--kiosk-border-strong)] bg-white/10 px-4 text-xs font-medium text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:text-sm xl:h-11 xl:text-base 2xl:h-12"
-                >
-                  <RotateCcw className="size-4" aria-hidden="true" />
-                  {status.kind === "network_error"
-                    ? "Return to Ready"
-                    : "Scan Next Now"}
-                </button>
-              </div>
-            )}
+            <div className="shrink-0 border-t border-[var(--kiosk-border)] px-4 py-2.5 sm:px-5 sm:py-3 2xl:px-6 2xl:py-3.5">
+              <button
+                type="button"
+                onClick={resetToReady}
+                className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--kiosk-border-strong)] bg-white/10 px-4 text-xs font-medium text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:text-sm xl:h-11 xl:text-base 2xl:h-12"
+              >
+                <RotateCcw className="size-4" aria-hidden="true" />
+                {status.kind === "network_error"
+                  ? "Return to Ready"
+                  : "Scan Next Now"}
+              </button>
+            </div>
+          )}
 
           {/* Bottom auto-reset countdown bar on the right panel for normal results & errors */}
           {(status.kind === "result" || status.kind === "network_error") && (
-              <div className="absolute inset-x-0 bottom-0 h-1 bg-[var(--kiosk-border)]">
-                <div
-                  key={`bar-${scanSeq}`}
-                  data-testid="scanner-countdown-bar"
-                  className={`animate-scan-countdown h-full w-full ${
-                    status.kind === "network_error"
-                      ? "bg-[var(--status-danger)]"
-                      : status.result.state === "success"
-                        ? "bg-[var(--status-success)]"
-                        : status.result.state === "completed"
-                          ? "bg-[var(--status-info)]"
-                          : status.result.state === "duplicate" ||
-                              status.result.state === "invalid_time"
-                            ? "bg-[var(--status-warning)]"
-                            : "bg-[var(--status-danger)]"
-                  }`}
-                  style={{
-                    animationDuration: `${autoResetMs}ms`,
-                  }}
-                />
-              </div>
-            )}
+            <div className="absolute inset-x-0 bottom-0 h-1 bg-[var(--kiosk-border)]">
+              <div
+                key={`bar-${scanSeq}`}
+                data-testid="scanner-countdown-bar"
+                className={`animate-scan-countdown h-full w-full ${
+                  status.kind === "network_error"
+                    ? "bg-[var(--status-danger)]"
+                    : status.result.state === "success"
+                      ? "bg-[var(--status-success)]"
+                      : status.result.state === "completed"
+                        ? "bg-[var(--status-info)]"
+                        : status.result.state === "duplicate" ||
+                            status.result.state === "invalid_time"
+                          ? "bg-[var(--status-warning)]"
+                          : "bg-[var(--status-danger)]"
+                }`}
+                style={{
+                  animationDuration: `${autoResetMs}ms`,
+                }}
+              />
+            </div>
+          )}
         </aside>
       </main>
     </div>

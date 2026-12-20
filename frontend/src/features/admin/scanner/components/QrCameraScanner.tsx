@@ -1,6 +1,43 @@
 import { Html5Qrcode, type CameraDevice } from "html5-qrcode";
 import { Camera, CameraOff, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from "react";
+
+const MAX_CAPTURE_WIDTH = 640;
+const PRIMARY_JPEG_QUALITY = 0.75;
+const FALLBACK_JPEG_QUALITY = 0.6;
+const TARGET_MAX_BYTES = 180 * 1024;
+
+/* Encode a canvas to a compressed JPEG blob with a secondary lower-quality pass if needed */
+function canvasToCompressedJpeg(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob(
+      (primary) => {
+        if (!primary) {
+          resolve(null);
+          return;
+        }
+        if (primary.size <= TARGET_MAX_BYTES) {
+          resolve(primary);
+          return;
+        }
+        canvas.toBlob(
+          (smaller) => resolve(smaller ?? primary),
+          "image/jpeg",
+          FALLBACK_JPEG_QUALITY,
+        );
+      },
+      "image/jpeg",
+      PRIMARY_JPEG_QUALITY,
+    );
+  });
+}
 
 export type ViewfinderTone =
   | "idle"
@@ -17,6 +54,8 @@ interface QrCameraScannerProps {
   selectedCameraId?: string;
   retrySignal?: number;
   feedbackTone?: ViewfinderTone;
+  captureRef?: MutableRefObject<(() => Promise<Blob | null>) | null>;
+  hideViewfinder?: boolean;
 }
 
 type CameraStatus =
@@ -33,6 +72,8 @@ export function QrCameraScanner({
   selectedCameraId: externalCameraId = "",
   retrySignal = 0,
   feedbackTone = "idle",
+  captureRef,
+  hideViewfinder = false,
 }: QrCameraScannerProps) {
   const readerId = `qr-reader-${useId().replace(/:/g, "")}`;
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -59,6 +100,35 @@ export function QrCameraScanner({
   useEffect(() => {
     onCamerasLoadedRef.current = onCamerasLoaded;
   }, [onCamerasLoaded]);
+
+  /* Expose an imperative compressed JPEG snapshot helper from the live webcam <video> element */
+  useEffect(() => {
+    if (!captureRef) return;
+
+    captureRef.current = async (): Promise<Blob | null> => {
+      const video = containerRef.current?.querySelector("video");
+      if (!video || video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+        return null;
+      }
+
+      const scale = Math.min(1, MAX_CAPTURE_WIDTH / video.videoWidth);
+      const width = Math.max(1, Math.round(video.videoWidth * scale));
+      const height = Math.max(1, Math.round(video.videoHeight * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+
+      ctx.drawImage(video, 0, 0, width, height);
+      return canvasToCompressedJpeg(canvas);
+    };
+
+    return () => {
+      captureRef.current = null;
+    };
+  }, [captureRef]);
 
   /* Serialize scanner teardown so StrictMode remounts and camera switches never collide */
   const stopScanner = useCallback((): Promise<void> => {
@@ -248,7 +318,7 @@ export function QrCameraScanner({
       />
 
       {/* Minimal viewfinder HUD: lightweight flat scrim cutout, crisp SVG corners, and scan beam */}
-      {cameraStatus === "active" && (
+      {cameraStatus === "active" && !hideViewfinder && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
           <div className="relative aspect-square size-[clamp(11rem,58cqmin,30rem)] max-h-[68%] max-w-[68%] overflow-hidden rounded-2xl outline-[100vmax] outline-[var(--kiosk-surface)]/50 [container-type:size]">
             {/* Crisp corner brackets tinted by active scan outcome for standing-distance clarity */}

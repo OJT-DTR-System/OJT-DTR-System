@@ -27,6 +27,7 @@ class AttendanceCorrectionRequestResource extends JsonResource
 
         return [
             'id' => $this->id,
+            'reference_number' => $this->reference_number,
             'intern_profile_id' => $this->intern_profile_id,
             'intern' => $this->whenLoaded('internProfile', function (): array {
                 $intern = $this->internProfile;
@@ -52,6 +53,7 @@ class AttendanceCorrectionRequestResource extends JsonResource
                 : null,
             'reason' => $this->reason,
             'status' => $this->status->value,
+            'status_label' => $this->status->label(),
             'admin_notes' => $this->admin_notes,
             'reviewed_by' => $this->reviewed_by,
             'reviewer' => $this->whenLoaded('reviewer', fn (): ?array => $this->reviewer !== null ? [

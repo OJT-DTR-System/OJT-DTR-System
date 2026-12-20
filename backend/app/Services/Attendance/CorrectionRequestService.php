@@ -114,6 +114,11 @@ class CorrectionRequestService
                 'status' => CorrectionRequestStatus::Pending,
             ]);
 
+            $year = CarbonImmutable::now('Asia/Manila')->format('Y');
+            $request->update([
+                'reference_number' => sprintf('CR-%s-%04d', $year, $request->id),
+            ]);
+
             return $request->load('reviewer:id,name');
         });
     }
@@ -141,7 +146,22 @@ class CorrectionRequestService
                 ]);
             }
 
-            $locked->delete();
+            $oldStatus = $locked->status->value;
+            $locked->update([
+                'status' => CorrectionRequestStatus::Cancelled,
+            ]);
+
+            $this->auditLogger->log(
+                actor: $user,
+                action: 'attendance.correction_request_cancelled',
+                subject: $locked,
+                oldValues: ['status' => $oldStatus],
+                newValues: [
+                    'status' => CorrectionRequestStatus::Cancelled->value,
+                    'reference_number' => $locked->reference_number,
+                ],
+                reason: 'Intern cancelled pending correction request before admin review.',
+            );
         });
     }
 
@@ -176,16 +196,19 @@ class CorrectionRequestService
             }
         }
 
-        // Case-insensitive search across intern code and name.
+        // Case-insensitive search across reference number, intern code, and name (TC-188).
         if (! empty($filters['search'])) {
             $term = mb_strtolower(trim((string) $filters['search']));
             $like = "%{$term}%";
 
-            $query->whereHas('internProfile', function (Builder $internQuery) use ($like): void {
-                $internQuery->whereRaw('LOWER(intern_code) LIKE ?', [$like])
-                    ->orWhereRaw('LOWER(first_name) LIKE ?', [$like])
-                    ->orWhereRaw('LOWER(last_name) LIKE ?', [$like])
-                    ->orWhereHas('user', fn (Builder $userQuery) => $userQuery->whereRaw('LOWER(name) LIKE ?', [$like]));
+            $query->where(function (Builder $searchQuery) use ($like): void {
+                $searchQuery->whereRaw('LOWER(reference_number) LIKE ?', [$like])
+                    ->orWhereHas('internProfile', function (Builder $internQuery) use ($like): void {
+                        $internQuery->whereRaw('LOWER(intern_code) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(first_name) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(last_name) LIKE ?', [$like])
+                            ->orWhereHas('user', fn (Builder $userQuery) => $userQuery->whereRaw('LOWER(name) LIKE ?', [$like]));
+                    });
             });
         }
 

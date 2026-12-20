@@ -65,3 +65,63 @@ export function playScanFeedbackTone(tone: FeedbackTone): void {
     // Ignore audio errors if browser autoplay policy blocks Web Audio before user gesture.
   }
 }
+
+/* Play a gentle tick during the 3-second photo capture countdown */
+export function playCountdownTick(): void {
+  try {
+    const ctx = getSharedAudioContext()
+    if (!ctx) return
+
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {})
+    }
+
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(660, now)
+    gain.gain.setValueAtTime(0.001, now)
+    gain.gain.exponentialRampToValueAtTime(0.11, now + 0.01)
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start(now)
+    osc.stop(now + 0.1)
+  } catch {
+    // Ignore audio errors when Web Audio is unavailable.
+  }
+}
+
+/* Play a crisp camera shutter cue when the kiosk photo is captured */
+export function playShutterCue(): void {
+  try {
+    const ctx = getSharedAudioContext()
+    if (!ctx) return
+
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {})
+    }
+
+    const now = ctx.currentTime
+    const tones = [
+      { freq: 980, offset: 0, dur: 0.05, gain: 0.14 },
+      { freq: 1320, offset: 0.055, dur: 0.07, gain: 0.12 },
+    ]
+    for (const t of tones) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(t.freq, now + t.offset)
+      gain.gain.setValueAtTime(0.001, now + t.offset)
+      gain.gain.exponentialRampToValueAtTime(t.gain, now + t.offset + 0.008)
+      gain.gain.exponentialRampToValueAtTime(0.001, now + t.offset + t.dur)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(now + t.offset)
+      osc.stop(now + t.offset + t.dur + 0.02)
+    }
+  } catch {
+    // Ignore audio errors when Web Audio is unavailable.
+  }
+}

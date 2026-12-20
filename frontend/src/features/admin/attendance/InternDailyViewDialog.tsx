@@ -1,10 +1,11 @@
-import { Clock, Edit3, History, Plus, X } from 'lucide-react'
+import { Camera, Clock, Edit3, Flag, History, Plus, ShieldCheck, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatDurationMinutes, formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
 import type {
   AdminAttendanceDay,
   AdminAttendanceStatus,
+  AdminScanPhotoItem,
   AdminScanSlot,
   AttendanceSessionType,
 } from '@/types/attendance'
@@ -20,6 +21,7 @@ interface InternDailyViewDialogProps {
     session: AttendanceSessionType,
   ) => void
   onAddManualSlot: (internId: number, workDate: string, session: AttendanceSessionType) => void
+  onViewPhoto?: (item: AdminScanPhotoItem) => void
 }
 
 const SESSION_META: Array<{ key: AttendanceSessionType; label: string }> = [
@@ -50,6 +52,7 @@ export function InternDailyViewDialog({
   onClose,
   onCorrectSlot,
   onAddManualSlot,
+  onViewPhoto,
 }: InternDailyViewDialogProps) {
   if (!open || !day) return null
 
@@ -145,6 +148,30 @@ export function InternDailyViewDialog({
                               Counted as {slot.credited_time}
                             </div>
                           )}
+                          {slot.method === 'qr' && slot.photo && (
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              {slot.photo.verified_at ? (
+                                <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 text-[10px]">
+                                  <ShieldCheck className="mr-0.5 size-3" aria-hidden="true" />
+                                  Verified ✓
+                                </Badge>
+                              ) : slot.photo.has_photo ? (
+                                <Badge className="bg-sky-100 text-sky-800 hover:bg-sky-100 text-[10px]">
+                                  Photo Captured
+                                </Badge>
+                              ) : (
+                                <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 text-[10px]">
+                                  Photo Missing
+                                </Badge>
+                              )}
+                              {slot.photo.flagged_for_review && (
+                                <Badge className="bg-red-100 text-red-800 hover:bg-red-100 text-[10px]">
+                                  <Flag className="mr-0.5 size-2.5" aria-hidden="true" />
+                                  Flagged
+                                </Badge>
+                              )}
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <div className="mt-1 text-xs text-muted-foreground">Not recorded</div>
@@ -152,16 +179,49 @@ export function InternDailyViewDialog({
                     </div>
 
                     {slot ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onCorrectSlot(day, slot, key)}
-                        className="cursor-pointer shrink-0"
-                      >
-                        <Edit3 className="size-3.5" />
-                        Correct
-                      </Button>
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        {slot.method === 'qr' && onViewPhoto && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              onViewPhoto({
+                                scan_id: slot.id,
+                                work_date: day.work_date,
+                                scan_type: key,
+                                scan_type_label: label,
+                                recorded_at: slot.recorded_at,
+                                recorded_time: slot.recorded_time,
+                                attendance_status: day.status,
+                                intern: day.intern,
+                                photo_status: slot.photo?.status ?? 'missing',
+                                has_photo: slot.photo?.has_photo ?? false,
+                                captured_at: null,
+                                captured_time: null,
+                                verified_at: slot.photo?.verified_at ?? null,
+                                verified_by_name: slot.photo?.verified_by_name ?? null,
+                                flagged_for_review: slot.photo?.flagged_for_review ?? false,
+                                review_note: slot.photo?.review_note ?? null,
+                              })
+                            }
+                            className="cursor-pointer shrink-0"
+                          >
+                            <Camera className="size-3.5" aria-hidden="true" />
+                            View Photo
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onCorrectSlot(day, slot, key)}
+                          className="cursor-pointer shrink-0"
+                        >
+                          <Edit3 className="size-3.5" />
+                          Correct
+                        </Button>
+                      </div>
                     ) : (
                       <Button
                         type="button"

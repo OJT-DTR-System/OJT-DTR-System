@@ -590,4 +590,31 @@ describe('ScannerPage', () => {
     expect(screen.getByText(':01')).toBeInTheDocument()
     expect(screen.queryByText('9:00')).not.toBeInTheDocument()
   })
+
+  it('renders StatusErrorPage 403 when the scanner URL code is modified or invalid', async () => {
+    vi.spyOn(scannerApi, 'bootstrap').mockRejectedValue(
+      new ApiError(403, 'Invalid or modified scanner access code.'),
+    )
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+
+    const router = createMemoryRouter(
+      [{ path: '/scanner/:code', element: <ScannerPage disableCamera /> }],
+      { initialEntries: ['/scanner/1e68aef1e3883eb7aaf8b7d'] },
+    )
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('403')).toBeInTheDocument()
+    expect(screen.getByText('Invalid Scanner Link')).toBeInTheDocument()
+    expect(
+      screen.getByText('/scanner/1e68aef1e3883eb7aaf8b7d'),
+    ).toBeInTheDocument()
+  })
 })

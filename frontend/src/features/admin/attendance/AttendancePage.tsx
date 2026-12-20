@@ -1,16 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   AlertTriangle,
   CalendarClock,
   CalendarRange,
+  Camera,
   CheckCircle2,
   ClipboardCheck,
   Eye,
+  Flag,
   Info,
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   Upload,
   X,
 } from "lucide-react";
@@ -32,8 +35,10 @@ import { ImportLogbookDialog } from "@/features/admin/attendance/ImportLogbookDi
 import { InternDailyViewDialog } from "@/features/admin/attendance/InternDailyViewDialog";
 import { ManualAttendanceDialog } from "@/features/admin/attendance/ManualAttendanceDialog";
 import { ReviewCorrectionRequestDialog } from "@/features/admin/attendance/ReviewCorrectionRequestDialog";
+import { ScanPhotoModal } from "@/features/admin/attendance/ScanPhotoModal";
 import { arrangementsApi } from "@/lib/api/endpoints/arrangements";
 import { attendanceApi } from "@/lib/api/endpoints/attendance";
+import { scanPhotosApi } from "@/lib/api/endpoints/scanPhotos";
 import { ApiError } from "@/lib/api/errors";
 import {
   formatDurationMinutes,
@@ -43,6 +48,7 @@ import {
 import type {
   AdminAttendanceDay,
   AdminAttendanceStatus,
+  AdminScanPhotoItem,
   AdminScanSlot,
   AttendanceCorrectionRequest,
   AttendanceSessionType,
@@ -50,7 +56,7 @@ import type {
 } from "@/types/attendance";
 import type { AttendanceArrangementType } from "@/types/schedule";
 
-type AttendanceTab = "records" | "missing" | "arrangements" | "corrections";
+type AttendanceTab = "records" | "missing" | "photos" | "arrangements" | "corrections";
 
 const CORRECTION_STATUS_BADGE: Record<
   CorrectionRequestStatus,
@@ -67,6 +73,10 @@ const CORRECTION_STATUS_BADGE: Record<
   rejected: {
     label: "Rejected",
     className: "bg-red-100 text-red-800 hover:bg-red-100",
+  },
+  cancelled: {
+    label: "Cancelled",
+    className: "bg-slate-100 text-slate-700 hover:bg-slate-100",
   },
 };
 
@@ -173,6 +183,7 @@ function ScanSlotCell({ slot }: { slot: AdminScanSlot | null }) {
 }
 
 export function AttendancePage() {
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<AttendanceTab>("records");
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -186,6 +197,15 @@ export function AttendancePage() {
   /* Tab 2: Missing / Incomplete filter state */
   const [missingDate, setMissingDate] = useState(getTodayManilaDate);
   const [missingSearch, setMissingSearch] = useState("");
+
+  /* Tab 3: Scan Photos filter, pagination & modal state (TC-140, TC-147) */
+  const [photoSearch, setPhotoSearch] = useState("");
+  const [photoDate, setPhotoDate] = useState("");
+  const [photoSession, setPhotoSession] = useState("");
+  const [photoStatus, setPhotoStatus] = useState("");
+  const [photoPage, setPhotoPage] = useState(1);
+  const [selectedPhotoItem, setSelectedPhotoItem] =
+    useState<AdminScanPhotoItem | null>(null);
 
   /* Tab 3: Half-Day & Special Duty filter & pagination state */
   const [arrangementFromDate, setArrangementFromDate] = useState("");
@@ -279,6 +299,24 @@ export function AttendancePage() {
         search: missingSearch || undefined,
       }),
     enabled: activeTab === "missing",
+  });
+
+  const scanPhotosQuery = useQuery({
+    queryKey: [
+      "admin",
+      "scan-photos",
+      { photoSearch, photoDate, photoSession, photoStatus, photoPage },
+    ],
+    queryFn: () =>
+      scanPhotosApi.list({
+        search: photoSearch || undefined,
+        date: photoDate || undefined,
+        scan_type: photoSession || undefined,
+        photo_status: photoStatus || undefined,
+        page: photoPage,
+        per_page: 15,
+      }),
+    enabled: activeTab === "photos",
   });
 
   const arrangementsQuery = useQuery({
@@ -420,6 +458,19 @@ export function AttendancePage() {
           }`}
         >
           Missing / Incomplete
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "photos"}
+          onClick={() => setActiveTab("photos")}
+          className={`cursor-pointer border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+            activeTab === "photos"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Scan Photos
         </button>
         <button
           type="button"
@@ -1105,8 +1156,8 @@ export function AttendancePage() {
                       setCorrectionSearch(e.target.value);
                       setCorrectionPage(1);
                     }}
-                    placeholder="Search name or intern ID..."
-                    className="w-full min-w-0 rounded-lg border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none sm:w-52"
+                    placeholder="Search name, ID, or ref #..."
+                    className="w-full min-w-0 rounded-lg border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none sm:w-56"
                   />
                 </div>
                 <select
@@ -1123,6 +1174,7 @@ export function AttendancePage() {
                   <option value="pending">Pending</option>
                   <option value="approved">Approved</option>
                   <option value="rejected">Rejected</option>
+                  <option value="cancelled">Cancelled</option>
                   <option value="">All Statuses</option>
                 </select>
               </div>
@@ -1164,8 +1216,13 @@ export function AttendancePage() {
                             <div className="font-medium text-foreground">
                               {item.intern?.full_name ?? "Intern"}
                             </div>
-                            <div className="text-xs text-muted-foreground">
-                              {item.intern?.intern_code ?? "—"}
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                              <span>{item.intern?.intern_code ?? "—"}</span>
+                              {item.reference_number && (
+                                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                                  {item.reference_number}
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td className="py-2.5 pr-3 whitespace-nowrap text-xs text-foreground">
@@ -1291,6 +1348,233 @@ export function AttendancePage() {
         </Card>
       )}
 
+      {/* Tab: Scan Photos — visual verification gallery & filters (TC-140, TC-147) */}
+      {activeTab === "photos" && (
+        <Card className="border-border bg-card shadow-xs">
+          <CardHeader className="pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-base">
+                  Captured Scan Photos
+                </CardTitle>
+                <CardDescription>
+                  Visually verify webcam photos captured during QR Time-In and Time-Out. Attendance status stays unchanged.
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void scanPhotosQuery.refetch()}
+                className="cursor-pointer gap-1.5"
+              >
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+                Refresh
+              </Button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={photoSearch}
+                  onChange={(e) => {
+                    setPhotoSearch(e.target.value);
+                    setPhotoPage(1);
+                  }}
+                  placeholder="Search intern name or ID..."
+                  aria-label="Search scan photos by intern name or ID"
+                  className="h-9 w-full rounded-md border border-input bg-background pr-3 pl-9 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+
+              <input
+                type="date"
+                value={photoDate}
+                onChange={(e) => {
+                  setPhotoDate(e.target.value);
+                  setPhotoPage(1);
+                }}
+                aria-label="Filter scan photos by date"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+
+              <select
+                value={photoSession}
+                onChange={(e) => {
+                  setPhotoSession(e.target.value);
+                  setPhotoPage(1);
+                }}
+                aria-label="Filter scan photos by session"
+                className="h-9 w-full cursor-pointer rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="">All Sessions</option>
+                <option value="morning_in">Morning Time-In</option>
+                <option value="morning_out">Morning Time-Out</option>
+                <option value="afternoon_in">Afternoon Time-In</option>
+                <option value="afternoon_out">Afternoon Time-Out</option>
+              </select>
+
+              <select
+                value={photoStatus}
+                onChange={(e) => {
+                  setPhotoStatus(e.target.value);
+                  setPhotoPage(1);
+                }}
+                aria-label="Filter scan photos by status"
+                className="h-9 w-full cursor-pointer rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="">All Photo Statuses</option>
+                <option value="captured">Photo Captured</option>
+                <option value="unverified">Awaiting Visual Check</option>
+                <option value="verified">Verified Visually</option>
+                <option value="missing">Photo Missing</option>
+                <option value="flagged">Flagged for Review</option>
+              </select>
+            </div>
+          </CardHeader>
+
+          <CardContent>
+            {scanPhotosQuery.isPending ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Loading scan photos...
+              </p>
+            ) : scanPhotosQuery.isError ? (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+              >
+                {getApiErrorMessage(
+                  scanPhotosQuery.error,
+                  "Unable to load scan photos.",
+                )}
+              </div>
+            ) : (scanPhotosQuery.data?.data.length ?? 0) === 0 ? (
+              <EmptyState
+                icon={Camera}
+                title="No scan photos found"
+                description="QR attendance scans matching your current filters will appear here."
+              />
+            ) : (
+              <div className="space-y-4">
+                <div className="overflow-x-auto rounded-lg border border-border">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
+                      <tr>
+                        <th className="px-4 py-3">Intern</th>
+                        <th className="px-4 py-3">Date &amp; Time</th>
+                        <th className="px-4 py-3">Session</th>
+                        <th className="px-4 py-3">Photo &amp; Verification</th>
+                        <th className="px-4 py-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {scanPhotosQuery.data?.data.map((item) => (
+                        <tr key={item.scan_id} className="hover:bg-muted/30">
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-foreground">
+                              {item.intern?.full_name ?? "Unknown Intern"}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {item.intern?.intern_code ?? "No ID"}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <div className="font-medium text-foreground">
+                              {item.recorded_time}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {formatManilaDate(item.work_date)}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge variant="outline">
+                              {item.scan_type_label}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {item.verified_at ? (
+                                <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
+                                  <ShieldCheck className="mr-1 size-3" aria-hidden="true" />
+                                  Verified Visually ✓
+                                </Badge>
+                              ) : item.has_photo ? (
+                                <Badge className="bg-sky-100 text-sky-800 hover:bg-sky-100">
+                                  Captured
+                                </Badge>
+                              ) : (
+                                <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">
+                                  Photo Missing
+                                </Badge>
+                              )}
+                              {item.flagged_for_review && (
+                                <Badge className="bg-red-100 text-red-800 hover:bg-red-100">
+                                  <Flag className="mr-1 size-3" aria-hidden="true" />
+                                  Flagged
+                                </Badge>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setSelectedPhotoItem(item)}
+                              className="cursor-pointer gap-1.5"
+                            >
+                              <Camera className="size-3.5" aria-hidden="true" />
+                              View Photo
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {scanPhotosQuery.data?.meta &&
+                  scanPhotosQuery.data.meta.last_page > 1 && (
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>
+                        Page {scanPhotosQuery.data.meta.current_page} of{" "}
+                        {scanPhotosQuery.data.meta.last_page} (
+                        {scanPhotosQuery.data.meta.total} total)
+                      </span>
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={photoPage <= 1}
+                          onClick={() => setPhotoPage((p) => Math.max(1, p - 1))}
+                          className="cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          Previous
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={
+                            photoPage >= scanPhotosQuery.data.meta.last_page
+                          }
+                          onClick={() => setPhotoPage((p) => p + 1)}
+                          className="cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Modals for daily view, manual entry, correction, and special duty arrangements */}
       <InternDailyViewDialog
         open={selectedDay !== null}
@@ -1302,6 +1586,40 @@ export function AttendancePage() {
         onAddManualSlot={(internId, workDate, session) =>
           openManualDialog({ internId, date: workDate, session })
         }
+        onViewPhoto={(item) => setSelectedPhotoItem(item)}
+      />
+
+      <ScanPhotoModal
+        open={selectedPhotoItem !== null}
+        item={selectedPhotoItem}
+        onClose={() => setSelectedPhotoItem(null)}
+        onUpdated={(updated) => {
+          setSelectedPhotoItem(updated);
+          setSelectedDay((prev) => {
+            if (!prev) return prev;
+            const slotKey = updated.scan_type;
+            const existingSlot = prev[slotKey];
+            if (!existingSlot || existingSlot.id !== updated.scan_id) {
+              return prev;
+            }
+            return {
+              ...prev,
+              [slotKey]: {
+                ...existingSlot,
+                photo: {
+                  status: updated.photo_status,
+                  has_photo: updated.has_photo,
+                  verified_at: updated.verified_at,
+                  verified_by_name: updated.verified_by_name,
+                  flagged_for_review: updated.flagged_for_review,
+                  review_note: updated.review_note,
+                },
+              },
+            };
+          });
+          void queryClient.invalidateQueries({ queryKey: ["admin", "scan-photos"] });
+          void queryClient.invalidateQueries({ queryKey: ["admin", "attendance"] });
+        }}
       />
 
       <ManualAttendanceDialog

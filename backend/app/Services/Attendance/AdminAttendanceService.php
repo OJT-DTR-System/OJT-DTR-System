@@ -48,7 +48,7 @@ class AdminAttendanceService
             ->with([
                 'internProfile.user',
                 'workSchedule',
-                'scans' => fn ($scanQuery) => $scanQuery->orderBy('id')->with('recorder'),
+                'scans' => fn ($scanQuery) => $scanQuery->orderBy('id')->with(['recorder', 'photo.verifier']),
             ]);
 
         // Filter by intern code or name (case-insensitive substring match).

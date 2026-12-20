@@ -63,6 +63,7 @@ export type ScannerSessionStatus = 'inactive' | 'pending' | 'active'
 
 export interface ScannerSession {
   status: ScannerSessionStatus
+  kiosk_code?: string
   created_at: string | null
   expires_at: string | null
   last_used_at: string | null

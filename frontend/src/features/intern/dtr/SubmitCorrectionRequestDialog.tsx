@@ -5,7 +5,11 @@ import { Button } from '@/components/ui/button'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { ApiError } from '@/lib/api/errors'
 import { getManilaTodayIso } from '@/lib/date/manila'
-import type { AttendanceSessionType, CorrectionRequestType } from '@/types/attendance'
+import type {
+  AttendanceCorrectionRequest,
+  AttendanceSessionType,
+  CorrectionRequestType,
+} from '@/types/attendance'
 
 export interface CorrectionRequestPrefill {
   workDate: string
@@ -18,7 +22,7 @@ interface SubmitCorrectionRequestDialogProps {
   open: boolean
   prefill?: CorrectionRequestPrefill | null
   onClose: () => void
-  onSubmitted: () => void
+  onSubmitted: (created?: AttendanceCorrectionRequest) => void
 }
 
 const SESSION_OPTIONS: Array<{ value: AttendanceSessionType; label: string; defaultTime: string }> = [
@@ -79,11 +83,11 @@ export function SubmitCorrectionRequestDialog({
         requested_time: requestType === 'void' ? null : requestedTime,
         reason: reason.trim(),
       }),
-    onSuccess: async () => {
+    onSuccess: async (created) => {
       await queryClient.invalidateQueries({ queryKey: ['intern', 'me', 'correction-requests'] })
       setReason('')
       setError(null)
-      onSubmitted()
+      onSubmitted(created)
       onClose()
     },
     onError: (err) => {

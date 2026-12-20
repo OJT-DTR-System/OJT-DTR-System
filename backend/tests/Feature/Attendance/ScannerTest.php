@@ -735,3 +735,39 @@ it('returns authoritative server timezone and timestamp on scanner status and bo
         ->assertJsonPath('data.timezone', 'Asia/Manila')
         ->assertJsonStructure(['data' => ['server_time', 'server_timestamp_ms', 'timezone']]);
 });
+
+it('allows login-free kiosk scanning with valid X-Scanner-Code and rejects invalid or missing codes', function (): void {
+    config()->set('scanner.kiosk_code', 'DSWD-KIOSK-SECRET-2026');
+
+    $admin = createScannerAdmin();
+    createScannerSchedule($admin);
+    [, , $qr] = createInternWithQr($admin);
+
+    // Admin session endpoint exposes the secret kiosk_code for copying the link.
+    Sanctum::actingAs($admin);
+    $this->getJson('/api/v1/admin/scanner/session')
+        ->assertOk()
+        ->assertJsonPath('data.kiosk_code', 'DSWD-KIOSK-SECRET-2026');
+
+    // Even while logged in as Admin, a modified code (missing 1 char) must return 403.
+    $this->getJson('/api/v1/scanner/bootstrap', ['X-Scanner-Code' => 'DSWD-KIOSK-SECRET-202'])
+        ->assertStatus(403);
+
+    // Clear auth to simulate a fresh kiosk browser with no admin login.
+    auth()->forgetGuards();
+
+    // Missing or wrong code is rejected with 403.
+    $this->getJson('/api/v1/scanner/bootstrap')->assertStatus(403);
+    $this->getJson('/api/v1/scanner/bootstrap', ['X-Scanner-Code' => 'wrong-code'])->assertStatus(403);
+    $this->postJson('/api/v1/scanner/scan', ['token' => $qr->token], ['X-Scanner-Code' => 'wrong-code'])->assertStatus(403);
+
+    // Valid X-Scanner-Code allows bootstrap and scanning without admin login.
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-14 07:45:00', 'Asia/Manila'));
+    $this->getJson('/api/v1/scanner/bootstrap', ['X-Scanner-Code' => 'DSWD-KIOSK-SECRET-2026'])
+        ->assertOk()
+        ->assertJsonPath('data.timezone', 'Asia/Manila');
+
+    $this->postJson('/api/v1/scanner/scan', ['token' => $qr->token], ['X-Scanner-Code' => 'DSWD-KIOSK-SECRET-2026'])
+        ->assertOk()
+        ->assertJsonPath('data.state', 'success');
+});

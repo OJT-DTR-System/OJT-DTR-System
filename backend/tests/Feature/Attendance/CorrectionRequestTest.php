@@ -296,10 +296,25 @@ it('supports void requests for accidental scans and intern self-cancellation of 
         ->assertJsonPath('data.requested_time', null);
 
     $voidId = $voidResponse->json('data.id');
+    $voidRef = $voidResponse->json('data.reference_number');
+    expect($voidRef)->toMatch('/^CR-\d{4}-\d{4,}$/')
+        ->and($voidResponse->json('data.status_label'))->toBe('Pending – For In-Person Verification');
 
-    // Intern can cancel their own pending request
+    // Intern can cancel their own pending request (TC-204: kept in history as Cancelled)
     $this->deleteJson("/api/v1/intern/me/correction-requests/{$voidId}")->assertNoContent();
-    expect(AttendanceCorrectionRequest::query()->whereKey($voidId)->exists())->toBeFalse();
+    expect(AttendanceCorrectionRequest::query()->find($voidId)?->status)
+        ->toBe(CorrectionRequestStatus::Cancelled);
+
+    // Admin can search by reference number (TC-188)
+    $existingAdmin = User::query()->where('role', UserRole::Admin)->firstOrFail();
+    Sanctum::actingAs($existingAdmin);
+    $this->getJson("/api/v1/admin/attendance/correction-requests?search={$voidRef}")
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.reference_number', $voidRef)
+        ->assertJsonPath('data.0.status', 'cancelled');
+
+    Sanctum::actingAs($internUser);
 
     // Resubmit void request and have Admin approve it
     $resubmittedId = $this->postJson('/api/v1/intern/me/correction-requests', [

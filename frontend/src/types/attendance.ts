@@ -144,6 +144,47 @@ export interface AdminAttendanceIntern {
   course: string
 }
 
+export type ScanPhotoStatus = 'captured' | 'missing'
+
+export interface AdminScanPhotoSummary {
+  status: ScanPhotoStatus
+  has_photo: boolean
+  verified_at: string | null
+  verified_by_name: string | null
+  flagged_for_review: boolean
+  review_note: string | null
+}
+
+export interface AdminScanPhotoItem {
+  scan_id: number
+  work_date: string
+  scan_type: AttendanceSessionType
+  scan_type_label: string
+  recorded_at: string
+  recorded_time: string
+  attendance_status: AdminAttendanceStatus | null
+  intern: AdminAttendanceIntern | null
+  photo_status: ScanPhotoStatus
+  has_photo: boolean
+  captured_at: string | null
+  captured_time: string | null
+  verified_at: string | null
+  verified_by_name: string | null
+  flagged_for_review: boolean
+  review_note: string | null
+}
+
+export interface AdminScanPhotoListParams {
+  search?: string
+  date?: string
+  from?: string
+  to?: string
+  scan_type?: string
+  photo_status?: string
+  page?: number
+  per_page?: number
+}
+
 export interface AdminScanSlot {
   id: number
   recorded_at: string
@@ -156,6 +197,7 @@ export interface AdminScanSlot {
   is_late: boolean
   method: ScanMethod
   reason: string | null
+  photo?: AdminScanPhotoSummary | null
 }
 
 export interface AdminScanHistoryItem {
@@ -264,11 +306,12 @@ export interface LogbookImportResult {
   rows: LogbookImportRowResult[]
 }
 
-export type CorrectionRequestStatus = 'pending' | 'approved' | 'rejected'
+export type CorrectionRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
 export type CorrectionRequestType = 'add' | 'change' | 'void'
 
 export interface AttendanceCorrectionRequest {
   id: number
+  reference_number?: string | null
   intern_profile_id: number
   intern?: {
     id: number
@@ -277,6 +320,7 @@ export interface AttendanceCorrectionRequest {
   }
   work_date: string
   scan_type: AttendanceSessionType
+  status_label?: string
   scan_type_label: string
   request_type: CorrectionRequestType
   current_time: string | null

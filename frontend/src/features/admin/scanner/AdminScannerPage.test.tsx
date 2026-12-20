@@ -29,17 +29,25 @@ describe('AdminScannerPage', () => {
     vi.restoreAllMocks()
   })
 
-  it('displays fixed no-expiry scanner URL, QR toggle, and no duration or link generation controls', async () => {
+  it('displays fixed no-expiry coded scanner URL, QR toggle, and no duration or link generation controls', async () => {
     const user = userEvent.setup()
 
+    vi.spyOn(scannerApi, 'getSession').mockResolvedValue({
+      status: 'active',
+      kiosk_code: 'DSWD-SECRET-2026',
+      created_at: null,
+      expires_at: null,
+      last_used_at: null,
+      created_by_name: null,
+    })
     vi.spyOn(scannerApi, 'adminRecent').mockResolvedValue([])
 
     renderAdminScannerPage()
 
-    const urlInput = screen.getByLabelText(
-      'Fixed scanner URL',
-    ) as HTMLInputElement
-    expect(urlInput.value).toMatch(/\/scanner$/)
+    const urlInput = (await screen.findByDisplayValue(
+      /\/scanner\/DSWD-SECRET-2026$/,
+    )) as HTMLInputElement
+    expect(urlInput.value).toMatch(/\/scanner\/DSWD-SECRET-2026$/)
     expect(screen.getByText('Active')).toBeInTheDocument()
     expect(screen.getByText('No expiry')).toBeInTheDocument()
 

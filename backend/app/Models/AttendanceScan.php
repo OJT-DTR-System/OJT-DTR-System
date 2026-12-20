@@ -9,6 +9,7 @@ use App\Enums\ScanMethod;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'attendance_day_id',
@@ -75,5 +76,13 @@ class AttendanceScan extends Model
     public function correctedScan(): BelongsTo
     {
         return $this->belongsTo(self::class, 'corrects_scan_id');
+    }
+
+    /**
+     * @return HasOne<AttendanceScanPhoto, $this>
+     */
+    public function photo(): HasOne
+    {
+        return $this->hasOne(AttendanceScanPhoto::class, 'attendance_scan_id');
     }
 }

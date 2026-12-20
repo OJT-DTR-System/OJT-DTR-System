@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { ApiError } from "@/lib/api/errors";
 import {
   scannerBootstrapQueryOptions,
   setKioskLocked,
@@ -29,7 +30,7 @@ export function getAnchoredServerDate(
 }
 
 /* Manage fixed kiosk bootstrap data, server clock anchor, wake lock, fullscreen toggle, and online/offline connectivity */
-export function useKioskSession() {
+export function useKioskSession(kioskCode?: string) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== "undefined" ? navigator.onLine : true,
@@ -38,23 +39,33 @@ export function useKioskSession() {
     useState<ServerTimeAnchor | null>(null);
   const [clockAlert, setClockAlert] = useState<ClockAlert | null>(null);
 
-  /* Lock this browser/tab to kiosk mode immediately so navigating to /admin or /login returns 403 */
+  /* Lock this browser/tab to kiosk mode once authorized (for coded URLs, wait until code is verified) */
   useEffect(() => {
-    setKioskLocked();
-  }, []);
+    if (!kioskCode) {
+      setKioskLocked("/scanner");
+    }
+  }, [kioskCode]);
 
   /* Load active work schedule, recent scans, and authoritative server time on /scanner */
   const {
     data: bootstrapData,
     dataUpdatedAt,
     error: bootstrapError,
+    isPending: isBootstrapPending,
     isSuccess: isBootstrapReady,
     isFetching: isBootstrapFetching,
     refetch: refetchBootstrap,
   } = useQuery({
-    ...scannerBootstrapQueryOptions(),
+    ...scannerBootstrapQueryOptions(kioskCode),
     refetchInterval: SERVER_TIME_RESYNC_MS,
+    retry: false,
   });
+
+  useEffect(() => {
+    if (kioskCode && isBootstrapReady) {
+      setKioskLocked(`/scanner/${encodeURIComponent(kioskCode)}`);
+    }
+  }, [kioskCode, isBootstrapReady]);
 
   /* Anchor kiosk clock to server timestamp using monotonic performance.now() and detect clock drift/failure (TC-179) */
   useEffect(() => {
@@ -98,7 +109,10 @@ export function useKioskSession() {
   }, [bootstrapData, dataUpdatedAt]);
 
   const activeSchedule = bootstrapData?.active_schedule ?? null;
-  const isBootstrapConnectionError = Boolean(bootstrapError);
+  const isInvalidKioskCode =
+    bootstrapError instanceof ApiError && bootstrapError.status === 403;
+  const isBootstrapConnectionError =
+    Boolean(bootstrapError) && !isInvalidKioskCode;
 
   /* Keep table laptop screen awake while scanner is open using the Screen Wake Lock API */
   useEffect(() => {
@@ -183,8 +197,10 @@ export function useKioskSession() {
     handleToggleFullscreen,
     isBootstrapConnectionError,
     isBootstrapFetching,
+    isBootstrapPending,
     isBootstrapReady,
     isFullscreen,
+    isInvalidKioskCode,
     isOnline,
     refetchBootstrap,
     serverTimeAnchor,

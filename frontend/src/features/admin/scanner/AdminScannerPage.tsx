@@ -24,15 +24,22 @@ import { RecentScansCard } from "@/features/admin/scanner/components/RecentScans
 import {
   adminFailedScansQueryOptions,
   adminScannerRecentQueryOptions,
+  adminScannerSessionQueryOptions,
   buildFixedScannerUrl,
 } from "@/lib/api/endpoints/scanner";
 import { ApiError } from "@/lib/api/errors";
 import { formatManilaDateTime } from "@/lib/date/manila";
 import { cn } from "@/lib/utils";
 
-/* Admin QR Scanner page: fixed no-expiry kiosk link, today's summary, and live recent scan feed */
+/* Admin QR Scanner page: fixed no-expiry coded kiosk link, today's summary, and live recent scan feed */
 export function AdminScannerPage() {
-  const scannerUrl = useMemo(() => buildFixedScannerUrl(), []);
+  const { data: scannerSession } = useQuery({
+    ...adminScannerSessionQueryOptions(),
+  });
+  const scannerUrl = useMemo(
+    () => buildFixedScannerUrl(scannerSession?.kiosk_code),
+    [scannerSession?.kiosk_code],
+  );
   const [showQrCode, setShowQrCode] = useState(false);
   const [copied, setCopied] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);

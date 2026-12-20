@@ -30,6 +30,10 @@ class ScannerSessionResource extends JsonResource
             'created_by_name' => $payload['created_by_name'] ?? null,
         ];
 
+        if (isset($payload['kiosk_code'])) {
+            $data['kiosk_code'] = $payload['kiosk_code'];
+        }
+
         if (isset($payload['claim_token'])) {
             $data['claim_token'] = $payload['claim_token'];
         }
