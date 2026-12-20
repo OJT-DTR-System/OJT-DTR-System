@@ -815,7 +815,7 @@ TC-106 Admin Review an intern Show all affected
 with multiple dates and missing
 incomplete days. events.
 
-TC-107 Intern Submit a request Create a pending
+TC-107 (finished) Intern Submit a request Create a pending
 to correct a correction
 missing time request for
 record. authorized
@@ -828,11 +828,11 @@ administrator,
 and timestamp in
 the audit log.
 
-TC-109 Intern Submit the same Detect or prevent
+TC-109 (finished) Intern Submit the same Detect or prevent
 correction duplicate
 request twice. requests.
 
-TC-110 Intern Submit a Request the
+TC-110 (finished) Intern Submit a Request the
 correction required
 request without information
 required before
@@ -1528,34 +1528,36 @@ Interns may submit a correction request when they notice that their recorded DTR
 | Reviewed At         | Server-generated date and time of the decision.            |
 | Updated DTR Record  | Reference to the corrected official DTR entry.             |
 
-### Additional Use-Case Tests
+### Additional Use-Case Tests (finished)
 
+<!--
 | Test ID | Scenario                                                                             | Expected Result                                                                                                                  | Responsible Role       |
 | ------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| TC-181  | Intern opens the correction request page.                                            | Intern can access the request feature for their own DTR only.                                                                    | Intern / Tester        |
-| TC-182  | Intern submits a time-in correction request with all required fields.                | Request is saved with a unique reference and Pending – For In-Person Verification status. Official DTR remains unchanged.        | Intern / System        |
-| TC-183  | Intern submits a time-out correction request.                                        | Request is saved correctly and linked to the selected date and DTR record.                                                       | Intern / System        |
-| TC-184  | Intern submits a request without selecting a date or record type.                    | System blocks submission and identifies the missing required fields.                                                             | Intern / Tester        |
-| TC-185  | Intern submits a request without a reason.                                           | System requires a reason before submission.                                                                                      | Intern / Tester        |
-| TC-186  | Intern attempts to request a correction for another intern's DTR.                    | System denies access and does not expose or modify the other intern's record.                                                    | Intern / Tester        |
-| TC-187  | Intern submits a request and checks the official DTR immediately.                    | Original DTR value remains unchanged while the request is pending.                                                               | Intern / System        |
-| TC-188  | Intern visits the Admin Office and provides the request reference.                   | Administrator can locate the correct pending request.                                                                            | Intern / Administrator |
-| TC-189  | Administrator approves a verified time-in correction.                                | Administrator updates the official time-in; request becomes Approved – DTR Updated; original and corrected values are audited.   | Administrator / System |
-| TC-190  | Administrator approves a verified time-out correction.                               | Administrator updates the official time-out; request becomes Approved – DTR Updated; original and corrected values are audited.  | Administrator / System |
-| TC-191  | Administrator rejects a request and enters a reason.                                 | Request becomes Rejected; official DTR remains unchanged; rejection reason is visible to the intern.                             | Administrator / System |
-| TC-192  | Administrator tries to reject a request without entering a reason.                   | System requires a rejection reason before saving the decision.                                                                   | Administrator / Tester |
-| TC-193  | Administrator returns a request for clarification.                                   | Status changes to Returned for Clarification and the intern can see the administrator's remarks.                                 | Administrator / System |
-| TC-194  | Intern responds to a returned request.                                               | Intern can provide the requested clarification; request becomes available for admin review again.                                | Intern / System        |
-| TC-195  | Intern submits a duplicate pending request for the same date and record type.        | System blocks the duplicate or warns the intern and links to the existing pending request.                                       | Intern / System        |
-| TC-196  | Unauthorized staff account attempts to approve a request.                            | System denies the action. Only authorized administrators can approve and update DTR records.                                     | Tester / System        |
-| TC-197  | Administrator edits a DTR record without an approved correction request.             | System follows the configured admin-edit policy and records the reason and audit details for any permitted manual edit.          | Administrator / System |
-| TC-198  | Administrator approves a request for a date with no existing time-in/time-out value. | System creates or fills the missing value only after approval and records the prior value as blank/missing in the audit history. | Administrator / System |
-| TC-199  | Intern views a completed approved request.                                           | Intern sees the approved status and corrected DTR value but has no direct edit control.                                          | Intern / Tester        |
-| TC-200  | Administrator views the correction request history.                                  | System displays request details, decisions, timestamps, and the administrator responsible.                                       | Administrator / Tester |
-| TC-201  | Audit history is checked after a correction.                                         | Audit log contains intern, affected date, field changed, old value, new value, reason, approver, and server timestamp.           | Tester / Administrator |
-| TC-202  | User attempts to alter request status through a direct URL or API call.              | System rejects unauthorized status changes and preserves the valid workflow.                                                     | Tester / Developer     |
-| TC-203  | Two administrators attempt to process the same pending request.                      | System prevents conflicting decisions or detects that the request has already been processed.                                    | Administrator / System |
-| TC-204  | Intern cancels a request that has not yet been reviewed, if cancellation is allowed. | Request is marked Cancelled and the official DTR remains unchanged.                                                              | Intern / System        |
+| TC-181 (finished) | Intern opens the correction request page.                                            | Intern can access the request feature for their own DTR only.                                                                    | Intern / Tester        |
+| TC-182 (finished) | Intern submits a time-in correction request with all required fields.                | Request is saved with a unique reference (`CR-YYYY-NNNN`) and Pending – For In-Person Verification status. Official DTR remains unchanged. | Intern / System        |
+| TC-183 (finished) | Intern submits a time-out correction request.                                        | Request is saved correctly and linked to the selected date and DTR record.                                                       | Intern / System        |
+| TC-184 (finished) | Intern submits a request without selecting a date or record type.                    | System blocks submission and identifies the missing required fields.                                                             | Intern / Tester        |
+| TC-185 (finished) | Intern submits a request without a reason.                                           | System requires a reason before submission.                                                                                      | Intern / Tester        |
+| TC-186 (finished) | Intern attempts to request a correction for another intern's DTR.                    | System denies access and does not expose or modify the other intern's record.                                                    | Intern / Tester        |
+| TC-187 (finished) | Intern submits a request and checks the official DTR immediately.                    | Original DTR value remains unchanged while the request is pending.                                                               | Intern / System        |
+| TC-188 (finished) | Intern visits the Admin Office and provides the request reference.                   | Administrator can locate the correct pending request (search by `CR-YYYY-NNNN`, name, or Intern ID).                             | Intern / Administrator |
+| TC-189 (finished) | Administrator approves a verified time-in correction.                                | Administrator updates the official time-in; request becomes Approved – DTR Updated; original and corrected values are audited.   | Administrator / System |
+| TC-190 (finished) | Administrator approves a verified time-out correction.                               | Administrator updates the official time-out; request becomes Approved – DTR Updated; original and corrected values are audited.  | Administrator / System |
+| TC-191 (finished) | Administrator rejects a request and enters a reason.                                 | Request becomes Rejected; official DTR remains unchanged; rejection reason is visible to the intern.                             | Administrator / System |
+| TC-192 (finished) | Administrator tries to reject a request without entering a reason.                   | System requires a rejection reason before saving the decision.                                                                   | Administrator / Tester |
+| TC-193 (N/A) | Administrator returns a request for clarification.                                   | Skipped per policy — Approve / Reject only.                                                                                      | Administrator / System |
+| TC-194 (N/A) | Intern responds to a returned request.                                               | Skipped per policy — Approve / Reject only.                                                                                      | Intern / System        |
+| TC-195 (finished) | Intern submits a duplicate pending request for the same date and record type.        | System blocks the duplicate or warns the intern and links to the existing pending request.                                       | Intern / System        |
+| TC-196 (finished) | Unauthorized staff account attempts to approve a request.                            | System denies the action. Only authorized administrators can approve and update DTR records.                                     | Tester / System        |
+| TC-197 (finished) | Administrator edits a DTR record without an approved correction request.             | System follows the configured admin-edit policy and records the reason and audit details for any permitted manual edit.          | Administrator / System |
+| TC-198 (finished) | Administrator approves a request for a date with no existing time-in/time-out value. | System creates or fills the missing value only after approval and records the prior value as blank/missing in the audit history. | Administrator / System |
+| TC-199 (finished) | Intern views a completed approved request.                                           | Intern sees the approved status and corrected DTR value but has no direct edit control.                                          | Intern / Tester        |
+| TC-200 (finished) | Administrator views the correction request history.                                  | System displays request details, decisions, timestamps, and the administrator responsible.                                       | Administrator / Tester |
+| TC-201 (finished) | Audit history is checked after a correction.                                         | Audit log contains intern, affected date, field changed, old value, new value, reason, approver, and server timestamp.           | Tester / Administrator |
+| TC-202 (finished) | User attempts to alter request status through a direct URL or API call.              | System rejects unauthorized status changes and preserves the valid workflow.                                                     | Tester / Developer     |
+| TC-203 (finished) | Two administrators attempt to process the same pending request.                      | System prevents conflicting decisions or detects that the request has already been processed (`lockForUpdate()`).                | Administrator / System |
+| TC-204 (finished) | Intern cancels a request that has not yet been reviewed, if cancellation is allowed. | Request is marked Cancelled (kept in history + audit logged) and the official DTR remains unchanged.                             | Intern / System        |
+-->
 
 ### Acceptance Criteria for DTR Correction Requests
 
@@ -1570,6 +1572,8 @@ Interns may submit a correction request when they notice that their recorded DTR
 - [x] The intern can track the request status and view the final outcome. (finished)
 -->
 
-- [ ] The intern is instructed to visit the DSWD Admin Office for in-person verification.
-- [ ] The administrator can approve, reject, or return a request for clarification.
-- [ ] Rejection and clarification decisions include administrator remarks.
+<!--
+- [x] The intern is instructed to visit the DSWD Admin Office for in-person verification. (finished — `Pending – For In-Person Verification` status label + `CR-YYYY-NNNN` reference number)
+- [x] The administrator can approve or reject a request. (finished — Return for Clarification skipped per policy)
+- [x] Rejection decisions include administrator remarks. (finished)
+-->
