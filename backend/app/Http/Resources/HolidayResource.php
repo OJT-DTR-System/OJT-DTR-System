@@ -24,6 +24,8 @@ class HolidayResource extends JsonResource
             'name' => $this->name,
             'type' => $this->type->value,
             'type_label' => $this->type->label(),
+            'coverage' => $this->coverage ?? 'Nationwide',
+            'proclamation_reference' => $this->proclamation_reference,
             'attendance_required' => $this->attendance_required,
             'counts_toward_hours' => $this->counts_toward_hours,
             'is_active' => $this->is_active ?? true,

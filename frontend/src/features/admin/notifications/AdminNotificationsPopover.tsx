@@ -6,6 +6,7 @@ import { useAdminNotifications } from "@/features/admin/notifications/useAdminNo
 import type { AdminNotification } from "@/lib/api/endpoints/notifications";
 import { formatManilaDateTime } from "@/lib/date/manila";
 import { cn } from "@/lib/utils";
+import { Tooltip } from "@/components/ui/tooltip";
 
 /* Format an ISO timestamp into a concise relative string, falling back to Manila date/time */
 function formatRelativeTime(isoTimestamp: string): string {
@@ -66,23 +67,25 @@ export function AdminNotificationsPopover() {
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger
-        aria-label={triggerLabel}
-        className={cn(
-          "relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-accent data-[popup-open]:text-accent-foreground",
-          unreadCount > 0 ? "text-foreground" : "text-muted-foreground",
-        )}
-      >
-        <Bell className="size-[18px]" aria-hidden="true" />
-        {unreadCount > 0 && (
-          <span
-            aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-white ring-2 ring-card tabular-nums"
-          >
-            {badgeText}
-          </span>
-        )}
-      </Popover.Trigger>
+      <Tooltip content="Notifications" side="bottom">
+        <Popover.Trigger
+          aria-label={triggerLabel}
+          className={cn(
+            "relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-accent data-[popup-open]:text-accent-foreground",
+            unreadCount > 0 ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          <Bell className="size-[18px]" aria-hidden="true" />
+          {unreadCount > 0 && (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-white ring-2 ring-card tabular-nums"
+            >
+              {badgeText}
+            </span>
+          )}
+        </Popover.Trigger>
+      </Tooltip>
 
       <Popover.Portal>
         <Popover.Positioner sideOffset={10} align="end" className="z-50">

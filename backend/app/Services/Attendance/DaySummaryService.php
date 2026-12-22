@@ -39,6 +39,18 @@ class DaySummaryService
         }
 
         $effectiveScans = $day->effectiveScans();
+
+        // Preserve approved excused leave when no attendance scans exist for the day.
+        if ($day->status === AttendanceStatus::Excused && $effectiveScans === []) {
+            $day->update([
+                'rendered_minutes' => 0,
+                'undertime_minutes' => 0,
+                'status' => AttendanceStatus::Excused,
+            ]);
+
+            return $day;
+        }
+
         $renderedMinutes = $this->renderedHoursCalculator->calculate(
             $effectiveScans,
             $day->workSchedule,

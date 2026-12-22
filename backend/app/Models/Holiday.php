@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'holiday_date',
     'name',
     'type',
+    'coverage',
+    'proclamation_reference',
     'attendance_required',
     'counts_toward_hours',
     'is_active',

@@ -293,6 +293,7 @@ class InternDtrService
             'half_day' => 0,
             'incomplete' => 0,
             'absent' => 0,
+            'excused' => 0,
             'holiday' => 0,
         ];
 
@@ -446,6 +447,10 @@ class InternDtrService
 
         if ($status === 'absent') {
             return 'Absent';
+        }
+
+        if ($status === AttendanceStatus::Excused->value) {
+            return 'Excused';
         }
 
         if ($status === AttendanceStatus::Undertime->value && $undertimeMinutes > 0) {

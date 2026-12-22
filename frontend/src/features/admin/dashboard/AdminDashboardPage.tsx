@@ -729,7 +729,7 @@ export function AdminDashboardPage() {
                 </div>
               ) : upcomingHolidays.length === 0 ? (
                 <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-                  No upcoming confirmed holidays.
+                  No upcoming holidays or confirmed dates
                 </p>
               ) : (
                 <div className="divide-y divide-border/60">
@@ -742,8 +742,11 @@ export function AdminDashboardPage() {
                         <p className="truncate text-sm font-medium text-foreground">
                           {holiday.name}
                         </p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="truncate text-xs text-muted-foreground">
                           {holiday.type_label}
+                          {(holiday as { coverage?: string | null }).coverage
+                            ? ` · ${(holiday as { coverage?: string | null }).coverage}`
+                            : ''}
                         </p>
                       </div>
                       <Badge

@@ -97,7 +97,7 @@ describe('Admin InternIdCardPage', () => {
 
     expect(await screen.findByText('Intern ID Card & QR')).toBeInTheDocument()
     expect(screen.getAllByText('OJT-2026-0022').length).toBeGreaterThan(0)
-    expect(screen.getByText('Cebu Technological University')).toBeInTheDocument()
+    expect(screen.getAllByText('Cebu Technological University').length).toBeGreaterThan(0)
     expect(screen.getByRole('img', { name: /Attendance QR code for Juan Santos Dela Cruz/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Replace QR/i }))

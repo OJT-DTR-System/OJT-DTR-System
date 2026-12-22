@@ -117,222 +117,244 @@ export function InternLanyardIdCard({
 
   const toggleFlip = () => setIsFlipped((prev) => !prev);
 
-  /* Front face: tricolor rim, lanyard slot, agency logo, overlapping portrait, name, and intern code */
+  const schoolName = card.school ?? profile?.school ?? "—";
+  const validUntilText = profile?.end_date
+    ? new Date(profile.end_date).toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).toUpperCase()
+    : card.intern_code || "ACTIVE";
+
+  /* Front face: left vertical blue "STUDENT - TRAINEE" bar, DSWD header + yellow/red bars, photo box, intern & signatory details, and bottom red/yellow validity bars */
   const frontFace = (
     <article
       aria-label={`DSWD OJT ID Front for ${card.full_name}`}
       aria-hidden={mode === "flip" ? isFlipped : undefined}
-      style={cardSurfaceStyle}
+      style={{ ...cardSurfaceStyle, backgroundColor: "#F4F5F7" }}
       className={cn(
-        "lanyard-print-face flex flex-col overflow-hidden rounded-2xl border border-border shadow-[0_6px_20px_-4px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06)]",
+        "lanyard-print-face relative flex flex-col overflow-hidden rounded-2xl border border-slate-300 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06)]",
         mode === "flip"
           ? "col-start-1 row-start-1 transition-shadow duration-200 group-hover:shadow-[0_10px_26px_-6px_rgba(15,23,42,0.16),0_4px_10px_-2px_rgba(15,23,42,0.08)] [backface-visibility:hidden]"
           : "w-[300px] shrink-0",
       )}
     >
-      {/* Official DSWD tricolor top rim */}
-      <div className="flex h-1.5 w-full shrink-0">
-        <div className="flex-1" style={{ backgroundColor: colors.accent_primary }} />
-        <div className="w-16" style={{ backgroundColor: colors.accent_secondary }} />
-        <div className="w-8 bg-[#FCD116]" />
-      </div>
-
-      {/* Top header with lanyard punch slot and agency logo */}
-      <div
-        style={{ backgroundColor: colors.background }}
-        className="px-4 pt-3 pb-[104px] text-center"
-      >
-        <div className="mb-2.5 flex justify-center">
-          <span className="h-2 w-12 rounded-full bg-slate-200 ring-1 ring-slate-300/90 shadow-inner" />
-        </div>
-        <div className="flex min-h-[48px] items-center justify-center">
-          {logo.visible && (
-            <img
-              src={logoSrc}
-              alt="DSWD Logo"
-              style={{ height: `${logoHeightPx}px` }}
-              className="w-auto max-w-[220px] object-contain"
-            />
-          )}
-        </div>
-      </div>
-
-      {/* Lower section with tinted backdrop, overlapping portrait, and intern identity */}
-      <div
-        style={{ backgroundColor: colors.header_bg }}
-        className="relative flex flex-1 flex-col items-center px-5 pb-6 text-center text-white"
-      >
-        <img
-          src={loginBg}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 size-full object-cover"
-        />
+      {/* Main body: left vertical blue bar + right content column */}
+      <div className="relative flex flex-1 px-3 pt-3 pb-1">
+        {/* Left vertical DSWD blue bar */}
         <div
-          aria-hidden="true"
-          style={backdropOverlayStyle}
-          className="pointer-events-none absolute inset-0"
-        />
-
-        <div className="relative z-10 -mt-[82px] flex size-[160px] items-center justify-center overflow-hidden rounded-xl border-2 border-slate-300 bg-slate-50">
-          {photoUrl ? (
-            <img
-              src={photoUrl}
-              alt={`ID photo of ${card.full_name}`}
-              className="size-full object-cover object-top"
-            />
-          ) : (
-            <UserRound
-              className="size-14 text-muted-foreground/60"
-              aria-hidden="true"
-            />
-          )}
+          style={{ backgroundColor: colors.accent_primary || "#27499E" }}
+          className="relative flex w-10 shrink-0 items-center justify-center"
+        >
+          <span className="-rotate-90 whitespace-nowrap text-base font-bold uppercase tracking-[0.18em] text-white">
+            STUDENT - TRAINEE
+          </span>
         </div>
 
-        <div className="relative z-10 mt-4 w-full space-y-1">
-          <p
-            className={cn(
-              "font-semibold leading-snug tracking-tight text-white",
-              scale.name,
+        {/* Right content area */}
+        <div className="flex min-w-0 flex-1 flex-col items-center pl-2.5 text-center">
+          {/* DSWD logo */}
+          <div className="flex min-h-[38px] w-full items-center justify-center">
+            {logo.visible && (
+              <img
+                src={logoSrc}
+                alt="DSWD Logo"
+                style={{ height: `${Math.min(logoHeightPx, 42)}px` }}
+                className="w-auto max-w-[190px] object-contain"
+              />
             )}
-          >
-            {card.full_name}
-          </p>
-          <p
-            className={cn(
-              "font-semibold uppercase tracking-[0.14em] text-blue-200",
-              scale.role,
+          </div>
+
+          {/* Yellow and red header accent bars */}
+          <div className="mt-1.5 w-full space-y-1">
+            <div className="ml-4 h-1.5 bg-[#EAB308]" />
+            <div
+              style={{ backgroundColor: colors.accent_secondary || "#D9534F" }}
+              className="h-1.5 w-full"
+            />
+          </div>
+
+          {/* Rectangular bordered ID photo box */}
+          <div className="mt-3 flex h-[124px] w-[102px] items-center justify-center overflow-hidden border border-slate-900 bg-white">
+            {photoUrl ? (
+              <img
+                src={photoUrl}
+                alt={`ID photo of ${card.full_name}`}
+                className="size-full object-cover object-top"
+              />
+            ) : (
+              <UserRound
+                className="size-12 text-muted-foreground/50"
+                aria-hidden="true"
+              />
             )}
-          >
-            Intern
-          </p>
+          </div>
+
+          {/* Intern full name & educational institution */}
+          <div className="mt-3 w-full space-y-1 px-1">
+            <p
+              style={{ color: colors.text_primary }}
+              className={cn(
+                "font-bold uppercase leading-tight tracking-tight",
+                scale.name,
+              )}
+            >
+              {card.full_name}
+            </p>
+            <p className="pt-1 text-[9px] font-medium uppercase tracking-wide text-slate-700">
+              EDUCATIONAL INSTITUTION
+            </p>
+            <p
+              style={{ color: colors.text_primary }}
+              className={cn("font-semibold uppercase leading-tight", scale.school)}
+            >
+              {schoolName}
+            </p>
+          </div>
+
+          {/* Signatory block */}
+          <div className="mt-4 w-full px-1 pb-2">
+            <p className="border-b border-slate-900 pb-0.5 text-[9.5px] font-semibold uppercase tracking-tight text-slate-900">
+              CHARMAINE SUZETTE LEANORE P. TADLAS
+            </p>
+            <p className="pt-0.5 text-[8.5px] font-medium text-slate-700">
+              Human Resource Management and Development Chief
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Front footer with intern code on the right */}
-      <div className="flex min-h-[33px] items-center justify-end border-t border-border bg-slate-50/90 px-4 py-2">
-        {card.intern_code && (
-          <span
-            style={{ color: colors.text_primary }}
-            className={cn("font-mono font-semibold tabular-nums", scale.code)}
-          >
-            {card.intern_code}
+      {/* Bottom red & yellow validity bars */}
+      <div className="relative z-10 mt-auto space-y-1 px-3 pb-3">
+        <div
+          style={{ backgroundColor: colors.accent_secondary || "#D9534F" }}
+          className="ml-4 flex h-6 items-center justify-end px-3"
+        >
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-white">
+            VALID UNTIL: {validUntilText}
           </span>
-        )}
+        </div>
+        <div className="mr-6 h-2.5 bg-[#EAB308]" />
       </div>
     </article>
   );
 
-  /* Back face: tricolor rim, slot, QR pass ribbon, scannable QR, school, and agency notice */
+  /* Back face: matching front-view frame (left vertical blue bar + yellow/red accent bars) with QR pass, school, and agency notice */
   const backFace = (
     <article
       aria-label={`DSWD OJT ID Back for ${card.full_name}`}
       aria-hidden={mode === "flip" ? !isFlipped : undefined}
-      style={cardSurfaceStyle}
+      style={{ ...cardSurfaceStyle, backgroundColor: "#F4F5F7" }}
       className={cn(
-        "lanyard-print-face flex flex-col overflow-hidden rounded-2xl border border-border shadow-[0_6px_20px_-4px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06)]",
+        "lanyard-print-face relative flex flex-col overflow-hidden rounded-2xl border border-slate-300 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06)]",
         mode === "flip"
           ? "col-start-1 row-start-1 [backface-visibility:hidden] [transform:rotateY(180deg)]"
           : "w-[300px] shrink-0",
       )}
     >
-      {/* Matching top DSWD tricolor rim */}
-      <div className="flex h-1.5 w-full shrink-0">
-        <div className="flex-1" style={{ backgroundColor: colors.accent_primary }} />
-        <div className="w-16" style={{ backgroundColor: colors.accent_secondary }} />
-        <div className="w-8 bg-[#FCD116]" />
-      </div>
-
-      {/* Clean slot strip */}
-      <div
-        style={{ backgroundColor: colors.background }}
-        className="px-4 pt-2.5 pb-2"
-      >
-        <div className="flex justify-center">
-          <span className="h-2 w-12 rounded-full bg-slate-200 ring-1 ring-slate-300/90 shadow-inner" />
-        </div>
-      </div>
-
-      {/* Full-width title ribbon */}
-      <div
-        style={{ backgroundColor: colors.header_bg }}
-        className="flex items-center justify-center px-4 py-1.5 text-center text-white"
-      >
-        <p
-          className={cn(
-            "font-semibold uppercase tracking-[0.12em] text-white",
-            scale.ribbon,
-          )}
+      {/* Main body: left vertical blue bar + right content column */}
+      <div className="relative flex flex-1 px-3 pt-3 pb-1">
+        {/* Left vertical DSWD blue bar */}
+        <div
+          style={{ backgroundColor: colors.accent_primary || "#27499E" }}
+          className="relative flex w-10 shrink-0 items-center justify-center"
         >
-          Attendance QR Pass
-        </p>
-      </div>
-
-      {/* Scannable QR centerpiece, school, and official agency notice */}
-      <div className="flex flex-1 flex-col items-center justify-between gap-2.5 px-4 py-3">
-        <div className="flex flex-col items-center gap-2">
-          <QrCodeDisplay
-            value={activeToken}
-            size={146}
-            label={`Attendance QR code for ${card.full_name}`}
-            emptyMessage="QR code revoked or not issued"
-          />
-        </div>
-
-        <div className="w-full space-y-2">
-          <div className="rounded-lg border border-border/80 bg-slate-50/80 px-3 py-1.5 text-center">
-            <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-              School
-            </p>
-            <p
-              style={{ color: colors.text_primary }}
-              className={cn("mt-0.5 font-semibold leading-snug", scale.school)}
-            >
-              {card.school}
-            </p>
-          </div>
-
-          <div
-            className={cn(
-              "rounded-lg border border-border/80 bg-slate-50/80 px-3 py-2 leading-snug text-muted-foreground",
-              scale.notice,
-            )}
-          >
-            <p style={{ color: colors.text_primary }} className="font-semibold">
-              Property of DSWD
-            </p>
-            <p className="mt-0.5">
-              Non-transferable and valid only for official DSWD OJT attendance
-              logging. If found, return immediately to the DSWD OJT
-              Administrator.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Back footer */}
-      <div className="flex min-h-[33px] items-center justify-between border-t border-border bg-slate-50/90 px-4 py-2 text-[11px]">
-        <span className="font-medium text-muted-foreground">
-          Present QR at DSWD kiosk
-        </span>
-        {mode === "flip" ? (
-          <span
-            style={{ color: colors.accent_primary }}
-            className="inline-flex items-center gap-1 font-medium transition-opacity group-hover:opacity-80"
-          >
-            <RotateCw className="size-3" />
-            Show ID
+          <span className="-rotate-90 whitespace-nowrap text-base font-bold uppercase tracking-[0.18em] text-white">
+            STUDENT - TRAINEE
           </span>
-        ) : (
-          card.intern_code && (
-            <span
-              style={{ color: colors.text_primary }}
-              className="font-mono text-[10.5px] font-semibold tabular-nums"
+        </div>
+
+        {/* Right content area */}
+        <div className="flex min-w-0 flex-1 flex-col justify-between pl-2.5">
+          {/* Header: Attendance QR Pass + yellow/red accent bars */}
+          <div className="w-full">
+            <div
+              style={{ backgroundColor: colors.header_bg }}
+              className="flex items-center justify-center rounded-sm px-3 py-1.5 text-center text-white"
             >
-              {card.intern_code}
+              <p
+                className={cn(
+                  "font-semibold uppercase tracking-[0.12em] text-white",
+                  scale.ribbon,
+                )}
+              >
+                Attendance QR Pass
+              </p>
+            </div>
+            <div className="mt-1.5 w-full space-y-1">
+              <div className="ml-4 h-1.5 bg-[#EAB308]" />
+              <div
+                style={{ backgroundColor: colors.accent_secondary || "#D9534F" }}
+                className="h-1.5 w-full"
+              />
+            </div>
+          </div>
+
+          {/* Scannable QR centerpiece, school, and official agency notice */}
+          <div className="my-2 flex flex-1 flex-col items-center justify-between gap-2">
+            <div className="flex flex-col items-center">
+              <QrCodeDisplay
+                value={activeToken}
+                size={128}
+                label={`Attendance QR code for ${card.full_name}`}
+                emptyMessage="QR code revoked or not issued"
+              />
+            </div>
+
+            <div className="w-full space-y-1.5">
+              <div className="rounded-lg border border-border/80 bg-white/90 px-2.5 py-1.5 text-center">
+                <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                  School
+                </p>
+                <p
+                  style={{ color: colors.text_primary }}
+                  className={cn("mt-0.5 font-semibold leading-snug", scale.school)}
+                >
+                  {card.school}
+                </p>
+              </div>
+
+              <div
+                className={cn(
+                  "rounded-lg border border-border/80 bg-white/90 px-2.5 py-1.5 leading-snug text-muted-foreground",
+                  scale.notice,
+                )}
+              >
+                <p style={{ color: colors.text_primary }} className="font-semibold">
+                  Property of DSWD
+                </p>
+                <p className="mt-0.5">
+                  Non-transferable and valid only for official DSWD OJT attendance
+                  logging. If found, return immediately to the DSWD OJT
+                  Administrator.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom red & yellow accent bars with back footer */}
+      <div className="relative z-10 mt-auto space-y-1 px-3 pb-3">
+        <div
+          style={{ backgroundColor: colors.accent_secondary || "#D9534F" }}
+          className="ml-4 flex h-6 items-center justify-between px-3 text-[10px] text-white"
+        >
+          <span className="font-medium">Present QR at DSWD kiosk</span>
+          {mode === "flip" ? (
+            <span className="inline-flex items-center gap-1 font-semibold">
+              <RotateCw className="size-3" />
+              Show ID
             </span>
-          )
-        )}
+          ) : (
+            card.intern_code && (
+              <span className="font-mono font-semibold tabular-nums">
+                {card.intern_code}
+              </span>
+            )
+          )}
+        </div>
+        <div className="mr-6 h-2.5 bg-[#EAB308]" />
       </div>
     </article>
   );

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { adminScannerRecentQueryOptions } from "@/lib/api/endpoints/scanner";
 import { cn } from "@/lib/utils";
+import { Tooltip } from "@/components/ui/tooltip";
 
 interface SidebarProps {
   items: NavItem[];
@@ -59,10 +60,10 @@ function SidebarNavGroup({
   if (collapsed) {
     return (
       <DropdownMenu>
-        <DropdownMenuTrigger
-          title={item.label}
-          aria-label={item.label}
-          className={cn(
+        <Tooltip content={item.label} side="right" wrapperClassName="block w-full">
+          <DropdownMenuTrigger
+            aria-label={item.label}
+            className={cn(
             "group flex w-full cursor-pointer items-center justify-center rounded-lg border py-1.5 text-[12px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
             hasActiveChild
               ? "border-primary/15 bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
@@ -79,7 +80,8 @@ function SidebarNavGroup({
             strokeWidth={hasActiveChild ? 2.1 : 1.75}
             aria-hidden="true"
           />
-        </DropdownMenuTrigger>
+          </DropdownMenuTrigger>
+        </Tooltip>
         <DropdownMenuContent side="right" align="start" sideOffset={10}>
           <DropdownMenuGroup>
             <DropdownMenuLabel>{item.label}</DropdownMenuLabel>
@@ -114,10 +116,11 @@ function SidebarNavGroup({
   /* Expanded desktop or mobile drawer: accordion toggle with nested sub-links */
   return (
     <div>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={isOpen}
+      <Tooltip content={item.label} side="right" wrapperClassName="block w-full">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={isOpen}
         className={cn(
           "group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-[12px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
           hasActiveChild
@@ -146,27 +149,29 @@ function SidebarNavGroup({
           )}
           aria-hidden="true"
         />
-      </button>
+        </button>
+      </Tooltip>
 
       {isOpen && (
         <div className="mt-1 ml-4 space-y-0.5 border-l border-sidebar-border pl-2.5">
           {item.children.map((child) => (
-            <NavLink
-              key={child.to}
-              to={child.to}
-              end={child.end}
-              onClick={onNavigate}
-              className={({ isActive }) =>
-                cn(
-                  "block cursor-pointer truncate rounded-md px-2 py-1 text-[12px] tracking-[-0.01em] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
-                  isActive
-                    ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
-                    : "font-medium text-muted-foreground hover:bg-slate-200/60 hover:text-foreground",
-                )
-              }
-            >
-              {child.label}
-            </NavLink>
+            <Tooltip key={child.to} content={child.label} side="right" wrapperClassName="block w-full">
+              <NavLink
+                to={child.to}
+                end={child.end}
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  cn(
+                    "block cursor-pointer truncate rounded-md px-2 py-1 text-[12px] tracking-[-0.01em] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
+                    isActive
+                      ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
+                      : "font-medium text-muted-foreground hover:bg-slate-200/60 hover:text-foreground",
+                  )
+                }
+              >
+                {child.label}
+              </NavLink>
+            </Tooltip>
           ))}
         </div>
       )}
@@ -240,19 +245,20 @@ function SidebarContent({
             </div>
           )}
           {onToggleCollapse && (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border border-sidebar-border bg-white text-muted-foreground shadow-2xs transition-all duration-150 hover:scale-105 hover:border-primary/30 hover:bg-sidebar-accent hover:text-primary active:scale-95"
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="size-3.5" aria-hidden="true" />
-              ) : (
-                <PanelLeftClose className="size-3.5" aria-hidden="true" />
-              )}
-            </button>
+            <Tooltip content={collapsed ? "Expand sidebar" : "Collapse sidebar"} side="right">
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border border-sidebar-border bg-white text-muted-foreground shadow-2xs transition-all duration-150 hover:scale-105 hover:border-primary/30 hover:bg-sidebar-accent hover:text-primary active:scale-95"
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose className="size-3.5" aria-hidden="true" />
+                )}
+              </button>
+            </Tooltip>
           )}
         </div>
 
@@ -279,15 +285,14 @@ function SidebarContent({
             const Icon = item.icon;
 
             return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                onClick={onNavigate}
-                onMouseEnter={() => handlePrefetchRoute(item.to)}
-                onFocus={() => handlePrefetchRoute(item.to)}
-                title={collapsed ? item.label : undefined}
-                aria-label={collapsed ? item.label : undefined}
+              <Tooltip key={item.to} content={item.label} side="right" wrapperClassName="block w-full">
+                <NavLink
+                  to={item.to}
+                  end={item.end}
+                  onClick={onNavigate}
+                  onMouseEnter={() => handlePrefetchRoute(item.to)}
+                  onFocus={() => handlePrefetchRoute(item.to)}
+                  aria-label={collapsed ? item.label : undefined}
                 className={({ isActive }) =>
                   cn(
                     "group flex cursor-pointer items-center rounded-lg border py-1.5 text-[12px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
@@ -317,7 +322,8 @@ function SidebarContent({
                     )}
                   </>
                 )}
-              </NavLink>
+                </NavLink>
+              </Tooltip>
             );
           })}
         </div>
@@ -363,14 +369,16 @@ export function Sidebar({
             aria-hidden="true"
           />
           <aside className="relative z-10 flex w-56 max-w-[80vw] flex-col border-r-2 border-sidebar-border bg-sidebar shadow-xl">
-            <button
-              type="button"
-              onClick={onCloseMobile}
-              aria-label="Close navigation"
-              className="absolute top-3.5 right-3 cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
+            <Tooltip content="Close navigation" side="left">
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Close navigation"
+                className="absolute top-3.5 right-3 cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="size-4" />
+              </button>
+            </Tooltip>
             <SidebarContent
               items={items}
               onNavigate={onCloseMobile}

@@ -13,6 +13,7 @@ import { Fragment } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Tooltip } from "@/components/ui/tooltip";
 import { AdminNotificationsPopover } from "@/features/admin/notifications/AdminNotificationsPopover";
 
 interface HeaderProps {
@@ -80,14 +81,16 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 bg-card px-5 sm:px-8">
       <div className="flex min-w-0 items-center gap-2.5">
-        <button
-          type="button"
-          onClick={onOpenMobileMenu}
-          aria-label="Open navigation"
-          className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
-        >
-          <MenuIcon className="size-4" aria-hidden="true" />
-        </button>
+        <Tooltip content="Open navigation" side="bottom">
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation"
+            className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+          >
+            <MenuIcon className="size-4" aria-hidden="true" />
+          </button>
+        </Tooltip>
 
         <nav aria-label="Breadcrumb" className="min-w-0">
           <ol className="flex items-center gap-1.5 text-xs">
@@ -129,12 +132,14 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
           <AdminNotificationsPopover />
         ) : (
           <Popover.Root>
-            <Popover.Trigger
-              aria-label="Notifications"
-              className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-accent data-[popup-open]:text-accent-foreground"
-            >
-              <Bell className="size-[18px]" />
-            </Popover.Trigger>
+            <Tooltip content="Notifications" side="bottom">
+              <Popover.Trigger
+                aria-label="Notifications"
+                className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-accent data-[popup-open]:text-accent-foreground"
+              >
+                <Bell className="size-[18px]" />
+              </Popover.Trigger>
+            </Tooltip>
             <Popover.Portal>
               <Popover.Positioner sideOffset={10} align="end" className="z-50">
                 <Popover.Popup className="w-80 origin-top-right overflow-hidden rounded-xl border border-border bg-card shadow-lg ring-1 ring-black/5 outline-none transition-[opacity,transform] duration-200 ease-out data-[starting-style]:-translate-y-1.5 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:-translate-y-1.5 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 motion-reduce:transition-none">
@@ -172,10 +177,11 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
         />
 
         <Menu.Root>
-          <Menu.Trigger
-            aria-label="Account menu"
-            className="group inline-flex cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1 text-left transition-colors duration-150 hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-muted"
-          >
+          <Tooltip content="Account menu" side="bottom">
+            <Menu.Trigger
+              aria-label="Account menu"
+              className="group inline-flex cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1 text-left transition-colors duration-150 hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-muted"
+            >
             <Avatar className="size-8 ring-1 ring-primary/20 transition-shadow duration-150 group-hover:ring-primary/35">
               {photoUrl && (
                 <AvatarImage src={photoUrl} alt={user?.name ?? ""} />
@@ -198,7 +204,8 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
               aria-hidden="true"
               className="hidden size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-data-[popup-open]:rotate-180 motion-reduce:transition-none sm:block"
             />
-          </Menu.Trigger>
+            </Menu.Trigger>
+          </Tooltip>
           <Menu.Portal>
             <Menu.Positioner sideOffset={10} align="end" className="z-50">
               <Menu.Popup className="w-64 origin-top-right overflow-hidden rounded-xl border border-border bg-card p-1.5 shadow-lg ring-1 ring-black/5 outline-none transition-[opacity,transform] duration-200 ease-out data-[starting-style]:-translate-y-1.5 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:-translate-y-1.5 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 motion-reduce:transition-none">

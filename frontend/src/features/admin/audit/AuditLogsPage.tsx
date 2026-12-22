@@ -570,6 +570,7 @@ export function AuditLogsPage() {
       <div className="shrink-0">
         <PageHeader
           title="Audit Log"
+          description="Read-only record of all administrative actions, attendance corrections, and system changes for accountability and traceability."
           actions={
             meta ? (
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">

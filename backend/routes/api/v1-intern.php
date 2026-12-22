@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\Admin\IdTemplateController;
 use App\Http\Controllers\Api\V1\Intern\CorrectionRequestController;
 use App\Http\Controllers\Api\V1\Intern\DashboardController;
 use App\Http\Controllers\Api\V1\Intern\DtrController;
+use App\Http\Controllers\Api\V1\Intern\LeaveRequestController;
 use App\Http\Controllers\Api\V1\Intern\PhotoController;
 use App\Http\Controllers\Api\V1\Intern\QrCodeController;
 use Illuminate\Support\Facades\Route;
@@ -19,6 +20,8 @@ Route::prefix('intern')
         Route::get('/me/correction-requests', [CorrectionRequestController::class, 'index']);
         Route::post('/me/correction-requests', [CorrectionRequestController::class, 'store']);
         Route::delete('/me/correction-requests/{correctionRequest}', [CorrectionRequestController::class, 'destroy']);
+        Route::get('/me/leave-requests', [LeaveRequestController::class, 'index']);
+        Route::post('/me/leave-requests', [LeaveRequestController::class, 'store']);
         Route::post('/me/photo', [PhotoController::class, 'store']);
         Route::get('/id-template', [IdTemplateController::class, 'show']);
     });

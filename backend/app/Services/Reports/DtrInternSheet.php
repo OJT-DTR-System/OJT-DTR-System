@@ -121,6 +121,7 @@ class DtrInternSheet implements Export, FromArray, ShouldAutoSize, WithStyles, W
             'Half Day: '.($counts['half_day'] ?? 0),
             "Incomplete: {$counts['incomplete']}",
             "Absent: {$counts['absent']}",
+            'Excused: '.($counts['excused'] ?? 0),
             "Holiday: {$counts['holiday']}",
         ];
         $rows[] = [''];

@@ -16,6 +16,7 @@ export type DtrDayStatus =
   | 'half_day'
   | 'incomplete'
   | 'absent'
+  | 'excused'
   | 'holiday'
 
 export type TodayDisplayStatus =
@@ -222,6 +223,7 @@ export type AdminAttendanceStatus =
   | 'half_day'
   | 'incomplete'
   | 'absent'
+  | 'excused'
 
 export interface AdminAttendanceDay {
   id: number

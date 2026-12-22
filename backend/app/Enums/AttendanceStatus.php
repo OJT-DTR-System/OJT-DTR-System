@@ -12,6 +12,7 @@ enum AttendanceStatus: string
     case HalfDay = 'half_day';
     case Incomplete = 'incomplete';
     case Absent = 'absent';
+    case Excused = 'excused';
 
     /**
      * Human-readable status label for tables, dashboards, and exported DTR sheets.
@@ -25,6 +26,7 @@ enum AttendanceStatus: string
             self::HalfDay => 'Half Day',
             self::Incomplete => 'Incomplete',
             self::Absent => 'Absent',
+            self::Excused => 'Excused',
         };
     }
 }

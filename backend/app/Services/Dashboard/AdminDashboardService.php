@@ -289,6 +289,7 @@ class AdminDashboardService
                     'half_day' => 0,
                     'incomplete' => 0,
                     'absent' => 0,
+                    'excused' => 0,
                 ];
             }
 
@@ -324,6 +325,16 @@ class AdminDashboardService
             ->with('creator:id,name')
             ->where('is_active', true)
             ->whereDate('holiday_date', '>=', $todayDate)
+            ->where(function ($query): void {
+                // Include nationwide/unscoped holidays and Region X / Misamis Oriental / CDO local holidays.
+                $query->whereNull('coverage')
+                    ->orWhereRaw('LOWER(coverage) LIKE ?', ['%nationwide%'])
+                    ->orWhereRaw('LOWER(coverage) LIKE ?', ['%region x%'])
+                    ->orWhereRaw('LOWER(coverage) LIKE ?', ['%northern mindanao%'])
+                    ->orWhereRaw('LOWER(coverage) LIKE ?', ['%misamis oriental%'])
+                    ->orWhereRaw('LOWER(coverage) LIKE ?', ['%cagayan de oro%'])
+                    ->orWhereRaw('LOWER(coverage) LIKE ?', ['%field office x%']);
+            })
             ->orderBy('holiday_date')
             ->orderBy('id')
             ->limit(5)

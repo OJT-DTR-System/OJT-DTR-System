@@ -99,4 +99,10 @@ Route::prefix('admin')
 
         // Append-only audit log: read-only endpoint only (no update or delete routes).
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
+
+        // Leave / excused absence requests.
+        Route::get('/leave-requests', [\App\Http\Controllers\Api\V1\Admin\LeaveRequestController::class, 'index']);
+        Route::post('/leave-requests/{leaveRequest}/approve', [\App\Http\Controllers\Api\V1\Admin\LeaveRequestController::class, 'approve']);
+        Route::post('/leave-requests/{leaveRequest}/reject', [\App\Http\Controllers\Api\V1\Admin\LeaveRequestController::class, 'reject']);
+        Route::get('/leave-requests/{leaveRequest}/document', [\App\Http\Controllers\Api\V1\Admin\LeaveRequestController::class, 'document']);
     });
