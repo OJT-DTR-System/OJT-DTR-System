@@ -66,13 +66,15 @@ export function InternsPage() {
       officeIds.length > 0,
   )
 
+  const [perPage, setPerPage] = useState(15)
+
   const queryParams = {
     search: debouncedSearch || undefined,
     account_status: accountParam,
     ojt_status: ojtParam,
     office_id: officeParam,
     page,
-    per_page: 15,
+    per_page: perPage,
   }
 
   const officesQuery = useQuery({
@@ -441,6 +443,7 @@ export function InternsPage() {
           columns={columns}
           data={internsQuery.data?.data ?? []}
           rowKey={(row) => row.id}
+          fillHeight
           tableClassName="lg:table-fixed"
           rowClassName={(row) => (row.account_status === 'disabled' ? 'bg-muted/25' : undefined)}
           isLoading={internsQuery.isPending}
@@ -480,6 +483,11 @@ export function InternsPage() {
           }
           pagination={internsQuery.data?.meta}
           onPageChange={setPage}
+          perPage={perPage}
+          onPerPageChange={(nextPerPage) => {
+            setPerPage(nextPerPage)
+            setPage(1)
+          }}
         />
       </section>
 

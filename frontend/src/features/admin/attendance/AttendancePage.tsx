@@ -193,6 +193,7 @@ export function AttendancePage() {
   const [recordStatus, setRecordStatus] = useState("");
   const [incompleteOnly, setIncompleteOnly] = useState(false);
   const [recordPage, setRecordPage] = useState(1);
+  const [recordPerPage, setRecordPerPage] = useState(15);
 
   /* Tab 2: Missing / Incomplete filter state */
   const [missingDate, setMissingDate] = useState(getTodayManilaDate);
@@ -246,7 +247,7 @@ export function AttendancePage() {
     queryKey: [
       "admin",
       "attendance",
-      { recordSearch, recordDate, recordStatus, incompleteOnly, recordPage },
+      { recordSearch, recordDate, recordStatus, incompleteOnly, recordPage, recordPerPage },
     ],
     queryFn: () =>
       attendanceApi.listAdminAttendance({
@@ -255,7 +256,7 @@ export function AttendancePage() {
         status: incompleteOnly ? undefined : recordStatus || undefined,
         incomplete_only: incompleteOnly || undefined,
         page: recordPage,
-        per_page: 15,
+        per_page: recordPerPage,
       }),
     enabled: activeTab === "records",
   });
@@ -755,12 +756,31 @@ export function AttendancePage() {
               </div>
             )}
 
-            {recordsMeta && recordsMeta.last_page > 1 && (
-              <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
-                <span className="text-muted-foreground">
-                  Page {recordsMeta.current_page} of {recordsMeta.last_page} (
-                  {recordsMeta.total} records)
-                </span>
+            {recordsMeta && recordsMeta.total > 0 && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-sm">
+                <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
+                  <span>
+                    Page {recordsMeta.current_page} of {recordsMeta.last_page} (
+                    {recordsMeta.total} records)
+                  </span>
+                  <label className="inline-flex items-center gap-1.5 text-xs">
+                    <span>Rows per page:</span>
+                    <select
+                      aria-label="Rows per page"
+                      value={recordPerPage}
+                      onChange={(e) => {
+                        setRecordPerPage(Number(e.target.value));
+                        setRecordPage(1);
+                      }}
+                      className="h-8 cursor-pointer rounded-md border border-border bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value={10}>10</option>
+                      <option value={15}>15</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                    </select>
+                  </label>
+                </div>
                 <div className="flex gap-2">
                   <Button
                     type="button"

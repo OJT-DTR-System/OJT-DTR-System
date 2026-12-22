@@ -65,12 +65,13 @@ export function RegistrationsPage() {
   const [archiveTarget, setArchiveTarget] = useState<User | null>(null);
   const [archiveReason, setArchiveReason] = useState("");
   const [detailTarget, setDetailTarget] = useState<User | null>(null);
+  const [perPage, setPerPage] = useState(15);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const queryParams = {
     status: statusFilter === "all" ? undefined : statusFilter,
     page,
-    per_page: 15,
+    per_page: perPage,
   };
 
   const registrationsQuery = useQuery({
@@ -467,6 +468,7 @@ export function RegistrationsPage() {
       {/* Registrations queue powered by the global DataTable component */}
       <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
         <DataTable
+          fillHeight
           columns={columns}
           data={filteredRegistrations}
           rowKey={(row) => row.id}
@@ -527,6 +529,12 @@ export function RegistrationsPage() {
           onPageChange={(nextPage) => {
             setSelectedIds([]);
             setPage(nextPage);
+          }}
+          perPage={perPage}
+          onPerPageChange={(nextPerPage) => {
+            setSelectedIds([]);
+            setPerPage(nextPerPage);
+            setPage(1);
           }}
         />
       </section>

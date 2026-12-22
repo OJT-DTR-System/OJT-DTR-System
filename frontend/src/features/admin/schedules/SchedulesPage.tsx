@@ -89,11 +89,12 @@ export function SchedulesPage() {
   const [selectedSchedule, setSelectedSchedule] = useState<WorkSchedule | null>(null)
   const [form, setForm] = useState<ScheduleFormState>(() => buildInitialForm())
   const [formError, setFormError] = useState<string | null>(null)
+  const [perPage, setPerPage] = useState(15)
   const [notice, setNotice] = useState<string | null>(null)
 
   const schedulesQuery = useQuery({
-    queryKey: ['admin', 'schedules', { page }],
-    queryFn: () => schedulesApi.list({ page, per_page: 15 }),
+    queryKey: ['admin', 'schedules', { page, perPage }],
+    queryFn: () => schedulesApi.list({ page, per_page: perPage }),
     placeholderData: keepPreviousData,
   })
 
@@ -675,12 +676,18 @@ export function SchedulesPage() {
           columns={columns}
           data={schedules}
           rowKey={(row) => row.id}
+          fillHeight
           isLoading={schedulesQuery.isLoading}
           error={loadError}
           onRetry={() => void schedulesQuery.refetch()}
           onRowClick={(row) => setSelectedSchedule(row)}
           pagination={meta}
           onPageChange={setPage}
+          perPage={perPage}
+          onPerPageChange={(nextPerPage) => {
+            setPerPage(nextPerPage)
+            setPage(1)
+          }}
           emptyTitle="No schedule versions yet"
           emptyDescription="Create an initial work schedule version to define scan windows and working days."
         />

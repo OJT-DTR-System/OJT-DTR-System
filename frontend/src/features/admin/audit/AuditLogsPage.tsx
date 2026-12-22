@@ -447,10 +447,11 @@ export function AuditLogsPage() {
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [page, setPage] = useState(1)
+  const [perPage, setPerPage] = useState(10)
   const [selectedEntry, setSelectedEntry] = useState<AuditLog | null>(null)
 
   const auditQuery = useQuery({
-    queryKey: ['admin', 'audit-logs', { action, userId, fromDate, toDate, page }],
+    queryKey: ['admin', 'audit-logs', { action, userId, fromDate, toDate, page, perPage }],
     queryFn: () =>
       auditApi.list({
         action: action || undefined,
@@ -458,7 +459,7 @@ export function AuditLogsPage() {
         from: fromDate || undefined,
         to: toDate || undefined,
         page,
-        per_page: 10,
+        per_page: perPage,
       }),
     placeholderData: keepPreviousData,
   })
@@ -696,6 +697,11 @@ export function AuditLogsPage() {
           onRowClick={(entry) => setSelectedEntry(entry)}
           pagination={meta}
           onPageChange={(nextPage) => setPage(nextPage)}
+          perPage={perPage}
+          onPerPageChange={(nextPerPage) => {
+            setPerPage(nextPerPage)
+            setPage(1)
+          }}
           skeletonRows={8}
           emptyTitle={hasFilters ? 'No matching audit records' : 'No audit records found'}
           emptyDescription={

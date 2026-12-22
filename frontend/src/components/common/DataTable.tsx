@@ -63,6 +63,9 @@ interface DataTableProps<T> {
   emptyAction?: ReactNode
   pagination?: PaginationMeta
   onPageChange?: (page: number) => void
+  perPage?: number
+  onPerPageChange?: (perPage: number) => void
+  perPageOptions?: number[]
   onRowClick?: (row: T) => void
   skeletonRows?: number
   density?: 'default' | 'compact'
@@ -186,6 +189,9 @@ export function DataTable<T>({
   emptyAction,
   pagination,
   onPageChange,
+  perPage,
+  onPerPageChange,
+  perPageOptions = [10, 15, 25, 50],
   onRowClick,
   skeletonRows = 5,
   density = 'default',
@@ -546,11 +552,30 @@ export function DataTable<T>({
       {/* Optional pagination footer */}
       {pagination && !isLoading && pagination.total > 0 && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
-          <p className="tabular-nums">
-            Showing <span className="font-medium text-foreground">{pagination.from ?? 0}</span>–
-            <span className="font-medium text-foreground">{pagination.to ?? 0}</span> of{' '}
-            <span className="font-medium text-foreground">{pagination.total}</span>
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="tabular-nums">
+              Showing <span className="font-medium text-foreground">{pagination.from ?? 0}</span>–
+              <span className="font-medium text-foreground">{pagination.to ?? 0}</span> of{' '}
+              <span className="font-medium text-foreground">{pagination.total}</span>
+            </p>
+            {onPerPageChange && (
+              <label className="inline-flex items-center gap-1.5 text-xs">
+                <span>Rows per page:</span>
+                <select
+                  aria-label="Rows per page"
+                  value={perPage ?? pagination.per_page}
+                  onChange={(e) => onPerPageChange(Number(e.target.value))}
+                  className="h-7 cursor-pointer rounded-md border border-border bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {perPageOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
 
           {pagination.last_page > 1 && onPageChange && (
             <div className="flex items-center gap-1.5">
