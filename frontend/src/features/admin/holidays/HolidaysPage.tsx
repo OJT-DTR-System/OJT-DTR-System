@@ -266,13 +266,23 @@ export function HolidaysPage() {
     })
   }
 
+  const isConfirmedTab = activeTab === 'confirmed'
+
   return (
-    <div className="space-y-3">
-      <PageHeader
-        className="pb-2.5"
-        title="Holidays"
-        description="Confirm detected Philippine holidays or add local holidays and office suspensions."
-      />
+    <div
+      className={
+        isConfirmedTab
+          ? 'flex flex-col gap-3 sm:h-[calc(100dvh-5.5rem)]'
+          : 'space-y-3'
+      }
+    >
+      <div className="shrink-0">
+        <PageHeader
+          className="pb-2.5"
+          title="Holidays"
+          description="Confirm detected Philippine holidays or add local holidays and office suspensions."
+        />
+      </div>
 
       {feedback && (
         <div
@@ -308,9 +318,9 @@ export function HolidaysPage() {
       <Tabs
         value={activeTab}
         onValueChange={(value) => setActiveTab(String(value) as HolidayTab)}
-        className="gap-3"
+        className={isConfirmedTab ? 'flex min-h-0 flex-1 flex-col gap-3' : 'gap-3'}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           <TabsList className="h-9 p-0.5">
             <TabsTrigger
               value="calendar"
@@ -401,7 +411,7 @@ export function HolidaysPage() {
           />
         </TabsContent>
 
-        <TabsContent value="confirmed">
+        <TabsContent value="confirmed" className="flex min-h-0 flex-1 flex-col">
           <ConfirmedHoliday
             holidays={filteredYearHolidays}
             selectedYear={selectedYear}

@@ -33,11 +33,7 @@ export function AppShell({ navItems }: AppShellProps) {
         <main
           id="main-content"
           tabIndex={-1}
-          className={
-            isFullWidthPage
-              ? 'w-full flex-1 px-4 py-6 outline-none sm:px-6'
-              : 'w-full flex-1 px-5 py-6 outline-none sm:px-8 sm:py-7'
-          }
+          className="w-full flex-1 px-4 py-3 outline-none sm:px-5 sm:py-4"
         >
           <Outlet />
         </main>

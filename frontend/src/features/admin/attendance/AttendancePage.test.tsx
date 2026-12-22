@@ -483,7 +483,7 @@ describe('AttendancePage', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(/Unable to reach attendance service/i)
 
-    await user.click(within(alert).getByRole('button', { name: /Retry/i }))
+    await user.click(within(alert).getByRole('button', { name: /Try again/i }))
 
     expect(await screen.findByText('Juan Dela Cruz')).toBeInTheDocument()
     expect(attendanceCalls).toBe(2)

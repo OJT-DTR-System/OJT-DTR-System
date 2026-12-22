@@ -24,6 +24,32 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { PaginationMeta } from '@/types/api'
 
+/* Slice a full client-side array and produce matching PaginationMeta for DataTable */
+export function paginateItems<T>(
+  items: T[],
+  page: number,
+  perPage: number,
+): { items: T[]; meta: PaginationMeta } {
+  const total = items.length
+  const safePerPage = Math.max(1, perPage)
+  const lastPage = Math.max(1, Math.ceil(total / safePerPage))
+  const currentPage = Math.min(Math.max(1, page), lastPage)
+  const startIndex = (currentPage - 1) * safePerPage
+  const pagedItems = items.slice(startIndex, startIndex + safePerPage)
+
+  return {
+    items: pagedItems,
+    meta: {
+      current_page: currentPage,
+      last_page: lastPage,
+      per_page: safePerPage,
+      total,
+      from: total === 0 ? null : startIndex + 1,
+      to: total === 0 ? null : startIndex + pagedItems.length,
+    },
+  }
+}
+
 export interface DataTableColumn<T> {
   key: string
   header: string
@@ -288,9 +314,10 @@ export function DataTable<T>({
         tone="error"
         title="Unable to load records"
         description={error}
+        className={cn(fillHeight && 'flex-1')}
         action={
           onRetry ? (
-            <Button variant="outline" size="sm" onClick={onRetry}>
+            <Button variant="outline" size="sm" onClick={onRetry} className="cursor-pointer">
               <RefreshCw className="size-3.5" />
               Try again
             </Button>
@@ -369,7 +396,12 @@ export function DataTable<T>({
 
       {/* Empty state when data finishes loading with zero rows */}
       {!isLoading && displayRows.length === 0 ? (
-        <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
+        <EmptyState
+          title={emptyTitle}
+          description={emptyDescription}
+          action={emptyAction}
+          className={cn(fillHeight && 'flex-1')}
+        />
       ) : (
         <div className={cn('overflow-x-auto', fillHeight && 'min-h-0 flex-1 overflow-y-auto')}>
           <table className={cn('w-full border-collapse text-left text-[13px]', tableClassName)}>
@@ -551,7 +583,7 @@ export function DataTable<T>({
 
       {/* Optional pagination footer */}
       {pagination && !isLoading && pagination.total > 0 && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-3.5 py-1.5 text-xs text-muted-foreground">
           <div className="flex flex-wrap items-center gap-3">
             <p className="tabular-nums">
               Showing <span className="font-medium text-foreground">{pagination.from ?? 0}</span>–
@@ -565,7 +597,7 @@ export function DataTable<T>({
                   aria-label="Rows per page"
                   value={perPage ?? pagination.per_page}
                   onChange={(e) => onPerPageChange(Number(e.target.value))}
-                  className="h-7 cursor-pointer rounded-md border border-border bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="h-6 cursor-pointer rounded-md border border-border bg-card px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {perPageOptions.map((option) => (
                     <option key={option} value={option}>
@@ -584,6 +616,7 @@ export function DataTable<T>({
                 size="xs"
                 disabled={pagination.current_page <= 1}
                 onClick={() => onPageChange(pagination.current_page - 1)}
+                className="cursor-pointer disabled:cursor-not-allowed"
               >
                 <ChevronLeft className="size-3.5" />
                 Prev
@@ -596,6 +629,7 @@ export function DataTable<T>({
                 size="xs"
                 disabled={pagination.current_page >= pagination.last_page}
                 onClick={() => onPageChange(pagination.current_page + 1)}
+                className="cursor-pointer disabled:cursor-not-allowed"
               >
                 Next
                 <ChevronRight className="size-3.5" />

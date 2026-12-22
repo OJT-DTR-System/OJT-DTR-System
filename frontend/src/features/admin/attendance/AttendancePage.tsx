@@ -1,12 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertCircle,
-  AlertTriangle,
-  CalendarClock,
   CalendarRange,
   Camera,
   CheckCircle2,
-  ClipboardCheck,
   Eye,
   Flag,
   Info,
@@ -17,18 +13,15 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useState } from "react";
-import { EmptyState } from "@/components/common/EmptyState";
+import { useMemo, useState } from "react";
+import {
+  DataTable,
+  paginateItems,
+  type DataTableColumn,
+} from "@/components/common/DataTable";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { ArrangementDialog } from "@/features/admin/attendance/ArrangementDialog";
 import { CorrectAttendanceDialog } from "@/features/admin/attendance/CorrectAttendanceDialog";
 import { ImportLogbookDialog } from "@/features/admin/attendance/ImportLogbookDialog";
@@ -53,8 +46,12 @@ import type {
   AttendanceCorrectionRequest,
   AttendanceSessionType,
   CorrectionRequestStatus,
+  MissingAttendanceRecord,
 } from "@/types/attendance";
-import type { AttendanceArrangementType } from "@/types/schedule";
+import type {
+  AttendanceArrangement,
+  AttendanceArrangementType,
+} from "@/types/schedule";
 
 type AttendanceTab = "records" | "missing" | "photos" | "arrangements" | "corrections";
 
@@ -195,9 +192,11 @@ export function AttendancePage() {
   const [recordPage, setRecordPage] = useState(1);
   const [recordPerPage, setRecordPerPage] = useState(15);
 
-  /* Tab 2: Missing / Incomplete filter state */
+  /* Tab 2: Missing / Incomplete filter & client pagination state */
   const [missingDate, setMissingDate] = useState(getTodayManilaDate);
   const [missingSearch, setMissingSearch] = useState("");
+  const [missingPage, setMissingPage] = useState(1);
+  const [missingPerPage, setMissingPerPage] = useState(10);
 
   /* Tab 3: Scan Photos filter, pagination & modal state (TC-140, TC-147) */
   const [photoSearch, setPhotoSearch] = useState("");
@@ -205,20 +204,23 @@ export function AttendancePage() {
   const [photoSession, setPhotoSession] = useState("");
   const [photoStatus, setPhotoStatus] = useState("");
   const [photoPage, setPhotoPage] = useState(1);
+  const [photoPerPage, setPhotoPerPage] = useState(15);
   const [selectedPhotoItem, setSelectedPhotoItem] =
     useState<AdminScanPhotoItem | null>(null);
 
-  /* Tab 3: Half-Day & Special Duty filter & pagination state */
+  /* Tab 4: Half-Day & Special Duty filter & pagination state */
   const [arrangementFromDate, setArrangementFromDate] = useState("");
   const [arrangementToDate, setArrangementToDate] = useState("");
   const [arrangementPage, setArrangementPage] = useState(1);
+  const [arrangementPerPage, setArrangementPerPage] = useState(15);
 
-  /* Tab 4: Intern Correction Requests filter, pagination & review dialog state */
+  /* Tab 5: Intern Correction Requests filter, pagination & review dialog state */
   const [correctionStatus, setCorrectionStatus] = useState<
     CorrectionRequestStatus | ""
   >("pending");
   const [correctionSearch, setCorrectionSearch] = useState("");
   const [correctionPage, setCorrectionPage] = useState(1);
+  const [correctionPerPage, setCorrectionPerPage] = useState(15);
   const [reviewTarget, setReviewTarget] = useState<{
     request: AttendanceCorrectionRequest;
     mode: "approve" | "reject";
@@ -265,14 +267,14 @@ export function AttendancePage() {
     queryKey: [
       "admin",
       "correction-requests",
-      { correctionStatus, correctionSearch, correctionPage },
+      { correctionStatus, correctionSearch, correctionPage, correctionPerPage },
     ],
     queryFn: () =>
       attendanceApi.listAdminCorrectionRequests({
         status: correctionStatus || undefined,
         search: correctionSearch || undefined,
         page: correctionPage,
-        per_page: 15,
+        per_page: correctionPerPage,
       }),
     enabled: activeTab === "corrections",
   });
@@ -306,7 +308,7 @@ export function AttendancePage() {
     queryKey: [
       "admin",
       "scan-photos",
-      { photoSearch, photoDate, photoSession, photoStatus, photoPage },
+      { photoSearch, photoDate, photoSession, photoStatus, photoPage, photoPerPage },
     ],
     queryFn: () =>
       scanPhotosApi.list({
@@ -315,7 +317,7 @@ export function AttendancePage() {
         scan_type: photoSession || undefined,
         photo_status: photoStatus || undefined,
         page: photoPage,
-        per_page: 15,
+        per_page: photoPerPage,
       }),
     enabled: activeTab === "photos",
   });
@@ -328,6 +330,7 @@ export function AttendancePage() {
         fromDate: arrangementFromDate,
         toDate: arrangementToDate,
         page: arrangementPage,
+        perPage: arrangementPerPage,
       },
     ],
     queryFn: () =>
@@ -335,7 +338,7 @@ export function AttendancePage() {
         from: arrangementFromDate || undefined,
         to: arrangementToDate || undefined,
         page: arrangementPage,
-        per_page: 15,
+        per_page: arrangementPerPage,
       }),
     enabled: activeTab === "arrangements",
   });
@@ -354,64 +357,567 @@ export function AttendancePage() {
   const records = recordsQuery.data?.data ?? [];
   const recordsMeta = recordsQuery.data?.meta;
   const missingData = missingQuery.data;
+  const pagedMissing = useMemo(
+    () => paginateItems(missingData?.records ?? [], missingPage, missingPerPage),
+    [missingData?.records, missingPage, missingPerPage],
+  );
   const arrangements = arrangementsQuery.data?.data ?? [];
   const arrangementsMeta = arrangementsQuery.data?.meta;
+  const correctionRequests = correctionRequestsQuery.data?.data ?? [];
+  const correctionMeta = correctionRequestsQuery.data?.meta;
+  const scanPhotos = scanPhotosQuery.data?.data ?? [];
+  const scanPhotosMeta = scanPhotosQuery.data?.meta;
 
   const hasRecordFilters = Boolean(
     recordSearch || recordDate || recordStatus || incompleteOnly,
   );
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Attendance"
-        description="Review daily logs, missing scans, audited corrections, and duty schedules."
-        actions={
+  /* Column definitions for all five AttendancePage DataTables */
+  const recordColumns = useMemo<DataTableColumn<AdminAttendanceDay>[]>(
+    () => [
+      {
+        key: "work_date",
+        header: "Date",
+        headerClassName: "w-[14%] pl-3.5 pr-2",
+        className:
+          "w-[14%] pl-3.5 pr-2 font-medium whitespace-nowrap tabular-nums text-foreground",
+        render: (day) => formatManilaDate(day.work_date),
+      },
+      {
+        key: "intern",
+        header: "Intern",
+        headerClassName: "w-[20%] px-2",
+        className: "w-[20%] px-2 overflow-hidden",
+        render: (day) => (
+          <div className="min-w-0">
+            <div
+              className="truncate font-medium text-foreground"
+              title={day.intern.full_name}
+            >
+              {day.intern.full_name}
+            </div>
+            {day.intern.intern_code && (
+              <div className="truncate text-xs text-muted-foreground">
+                {day.intern.intern_code}
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "morning_in",
+        header: "Morning In",
+        headerClassName: "w-[10%] px-2",
+        className: "w-[10%] px-2 whitespace-nowrap tabular-nums",
+        render: (day) => <ScanSlotCell slot={day.morning_in} />,
+      },
+      {
+        key: "morning_out",
+        header: "Morning Out",
+        headerClassName: "w-[10%] px-2",
+        className: "w-[10%] px-2 whitespace-nowrap tabular-nums",
+        render: (day) => <ScanSlotCell slot={day.morning_out} />,
+      },
+      {
+        key: "afternoon_in",
+        header: "Afternoon In",
+        headerClassName: "w-[10%] px-2",
+        className: "w-[10%] px-2 whitespace-nowrap tabular-nums",
+        render: (day) => <ScanSlotCell slot={day.afternoon_in} />,
+      },
+      {
+        key: "afternoon_out",
+        header: "Afternoon Out",
+        headerClassName: "w-[10%] px-2",
+        className: "w-[10%] px-2 whitespace-nowrap tabular-nums",
+        render: (day) => <ScanSlotCell slot={day.afternoon_out} />,
+      },
+      {
+        key: "hours",
+        header: "Hours",
+        headerClassName: "w-[9%] px-2",
+        className:
+          "w-[9%] px-2 font-medium whitespace-nowrap tabular-nums text-foreground",
+        render: (day) => {
+          const renderedDuration = formatDurationMinutes(day.rendered_minutes);
+          const undertimeMinutes = day.undertime_minutes ?? 0;
+          const undertimeDuration =
+            undertimeMinutes > 0
+              ? formatDurationMinutes(undertimeMinutes)
+              : null;
+          return (
+            <>
+              <span aria-label={renderedDuration.accessible}>
+                {renderedDuration.short}
+              </span>
+              {undertimeDuration && (
+                <div
+                  aria-label={`${undertimeDuration.accessible} undertime`}
+                  className="text-[11px] font-medium text-orange-700"
+                >
+                  {undertimeDuration.short} UT
+                </div>
+              )}
+            </>
+          );
+        },
+      },
+      {
+        key: "status",
+        header: "Status",
+        headerClassName: "w-[11%] px-2",
+        className: "w-[11%] px-2 whitespace-nowrap",
+        render: (day) => {
+          const badge = STATUS_BADGE[day.status];
+          return (
+            <Badge className={`px-1.5 text-[11px] ${badge.className}`}>
+              {badge.label}
+            </Badge>
+          );
+        },
+      },
+      {
+        key: "actions",
+        header: "",
+        align: "right",
+        headerClassName: "w-[6%] pl-2 pr-3.5",
+        className: "w-[6%] pl-2 pr-3.5 whitespace-nowrap",
+        render: (day) => (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            onClick={() => setSelectedDay(day)}
+            aria-label={`View day for ${day.intern.full_name}`}
+            title="View day"
+            className="cursor-pointer"
+          >
+            <Eye className="size-3.5" />
+          </Button>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const missingColumns = useMemo<DataTableColumn<MissingAttendanceRecord>[]>(
+    () => [
+      {
+        key: "intern",
+        header: "Intern",
+        render: (item) => (
+          <div>
+            <div className="font-medium text-foreground">
+              {item.intern.full_name}
+            </div>
+            {item.intern.intern_code && (
+              <div className="text-xs text-muted-foreground">
+                {item.intern.intern_code}
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "arrangement",
+        header: "Arrangement",
+        className: "whitespace-nowrap",
+        render: (item) => {
+          const arrBadge = ARRANGEMENT_BADGE[item.arrangement];
+          return (
+            <Badge className={`px-1.5 text-[11px] ${arrBadge.className}`}>
+              {arrBadge.label}
+            </Badge>
+          );
+        },
+      },
+      {
+        key: "status",
+        header: "Status",
+        className: "whitespace-nowrap",
+        render: (item) => {
+          const statusBadge = STATUS_BADGE[item.status];
+          return (
+            <Badge className={`px-1.5 text-[11px] ${statusBadge.className}`}>
+              {statusBadge.label}
+            </Badge>
+          );
+        },
+      },
+      {
+        key: "missing_sessions",
+        header: "Missing Sessions",
+        render: (item) => (
+          <div className="flex flex-wrap gap-1.5">
+            {item.missing_sessions.map((session) => (
+              <Badge key={session} variant="outline" className="text-xs">
+                {SESSION_SHORT_LABELS[session]}
+              </Badge>
+            ))}
+          </div>
+        ),
+      },
+      {
+        key: "action",
+        header: "Action",
+        align: "right",
+        className: "whitespace-nowrap",
+        render: (item) => {
+          const firstMissing = item.missing_sessions[0] ?? "morning_in";
+          return (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                openManualDialog({
+                  internId: item.intern.id,
+                  date: missingData?.date ?? missingDate,
+                  session: firstMissing,
+                })
+              }
+              className="cursor-pointer"
+            >
+              <Plus className="size-3.5" />
+              Add Manual
+            </Button>
+          );
+        },
+      },
+    ],
+    [missingData?.date, missingDate],
+  );
+
+  const arrangementColumns = useMemo<DataTableColumn<AttendanceArrangement>[]>(
+    () => [
+      {
+        key: "work_date",
+        header: "Date",
+        className: "font-medium whitespace-nowrap tabular-nums text-foreground",
+        render: (row) => formatManilaDate(row.work_date),
+      },
+      {
+        key: "intern",
+        header: "Intern",
+        render: (row) => (
+          <div>
+            <div className="font-medium text-foreground">
+              {row.intern?.full_name ?? `Intern #${row.intern_profile_id}`}
+            </div>
+            {row.intern?.intern_code && (
+              <div className="text-xs text-muted-foreground">
+                {row.intern.intern_code}
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "arrangement",
+        header: "Duty Session",
+        className: "whitespace-nowrap",
+        render: (row) => {
+          const badge = ARRANGEMENT_BADGE[row.arrangement];
+          return (
+            <Badge className={`px-1.5 text-[11px] ${badge.className}`}>
+              {badge.label}
+            </Badge>
+          );
+        },
+      },
+      {
+        key: "reason",
+        header: "Reason",
+        className: "break-words text-muted-foreground",
+        render: (row) => row.reason ?? "—",
+      },
+      {
+        key: "set_by",
+        header: "Set By",
+        className: "whitespace-nowrap text-xs text-muted-foreground",
+        render: (row) => (
+          <div>
+            <div>{row.setter?.name ?? "Admin"}</div>
+            <div>{formatManilaDateTime(row.updated_at)}</div>
+          </div>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const correctionColumns = useMemo<
+    DataTableColumn<AttendanceCorrectionRequest>[]
+  >(
+    () => [
+      {
+        key: "intern",
+        header: "Intern",
+        className: "align-top",
+        render: (item) => (
+          <div>
+            <div className="font-medium text-foreground">
+              {item.intern?.full_name ?? "Intern"}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span>{item.intern?.intern_code ?? "—"}</span>
+              {item.reference_number && (
+                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                  {item.reference_number}
+                </span>
+              )}
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "work_date",
+        header: "Date",
+        className: "align-top whitespace-nowrap text-xs tabular-nums text-foreground",
+        render: (item) => formatManilaDate(item.work_date),
+      },
+      {
+        key: "scan_type",
+        header: "Session",
+        className: "align-top whitespace-nowrap text-xs text-foreground",
+        render: (item) => SESSION_SHORT_LABELS[item.scan_type],
+      },
+      {
+        key: "change",
+        header: "Change (Before → After)",
+        className: "align-top whitespace-nowrap text-xs font-medium tabular-nums text-foreground",
+        render: (item) => (
           <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label="Set Half-Day / Special Duty"
-              onClick={() => setArrangementDialogOpen(true)}
-              className="h-8 cursor-pointer gap-1.5 border-border bg-card px-2.5 text-xs text-foreground shadow-xs hover:bg-muted"
+            <span className="text-muted-foreground">
+              {item.current_time_display ?? "Missing"}
+            </span>
+            <span className="mx-1 text-muted-foreground">→</span>
+            <span
+              className={
+                item.request_type === "void"
+                  ? "font-semibold text-destructive"
+                  : "text-foreground"
+              }
             >
-              <CalendarRange
-                className="size-3.5 text-muted-foreground"
-                aria-hidden="true"
-              />
-              Half-Day / Special Duty
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setImportDialogOpen(true)}
-              className="h-8 cursor-pointer gap-1.5 border-border bg-card px-2.5 text-xs text-foreground shadow-xs hover:bg-muted"
-            >
-              <Upload
-                className="size-3.5 text-muted-foreground"
-                aria-hidden="true"
-              />
-              Import
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => openManualDialog()}
-              className="h-8 cursor-pointer gap-1.5 px-3 text-xs shadow-xs"
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-              Add Manual Entry
-            </Button>
+              {item.request_type === "void"
+                ? "Remove / Void"
+                : (item.requested_time_display ?? "—")}
+            </span>
           </>
-        }
-      />
+        ),
+      },
+      {
+        key: "reason",
+        header: "Reason",
+        className: "max-w-xs align-top text-xs text-muted-foreground",
+        render: (item) => (
+          <div>
+            <p>{item.reason}</p>
+            {item.admin_notes && (
+              <p className="mt-1 text-foreground/80">
+                <span className="font-medium">Admin:</span> {item.admin_notes}
+              </p>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "status",
+        header: "Status",
+        className: "align-top whitespace-nowrap",
+        render: (item) => {
+          const badge = CORRECTION_STATUS_BADGE[item.status];
+          return <Badge className={badge.className}>{badge.label}</Badge>;
+        },
+      },
+      {
+        key: "actions",
+        header: "Actions",
+        align: "right",
+        className: "align-top whitespace-nowrap",
+        render: (item) =>
+          item.status === "pending" ? (
+            <div className="inline-flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  setReviewTarget({
+                    request: item,
+                    mode: "approve",
+                  })
+                }
+                className="h-7 cursor-pointer px-2.5 text-xs disabled:cursor-not-allowed"
+              >
+                Approve
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setReviewTarget({
+                    request: item,
+                    mode: "reject",
+                  })
+                }
+                className="h-7 cursor-pointer px-2.5 text-xs text-destructive hover:text-destructive disabled:cursor-not-allowed"
+              >
+                Reject
+              </Button>
+            </div>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              {item.reviewer?.name ?? "Reviewed"}
+            </span>
+          ),
+      },
+    ],
+    [],
+  );
+
+  const photoColumns = useMemo<DataTableColumn<AdminScanPhotoItem>[]>(
+    () => [
+      {
+        key: "intern",
+        header: "Intern",
+        render: (item) => (
+          <div>
+            <div className="font-medium text-foreground">
+              {item.intern?.full_name ?? "Unknown Intern"}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {item.intern?.intern_code ?? "No ID"}
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "recorded_time",
+        header: "Date & Time",
+        className: "whitespace-nowrap tabular-nums",
+        render: (item) => (
+          <div>
+            <div className="font-medium text-foreground">
+              {item.recorded_time}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {formatManilaDate(item.work_date)}
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "session",
+        header: "Session",
+        className: "whitespace-nowrap",
+        render: (item) => (
+          <Badge variant="outline">{item.scan_type_label}</Badge>
+        ),
+      },
+      {
+        key: "verification",
+        header: "Photo & Verification",
+        render: (item) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {item.verified_at ? (
+              <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
+                <ShieldCheck className="mr-1 size-3" aria-hidden="true" />
+                Verified Visually ✓
+              </Badge>
+            ) : item.has_photo ? (
+              <Badge className="bg-sky-100 text-sky-800 hover:bg-sky-100">
+                Captured
+              </Badge>
+            ) : (
+              <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">
+                Photo Missing
+              </Badge>
+            )}
+            {item.flagged_for_review && (
+              <Badge className="bg-red-100 text-red-800 hover:bg-red-100">
+                <Flag className="mr-1 size-3" aria-hidden="true" />
+                Flagged
+              </Badge>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "action",
+        header: "Action",
+        align: "right",
+        className: "whitespace-nowrap",
+        render: (item) => (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setSelectedPhotoItem(item)}
+            className="cursor-pointer gap-1.5"
+          >
+            <Camera className="size-3.5" aria-hidden="true" />
+            View Photo
+          </Button>
+        ),
+      },
+    ],
+    [],
+  );
+
+  return (
+    <div className="flex flex-col gap-2.5 sm:h-[calc(100dvh-5.5rem)]">
+      <div className="shrink-0">
+        <PageHeader
+          title="Attendance"
+          description="Review daily logs, missing scans, audited corrections, and duty schedules."
+          actions={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="Set Half-Day / Special Duty"
+                onClick={() => setArrangementDialogOpen(true)}
+                className="h-8 cursor-pointer gap-1.5 border-border bg-card px-2.5 text-xs text-foreground shadow-xs hover:bg-muted"
+              >
+                <CalendarRange
+                  className="size-3.5 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                Half-Day / Special Duty
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setImportDialogOpen(true)}
+                className="h-8 cursor-pointer gap-1.5 border-border bg-card px-2.5 text-xs text-foreground shadow-xs hover:bg-muted"
+              >
+                <Upload
+                  className="size-3.5 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                Import
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => openManualDialog()}
+                className="h-8 cursor-pointer gap-1.5 px-3 text-xs shadow-xs"
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                Add Manual Entry
+              </Button>
+            </>
+          }
+        />
+      </div>
 
       {notice && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+          className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900"
         >
           <span className="flex items-center gap-2">
             <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
@@ -432,7 +938,7 @@ export function AttendancePage() {
       <div
         role="tablist"
         aria-label="Attendance management sections"
-        className="flex flex-wrap gap-1 border-b border-border"
+        className="flex shrink-0 flex-wrap gap-1 border-b border-border"
       >
         <button
           type="button"
@@ -508,894 +1014,388 @@ export function AttendancePage() {
 
       {/* Tab 1: Attendance Records */}
       {activeTab === "records" && (
-        <Card className="border-border bg-card shadow-sm">
-          <CardHeader className="pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <CardTitle className="text-base">
-                  Daily Attendance Records
-                </CardTitle>
-                <CardDescription>
-                  Official session timestamps and rendered hours computed by the
-                  server in Asia/Manila.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-full sm:w-auto">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    type="search"
-                    aria-label="Search attendance records"
-                    value={recordSearch}
-                    onChange={(e) => {
-                      setRecordSearch(e.target.value);
-                      setRecordPage(1);
-                    }}
-                    placeholder="Search name or intern ID..."
-                    className="w-full min-w-0 rounded-lg sm:w-52 border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none"
-                  />
-                </div>
+        <section className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-xl border border-border/80 bg-card">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-card px-3.5 py-2.5">
+            <h2 className="text-sm font-semibold text-foreground">
+              Daily Attendance Records
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-auto">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
-                  type="date"
-                  aria-label="Filter attendance date"
-                  value={recordDate}
+                  type="search"
+                  aria-label="Search attendance records"
+                  value={recordSearch}
                   onChange={(e) => {
-                    setRecordDate(e.target.value);
+                    setRecordSearch(e.target.value);
                     setRecordPage(1);
                   }}
-                  className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+                  placeholder="Search name or intern ID..."
+                  className="h-8 w-full min-w-0 rounded-lg border border-border/80 bg-background pr-3 pl-8 text-xs focus:border-primary focus:outline-none sm:w-52"
                 />
-                <select
-                  aria-label="Filter by status"
-                  value={recordStatus}
-                  disabled={incompleteOnly}
+              </div>
+              <input
+                type="date"
+                aria-label="Filter attendance date"
+                value={recordDate}
+                onChange={(e) => {
+                  setRecordDate(e.target.value);
+                  setRecordPage(1);
+                }}
+                className="h-8 rounded-lg border border-border/80 bg-background px-2.5 text-xs tabular-nums focus:border-primary focus:outline-none"
+              />
+              <select
+                aria-label="Filter by status"
+                value={recordStatus}
+                disabled={incompleteOnly}
+                onChange={(e) => {
+                  setRecordStatus(e.target.value);
+                  setRecordPage(1);
+                }}
+                className="h-8 cursor-pointer rounded-lg border border-border/80 bg-background px-2.5 text-xs focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <option value="">All Statuses</option>
+                <option value="present">Present</option>
+                <option value="late">Late</option>
+                <option value="undertime">Undertime</option>
+                <option value="half_day">Half Day</option>
+                <option value="incomplete">Incomplete</option>
+                <option value="absent">Absent</option>
+              </select>
+              <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/80 bg-background px-2.5 text-xs font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={incompleteOnly}
                   onChange={(e) => {
-                    setRecordStatus(e.target.value);
+                    setIncompleteOnly(e.target.checked);
                     setRecordPage(1);
                   }}
-                  className="cursor-pointer rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <option value="">All Statuses</option>
-                  <option value="present">Present</option>
-                  <option value="late">Late</option>
-                  <option value="undertime">Undertime</option>
-                  <option value="half_day">Half Day</option>
-                  <option value="incomplete">Incomplete</option>
-                  <option value="absent">Absent</option>
-                </select>
-                <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground">
-                  <input
-                    type="checkbox"
-                    checked={incompleteOnly}
-                    onChange={(e) => {
-                      setIncompleteOnly(e.target.checked);
-                      setRecordPage(1);
-                    }}
-                    className="size-3.5 cursor-pointer accent-primary"
-                  />
-                  <span>Incomplete only</span>
-                </label>
-                {hasRecordFilters && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setRecordSearch("");
-                      setRecordDate("");
-                      setRecordStatus("");
-                      setIncompleteOnly(false);
-                      setRecordPage(1);
-                    }}
-                    className="cursor-pointer"
-                  >
-                    Clear
-                  </Button>
-                )}
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {recordsQuery.isLoading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Loading attendance records...
-              </p>
-            ) : recordsQuery.isError ? (
-              <div
-                role="alert"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-              >
-                <span className="flex items-center gap-2">
-                  <AlertCircle className="size-4 shrink-0 text-red-600" />
-                  {getApiErrorMessage(
-                    recordsQuery.error,
-                    "Failed to load attendance records.",
-                  )}
-                </span>
+                  className="size-3.5 cursor-pointer accent-primary"
+                />
+                <span>Incomplete only</span>
+              </label>
+              {hasRecordFilters && (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => void recordsQuery.refetch()}
-                  className="cursor-pointer border-red-200 bg-white text-red-800 hover:bg-red-100"
+                  onClick={() => {
+                    setRecordSearch("");
+                    setRecordDate("");
+                    setRecordStatus("");
+                    setIncompleteOnly(false);
+                    setRecordPage(1);
+                  }}
+                  className="h-8 cursor-pointer text-xs"
                 >
-                  <RefreshCw className="size-3.5" />
-                  Retry
+                  Clear
                 </Button>
-              </div>
-            ) : records.length === 0 ? (
-              <EmptyState
-                icon={ClipboardCheck}
-                title="No attendance records found"
-                description="Adjust your filters or use Add Manual Entry to record an attendance scan."
-              />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full table-fixed text-left text-[13px]">
-                  <colgroup>
-                    <col className="w-[13%]" />
-                    <col className="w-[23%]" />
-                    <col className="w-[10%]" />
-                    <col className="w-[10%]" />
-                    <col className="w-[10%]" />
-                    <col className="w-[10%]" />
-                    <col className="w-[9%]" />
-                    <col className="w-[10%]" />
-                    <col className="w-[5%]" />
-                  </colgroup>
-                  <thead>
-                    <tr className="border-b border-border text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                      <th scope="col" className="py-2 pr-2">
-                        Date
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Intern
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Morning Time-In
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Morning Time-Out
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Afternoon Time-In
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Afternoon Time-Out
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Hours
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Status
-                      </th>
-                      <th scope="col" className="py-2 text-right">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {records.map((day) => {
-                      const badge = STATUS_BADGE[day.status];
-                      const renderedDuration = formatDurationMinutes(
-                        day.rendered_minutes,
-                      );
-                      const undertimeMinutes = day.undertime_minutes ?? 0;
-                      const undertimeDuration =
-                        undertimeMinutes > 0
-                          ? formatDurationMinutes(undertimeMinutes)
-                          : null;
-                      return (
-                        <tr key={day.id} className="hover:bg-muted/30">
-                          <td className="py-2 pr-2 font-medium whitespace-nowrap tabular-nums text-foreground">
-                            {formatManilaDate(day.work_date)}
-                          </td>
-                          <td className="py-2 pr-2">
-                            <div
-                              className="truncate font-medium text-foreground"
-                              title={day.intern.full_name}
-                            >
-                              {day.intern.full_name}
-                            </div>
-                            {day.intern.intern_code && (
-                              <div className="truncate text-xs text-muted-foreground">
-                                {day.intern.intern_code}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2 pr-2 whitespace-nowrap tabular-nums">
-                            <ScanSlotCell slot={day.morning_in} />
-                          </td>
-                          <td className="py-2 pr-2 whitespace-nowrap tabular-nums">
-                            <ScanSlotCell slot={day.morning_out} />
-                          </td>
-                          <td className="py-2 pr-2 whitespace-nowrap tabular-nums">
-                            <ScanSlotCell slot={day.afternoon_in} />
-                          </td>
-                          <td className="py-2 pr-2 whitespace-nowrap tabular-nums">
-                            <ScanSlotCell slot={day.afternoon_out} />
-                          </td>
-                          <td className="py-2 pr-2 font-medium whitespace-nowrap tabular-nums text-foreground">
-                            <span aria-label={renderedDuration.accessible}>
-                              {renderedDuration.short}
-                            </span>
-                            {undertimeDuration && (
-                              <div
-                                aria-label={`${undertimeDuration.accessible} undertime`}
-                                className="text-[11px] font-medium text-orange-700"
-                              >
-                                {undertimeDuration.short} UT
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2 pr-2">
-                            <Badge
-                              className={`px-1.5 text-[11px] ${badge.className}`}
-                            >
-                              {badge.label}
-                            </Badge>
-                          </td>
-                          <td className="py-2 text-right">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon-sm"
-                              onClick={() => setSelectedDay(day)}
-                              aria-label={`View day for ${day.intern.full_name}`}
-                              title="View day"
-                              className="cursor-pointer"
-                            >
-                              <Eye className="size-3.5" />
-                            </Button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+              )}
+            </div>
+          </div>
 
-            {recordsMeta && recordsMeta.total > 0 && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-sm">
-                <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
-                  <span>
-                    Page {recordsMeta.current_page} of {recordsMeta.last_page} (
-                    {recordsMeta.total} records)
-                  </span>
-                  <label className="inline-flex items-center gap-1.5 text-xs">
-                    <span>Rows per page:</span>
-                    <select
-                      aria-label="Rows per page"
-                      value={recordPerPage}
-                      onChange={(e) => {
-                        setRecordPerPage(Number(e.target.value));
-                        setRecordPage(1);
-                      }}
-                      className="h-8 cursor-pointer rounded-md border border-border bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value={10}>10</option>
-                      <option value={15}>15</option>
-                      <option value={25}>25</option>
-                      <option value={50}>50</option>
-                    </select>
-                  </label>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={recordPage <= 1}
-                    onClick={() => setRecordPage((p) => Math.max(1, p - 1))}
-                    className="cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={recordPage >= recordsMeta.last_page}
-                    onClick={() => setRecordPage((p) => p + 1)}
-                    className="cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          <DataTable
+            columns={recordColumns}
+            data={records}
+            rowKey={(day) => day.id}
+            tableClassName="min-w-[860px] lg:min-w-0 lg:table-fixed"
+            density="compact"
+            fillHeight
+            isLoading={recordsQuery.isLoading}
+            error={
+              recordsQuery.isError
+                ? getApiErrorMessage(
+                    recordsQuery.error,
+                    "Failed to load attendance records.",
+                  )
+                : null
+            }
+            onRetry={() => void recordsQuery.refetch()}
+            pagination={recordsMeta}
+            onPageChange={setRecordPage}
+            perPage={recordPerPage}
+            onPerPageChange={(nextPerPage) => {
+              setRecordPerPage(nextPerPage);
+              setRecordPage(1);
+            }}
+            skeletonRows={8}
+            emptyTitle="No attendance records found"
+            emptyDescription="Adjust your filters or use Add Manual Entry to record an attendance scan."
+          />
+        </section>
       )}
 
       {/* Tab 2: Missing / Incomplete */}
       {activeTab === "missing" && (
-        <Card className="border-border bg-card shadow-sm">
-          <CardHeader className="pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <CardTitle className="text-base">
-                  Missing &amp; Incomplete Attendance
-                </CardTitle>
-                <CardDescription>
-                  Active interns with missing session scans or no attendance
-                  logged for the selected date.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-full sm:w-auto">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    type="search"
-                    aria-label="Search missing attendance"
-                    value={missingSearch}
-                    onChange={(e) => setMissingSearch(e.target.value)}
-                    placeholder="Search name or intern ID..."
-                    className="w-full min-w-0 rounded-lg sm:w-52 border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none"
-                  />
-                </div>
+        <section className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-xl border border-border/80 bg-card">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-card px-4 py-3">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
+                Missing &amp; Incomplete Attendance
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Active interns with missing session scans or no attendance
+                logged for the selected date.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-auto">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
-                  type="date"
-                  aria-label="Missing attendance date"
-                  value={missingDate}
-                  onChange={(e) => setMissingDate(e.target.value)}
-                  className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+                  type="search"
+                  aria-label="Search missing attendance"
+                  value={missingSearch}
+                  onChange={(e) => {
+                    setMissingSearch(e.target.value);
+                    setMissingPage(1);
+                  }}
+                  placeholder="Search name or intern ID..."
+                  className="h-8 w-full min-w-0 rounded-lg border border-border/80 bg-background pr-3 pl-8 text-xs focus:border-primary focus:outline-none sm:w-52"
                 />
               </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {missingData &&
-              (missingData.is_holiday || !missingData.is_working_day) && (
-                <div className="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
-                  <Info className="size-4 shrink-0 text-blue-600" />
-                  <span>
-                    {missingData.is_holiday
-                      ? `${formatManilaDate(missingData.date)} is marked as a non-working holiday (${missingData.holiday_name ?? "Holiday"}). Absent interns are excluded.`
-                      : `${formatManilaDate(missingData.date)} is a non-working day under the active schedule. Absent interns are excluded.`}
-                  </span>
-                </div>
-              )}
-
-            {missingQuery.isLoading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Checking missing attendance...
-              </p>
-            ) : missingQuery.isError ? (
-              <div
-                role="alert"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-              >
-                <span className="flex items-center gap-2">
-                  <AlertCircle className="size-4 shrink-0 text-red-600" />
-                  {getApiErrorMessage(
-                    missingQuery.error,
-                    "Failed to load missing attendance records.",
-                  )}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void missingQuery.refetch()}
-                  className="cursor-pointer border-red-200 bg-white text-red-800 hover:bg-red-100"
-                >
-                  <RefreshCw className="size-3.5" />
-                  Retry
-                </Button>
-              </div>
-            ) : !missingData || missingData.records.length === 0 ? (
-              <EmptyState
-                icon={AlertTriangle}
-                title="No missing or incomplete attendance"
-                description="All active interns have complete logs or attendance is not required for this date."
+              <input
+                type="date"
+                aria-label="Missing attendance date"
+                value={missingDate}
+                onChange={(e) => {
+                  setMissingDate(e.target.value);
+                  setMissingPage(1);
+                }}
+                className="h-8 rounded-lg border border-border/80 bg-background px-2.5 text-xs tabular-nums focus:border-primary focus:outline-none"
               />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-border text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                      <th scope="col" className="py-2 pr-2">
-                        Intern
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Arrangement
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Status
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Missing Sessions
-                      </th>
-                      <th scope="col" className="py-2 text-right">
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {missingData.records.map((item) => {
-                      const arrBadge = ARRANGEMENT_BADGE[item.arrangement];
-                      const statusBadge = STATUS_BADGE[item.status];
-                      const firstMissing =
-                        item.missing_sessions[0] ?? "morning_in";
-                      return (
-                        <tr key={item.intern.id} className="hover:bg-muted/30">
-                          <td className="py-2 pr-2">
-                            <div className="font-medium text-foreground">
-                              {item.intern.full_name}
-                            </div>
-                            {item.intern.intern_code && (
-                              <div className="text-xs text-muted-foreground">
-                                {item.intern.intern_code}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2 pr-2">
-                            <Badge
-                              className={`px-1.5 text-[11px] ${arrBadge.className}`}
-                            >
-                              {arrBadge.label}
-                            </Badge>
-                          </td>
-                          <td className="py-2 pr-2">
-                            <Badge
-                              className={`px-1.5 text-[11px] ${statusBadge.className}`}
-                            >
-                              {statusBadge.label}
-                            </Badge>
-                          </td>
-                          <td className="py-2 pr-2">
-                            <div className="flex flex-wrap gap-1.5">
-                              {item.missing_sessions.map((session) => (
-                                <Badge
-                                  key={session}
-                                  variant="outline"
-                                  className="text-xs"
-                                >
-                                  {SESSION_SHORT_LABELS[session]}
-                                </Badge>
-                              ))}
-                            </div>
-                          </td>
-                          <td className="py-2 text-right">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                openManualDialog({
-                                  internId: item.intern.id,
-                                  date: missingData.date,
-                                  session: firstMissing,
-                                })
-                              }
-                              className="cursor-pointer"
-                            >
-                              <Plus className="size-3.5" />
-                              Add Manual
-                            </Button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+            </div>
+          </div>
+
+          {missingData &&
+            (missingData.is_holiday || !missingData.is_working_day) && (
+              <div className="mx-4 mt-3 flex shrink-0 items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-900">
+                <Info className="size-4 shrink-0 text-blue-600" />
+                <span>
+                  {missingData.is_holiday
+                    ? `${formatManilaDate(missingData.date)} is marked as a non-working holiday (${missingData.holiday_name ?? "Holiday"}). Absent interns are excluded.`
+                    : `${formatManilaDate(missingData.date)} is a non-working day under the active schedule. Absent interns are excluded.`}
+                </span>
               </div>
             )}
-          </CardContent>
-        </Card>
+
+          <DataTable
+            columns={missingColumns}
+            data={pagedMissing.items}
+            rowKey={(item) => item.intern.id}
+            density="compact"
+            fillHeight
+            isLoading={missingQuery.isLoading}
+            error={
+              missingQuery.isError
+                ? getApiErrorMessage(
+                    missingQuery.error,
+                    "Failed to load missing attendance records.",
+                  )
+                : null
+            }
+            onRetry={() => void missingQuery.refetch()}
+            pagination={pagedMissing.meta}
+            onPageChange={setMissingPage}
+            perPage={missingPerPage}
+            onPerPageChange={(nextPerPage) => {
+              setMissingPerPage(nextPerPage);
+              setMissingPage(1);
+            }}
+            skeletonRows={8}
+            emptyTitle="No missing or incomplete attendance"
+            emptyDescription="All active interns have complete logs or attendance is not required for this date."
+          />
+        </section>
       )}
 
       {/* Tab 3: Half-Day & Special Duty */}
       {activeTab === "arrangements" && (
-        <Card className="border-border bg-card shadow-sm">
-          <CardHeader className="pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <CardTitle className="text-base">
-                  Half-Day &amp; Special Duty Schedules
-                </CardTitle>
-                <CardDescription>
-                  All interns follow a Full Day schedule unless a special duty
-                  is set below.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="date"
-                  aria-label="Filter from date"
-                  value={arrangementFromDate}
-                  onChange={(e) => {
-                    setArrangementFromDate(e.target.value);
-                    setArrangementPage(1);
-                  }}
-                  className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                />
-                <span className="text-xs text-muted-foreground">to</span>
-                <input
-                  type="date"
-                  aria-label="Filter to date"
-                  value={arrangementToDate}
-                  onChange={(e) => {
-                    setArrangementToDate(e.target.value);
-                    setArrangementPage(1);
-                  }}
-                  className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                />
-                {(arrangementFromDate || arrangementToDate) && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setArrangementFromDate("");
-                      setArrangementToDate("");
-                      setArrangementPage(1);
-                    }}
-                    className="cursor-pointer"
-                  >
-                    Clear
-                  </Button>
-                )}
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {arrangementsQuery.isLoading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Loading arrangements...
+        <section className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-xl border border-border/80 bg-card">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-card px-4 py-3">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
+                Half-Day &amp; Special Duty Schedules
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                All interns follow a Full Day schedule unless a special duty
+                is set below.
               </p>
-            ) : arrangements.length === 0 ? (
-              <EmptyState
-                icon={CalendarClock}
-                title="No special duty schedules yet"
-                description="Use Set Half-Day / Special Duty to assign Morning Only, Afternoon Only, or Full Day schedules."
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                aria-label="Filter from date"
+                value={arrangementFromDate}
+                onChange={(e) => {
+                  setArrangementFromDate(e.target.value);
+                  setArrangementPage(1);
+                }}
+                className="h-8 rounded-lg border border-border/80 bg-background px-2.5 text-xs tabular-nums focus:border-primary focus:outline-none"
               />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-border text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                      <th scope="col" className="py-2 pr-2">
-                        Date
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Intern
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Duty Session
-                      </th>
-                      <th scope="col" className="py-2 pr-2">
-                        Reason
-                      </th>
-                      <th scope="col" className="py-2">
-                        Set By
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {arrangements.map((row) => {
-                      const badge = ARRANGEMENT_BADGE[row.arrangement];
-                      return (
-                        <tr key={row.id} className="hover:bg-muted/30">
-                          <td className="py-2 pr-2 font-medium text-foreground">
-                            {formatManilaDate(row.work_date)}
-                          </td>
-                          <td className="py-2 pr-2">
-                            <div className="font-medium text-foreground">
-                              {row.intern?.full_name ??
-                                `Intern #${row.intern_profile_id}`}
-                            </div>
-                            {row.intern?.intern_code && (
-                              <div className="text-xs text-muted-foreground">
-                                {row.intern.intern_code}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2 pr-2">
-                            <Badge
-                              className={`px-1.5 text-[11px] ${badge.className}`}
-                            >
-                              {badge.label}
-                            </Badge>
-                          </td>
-                          <td className="py-2 pr-2 break-words text-muted-foreground">
-                            {row.reason ?? "—"}
-                          </td>
-                          <td className="py-2 text-xs text-muted-foreground">
-                            <div>{row.setter?.name ?? "Admin"}</div>
-                            <div>{formatManilaDateTime(row.updated_at)}</div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+              <span className="text-xs text-muted-foreground">to</span>
+              <input
+                type="date"
+                aria-label="Filter to date"
+                value={arrangementToDate}
+                onChange={(e) => {
+                  setArrangementToDate(e.target.value);
+                  setArrangementPage(1);
+                }}
+                className="h-8 rounded-lg border border-border/80 bg-background px-2.5 text-xs tabular-nums focus:border-primary focus:outline-none"
+              />
+              {(arrangementFromDate || arrangementToDate) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setArrangementFromDate("");
+                    setArrangementToDate("");
+                    setArrangementPage(1);
+                  }}
+                  className="h-8 cursor-pointer text-xs"
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
+          </div>
 
-            {arrangementsMeta && arrangementsMeta.last_page > 1 && (
-              <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
-                <span className="text-muted-foreground">
-                  Page {arrangementsMeta.current_page} of{" "}
-                  {arrangementsMeta.last_page} ({arrangementsMeta.total}{" "}
-                  entries)
-                </span>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={arrangementPage <= 1}
-                    onClick={() =>
-                      setArrangementPage((p) => Math.max(1, p - 1))
-                    }
-                    className="cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={arrangementPage >= arrangementsMeta.last_page}
-                    onClick={() => setArrangementPage((p) => p + 1)}
-                    className="cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          <DataTable
+            columns={arrangementColumns}
+            data={arrangements}
+            rowKey={(row) => row.id}
+            density="compact"
+            fillHeight
+            isLoading={arrangementsQuery.isLoading}
+            error={
+              arrangementsQuery.isError
+                ? getApiErrorMessage(
+                    arrangementsQuery.error,
+                    "Failed to load arrangements.",
+                  )
+                : null
+            }
+            onRetry={() => void arrangementsQuery.refetch()}
+            pagination={arrangementsMeta}
+            onPageChange={setArrangementPage}
+            perPage={arrangementPerPage}
+            onPerPageChange={(nextPerPage) => {
+              setArrangementPerPage(nextPerPage);
+              setArrangementPage(1);
+            }}
+            skeletonRows={8}
+            emptyTitle="No special duty schedules yet"
+            emptyDescription="Use Set Half-Day / Special Duty to assign Morning Only, Afternoon Only, or Full Day schedules."
+          />
+        </section>
       )}
 
       {/* Tab 4: Intern Correction Requests */}
       {activeTab === "corrections" && (
-        <Card className="border-border bg-card shadow-sm">
-          <CardHeader className="pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <CardTitle className="text-base">
-                  Intern Correction Requests
-                </CardTitle>
-                <CardDescription>
-                  Review missed or accidental scan requests submitted by interns. Approving applies an audited manual or correction scan.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-full sm:w-auto">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    type="search"
-                    aria-label="Search correction requests"
-                    value={correctionSearch}
-                    onChange={(e) => {
-                      setCorrectionSearch(e.target.value);
-                      setCorrectionPage(1);
-                    }}
-                    placeholder="Search name, ID, or ref #..."
-                    className="w-full min-w-0 rounded-lg border border-border bg-background py-1.5 pr-3 pl-8 text-sm focus:border-primary focus:outline-none sm:w-56"
-                  />
-                </div>
-                <select
-                  aria-label="Filter correction requests by status"
-                  value={correctionStatus}
+        <section className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-xl border border-border/80 bg-card">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-card px-4 py-3">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
+                Intern Correction Requests
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Review missed or accidental scan requests submitted by interns. Approving applies an audited manual or correction scan.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-auto">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="search"
+                  aria-label="Search correction requests"
+                  value={correctionSearch}
                   onChange={(e) => {
-                    setCorrectionStatus(
-                      e.target.value as CorrectionRequestStatus | "",
-                    );
+                    setCorrectionSearch(e.target.value);
                     setCorrectionPage(1);
                   }}
-                  className="cursor-pointer rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                >
-                  <option value="pending">Pending</option>
-                  <option value="approved">Approved</option>
-                  <option value="rejected">Rejected</option>
-                  <option value="cancelled">Cancelled</option>
-                  <option value="">All Statuses</option>
-                </select>
+                  placeholder="Search name, ID, or ref #..."
+                  className="h-8 w-full min-w-0 rounded-lg border border-border/80 bg-background pr-3 pl-8 text-xs focus:border-primary focus:outline-none sm:w-56"
+                />
               </div>
+              <select
+                aria-label="Filter correction requests by status"
+                value={correctionStatus}
+                onChange={(e) => {
+                  setCorrectionStatus(
+                    e.target.value as CorrectionRequestStatus | "",
+                  );
+                  setCorrectionPage(1);
+                }}
+                className="h-8 cursor-pointer rounded-lg border border-border/80 bg-background px-2.5 text-xs focus:border-primary focus:outline-none"
+              >
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="">All Statuses</option>
+              </select>
             </div>
-          </CardHeader>
-          <CardContent>
-            {correctionRequestsQuery.isPending ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                Loading correction requests...
-              </p>
-            ) : correctionRequestsQuery.isError ? (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-                Unable to load correction requests.
-              </div>
-            ) : (correctionRequestsQuery.data?.data ?? []).length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                No correction requests match the current filter.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-xs font-medium text-muted-foreground">
-                      <th scope="col" className="py-2 pr-3">Intern</th>
-                      <th scope="col" className="py-2 pr-3">Date</th>
-                      <th scope="col" className="py-2 pr-3">Session</th>
-                      <th scope="col" className="py-2 pr-3">Change (Before → After)</th>
-                      <th scope="col" className="py-2 pr-3">Reason</th>
-                      <th scope="col" className="py-2 pr-3">Status</th>
-                      <th scope="col" className="py-2 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/70">
-                    {(correctionRequestsQuery.data?.data ?? []).map((item) => {
-                      const badge = CORRECTION_STATUS_BADGE[item.status];
-                      return (
-                        <tr key={item.id} className="align-top">
-                          <td className="py-2.5 pr-3">
-                            <div className="font-medium text-foreground">
-                              {item.intern?.full_name ?? "Intern"}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                              <span>{item.intern?.intern_code ?? "—"}</span>
-                              {item.reference_number && (
-                                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                                  {item.reference_number}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-2.5 pr-3 whitespace-nowrap text-xs text-foreground">
-                            {formatManilaDate(item.work_date)}
-                          </td>
-                          <td className="py-2.5 pr-3 whitespace-nowrap text-xs text-foreground">
-                            {SESSION_SHORT_LABELS[item.scan_type]}
-                          </td>
-                          <td className="py-2.5 pr-3 whitespace-nowrap text-xs font-medium tabular-nums text-foreground">
-                            <span className="text-muted-foreground">
-                              {item.current_time_display ?? "Missing"}
-                            </span>
-                            <span className="mx-1 text-muted-foreground">→</span>
-                            <span
-                              className={
-                                item.request_type === "void"
-                                  ? "font-semibold text-destructive"
-                                  : "text-foreground"
-                              }
-                            >
-                              {item.request_type === "void"
-                                ? "Remove / Void"
-                                : (item.requested_time_display ?? "—")}
-                            </span>
-                          </td>
-                          <td className="max-w-xs py-2.5 pr-3 text-xs text-muted-foreground">
-                            <p>{item.reason}</p>
-                            {item.admin_notes && (
-                              <p className="mt-1 text-foreground/80">
-                                <span className="font-medium">Admin:</span>{" "}
-                                {item.admin_notes}
-                              </p>
-                            )}
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            <Badge className={badge.className}>
-                              {badge.label}
-                            </Badge>
-                          </td>
-                          <td className="py-2.5 text-right whitespace-nowrap">
-                            {item.status === "pending" ? (
-                              <div className="inline-flex items-center gap-1.5">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() =>
-                                    setReviewTarget({
-                                      request: item,
-                                      mode: "approve",
-                                    })
-                                  }
-                                  className="h-7 cursor-pointer px-2.5 text-xs disabled:cursor-not-allowed"
-                                >
-                                  Approve
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() =>
-                                    setReviewTarget({
-                                      request: item,
-                                      mode: "reject",
-                                    })
-                                  }
-                                  className="h-7 cursor-pointer px-2.5 text-xs text-destructive hover:text-destructive disabled:cursor-not-allowed"
-                                >
-                                  Reject
-                                </Button>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">
-                                {item.reviewer?.name ?? "Reviewed"}
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+          </div>
 
-            {correctionRequestsQuery.data?.meta &&
-              correctionRequestsQuery.data.meta.last_page > 1 && (
-                <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
-                  <span>
-                    Page {correctionRequestsQuery.data.meta.current_page} of{" "}
-                    {correctionRequestsQuery.data.meta.last_page} (
-                    {correctionRequestsQuery.data.meta.total} total)
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={correctionPage <= 1}
-                      onClick={() =>
-                        setCorrectionPage((p) => Math.max(1, p - 1))
-                      }
-                      className="cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      Previous
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={
-                        correctionPage >=
-                        correctionRequestsQuery.data.meta.last_page
-                      }
-                      onClick={() => setCorrectionPage((p) => p + 1)}
-                      className="cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      Next
-                    </Button>
-                  </div>
-                </div>
-              )}
-          </CardContent>
-        </Card>
+          <DataTable
+            columns={correctionColumns}
+            data={correctionRequests}
+            rowKey={(item) => item.id}
+            density="compact"
+            fillHeight
+            isLoading={correctionRequestsQuery.isPending}
+            error={
+              correctionRequestsQuery.isError
+                ? getApiErrorMessage(
+                    correctionRequestsQuery.error,
+                    "Unable to load correction requests.",
+                  )
+                : null
+            }
+            onRetry={() => void correctionRequestsQuery.refetch()}
+            pagination={correctionMeta}
+            onPageChange={setCorrectionPage}
+            perPage={correctionPerPage}
+            onPerPageChange={(nextPerPage) => {
+              setCorrectionPerPage(nextPerPage);
+              setCorrectionPage(1);
+            }}
+            skeletonRows={8}
+            emptyTitle="No correction requests found"
+            emptyDescription="No correction requests match the current filter."
+          />
+        </section>
       )}
 
-      {/* Tab: Scan Photos — visual verification gallery & filters (TC-140, TC-147) */}
+      {/* Tab 5: Scan Photos — visual verification gallery & filters (TC-140, TC-147) */}
       {activeTab === "photos" && (
-        <Card className="border-border bg-card shadow-xs">
-          <CardHeader className="pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+        <section className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-xl border border-border/80 bg-card">
+          <div className="shrink-0 space-y-3 border-b border-border/60 bg-card px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div>
-                <CardTitle className="text-base">
+                <h2 className="text-sm font-semibold text-foreground">
                   Captured Scan Photos
-                </CardTitle>
-                <CardDescription>
+                </h2>
+                <p className="text-xs text-muted-foreground">
                   Visually verify webcam photos captured during QR Time-In and Time-Out. Attendance status stays unchanged.
-                </CardDescription>
+                </p>
               </div>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => void scanPhotosQuery.refetch()}
-                className="cursor-pointer gap-1.5"
+                className="h-8 cursor-pointer gap-1.5 text-xs"
               >
                 <RefreshCw className="size-3.5" aria-hidden="true" />
                 Refresh
               </Button>
             </div>
 
-            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
                   type="search"
                   value={photoSearch}
@@ -1405,7 +1405,7 @@ export function AttendancePage() {
                   }}
                   placeholder="Search intern name or ID..."
                   aria-label="Search scan photos by intern name or ID"
-                  className="h-9 w-full rounded-md border border-input bg-background pr-3 pl-9 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="h-8 w-full rounded-lg border border-border/80 bg-background pr-3 pl-8 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               </div>
 
@@ -1417,7 +1417,7 @@ export function AttendancePage() {
                   setPhotoPage(1);
                 }}
                 aria-label="Filter scan photos by date"
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-8 w-full rounded-lg border border-border/80 bg-background px-2.5 text-xs tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
 
               <select
@@ -1427,7 +1427,7 @@ export function AttendancePage() {
                   setPhotoPage(1);
                 }}
                 aria-label="Filter scan photos by session"
-                className="h-9 w-full cursor-pointer rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-8 w-full cursor-pointer rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="">All Sessions</option>
                 <option value="morning_in">Morning Time-In</option>
@@ -1443,7 +1443,7 @@ export function AttendancePage() {
                   setPhotoPage(1);
                 }}
                 aria-label="Filter scan photos by status"
-                className="h-9 w-full cursor-pointer rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-8 w-full cursor-pointer rounded-lg border border-border/80 bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="">All Photo Statuses</option>
                 <option value="captured">Photo Captured</option>
@@ -1453,146 +1453,36 @@ export function AttendancePage() {
                 <option value="flagged">Flagged for Review</option>
               </select>
             </div>
-          </CardHeader>
+          </div>
 
-          <CardContent>
-            {scanPhotosQuery.isPending ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Loading scan photos...
-              </p>
-            ) : scanPhotosQuery.isError ? (
-              <div
-                role="alert"
-                className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-              >
-                {getApiErrorMessage(
-                  scanPhotosQuery.error,
-                  "Unable to load scan photos.",
-                )}
-              </div>
-            ) : (scanPhotosQuery.data?.data.length ?? 0) === 0 ? (
-              <EmptyState
-                icon={Camera}
-                title="No scan photos found"
-                description="QR attendance scans matching your current filters will appear here."
-              />
-            ) : (
-              <div className="space-y-4">
-                <div className="overflow-x-auto rounded-lg border border-border">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
-                      <tr>
-                        <th className="px-4 py-3">Intern</th>
-                        <th className="px-4 py-3">Date &amp; Time</th>
-                        <th className="px-4 py-3">Session</th>
-                        <th className="px-4 py-3">Photo &amp; Verification</th>
-                        <th className="px-4 py-3 text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {scanPhotosQuery.data?.data.map((item) => (
-                        <tr key={item.scan_id} className="hover:bg-muted/30">
-                          <td className="px-4 py-3">
-                            <div className="font-medium text-foreground">
-                              {item.intern?.full_name ?? "Unknown Intern"}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {item.intern?.intern_code ?? "No ID"}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <div className="font-medium text-foreground">
-                              {item.recorded_time}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {formatManilaDate(item.work_date)}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <Badge variant="outline">
-                              {item.scan_type_label}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {item.verified_at ? (
-                                <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
-                                  <ShieldCheck className="mr-1 size-3" aria-hidden="true" />
-                                  Verified Visually ✓
-                                </Badge>
-                              ) : item.has_photo ? (
-                                <Badge className="bg-sky-100 text-sky-800 hover:bg-sky-100">
-                                  Captured
-                                </Badge>
-                              ) : (
-                                <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">
-                                  Photo Missing
-                                </Badge>
-                              )}
-                              {item.flagged_for_review && (
-                                <Badge className="bg-red-100 text-red-800 hover:bg-red-100">
-                                  <Flag className="mr-1 size-3" aria-hidden="true" />
-                                  Flagged
-                                </Badge>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setSelectedPhotoItem(item)}
-                              className="cursor-pointer gap-1.5"
-                            >
-                              <Camera className="size-3.5" aria-hidden="true" />
-                              View Photo
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {scanPhotosQuery.data?.meta &&
-                  scanPhotosQuery.data.meta.last_page > 1 && (
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>
-                        Page {scanPhotosQuery.data.meta.current_page} of{" "}
-                        {scanPhotosQuery.data.meta.last_page} (
-                        {scanPhotosQuery.data.meta.total} total)
-                      </span>
-                      <div className="flex gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={photoPage <= 1}
-                          onClick={() => setPhotoPage((p) => Math.max(1, p - 1))}
-                          className="cursor-pointer disabled:cursor-not-allowed"
-                        >
-                          Previous
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={
-                            photoPage >= scanPhotosQuery.data.meta.last_page
-                          }
-                          onClick={() => setPhotoPage((p) => p + 1)}
-                          className="cursor-pointer disabled:cursor-not-allowed"
-                        >
-                          Next
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          <DataTable
+            columns={photoColumns}
+            data={scanPhotos}
+            rowKey={(item) => item.scan_id}
+            density="compact"
+            fillHeight
+            isLoading={scanPhotosQuery.isPending}
+            error={
+              scanPhotosQuery.isError
+                ? getApiErrorMessage(
+                    scanPhotosQuery.error,
+                    "Unable to load scan photos.",
+                  )
+                : null
+            }
+            onRetry={() => void scanPhotosQuery.refetch()}
+            pagination={scanPhotosMeta}
+            onPageChange={setPhotoPage}
+            perPage={photoPerPage}
+            onPerPageChange={(nextPerPage) => {
+              setPhotoPerPage(nextPerPage);
+              setPhotoPage(1);
+            }}
+            skeletonRows={8}
+            emptyTitle="No scan photos found"
+            emptyDescription="QR attendance scans matching your current filters will appear here."
+          />
+        </section>
       )}
 
       {/* Modals for daily view, manual entry, correction, and special duty arrangements */}

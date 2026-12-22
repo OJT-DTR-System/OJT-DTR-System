@@ -567,7 +567,7 @@ export function AuditLogsPage() {
   )
 
   return (
-    <div className="flex flex-col gap-3 sm:h-[calc(100dvh-7rem)]">
+    <div className="flex flex-col gap-3 sm:h-[calc(100dvh-5.5rem)]">
       <div className="shrink-0">
         <PageHeader
           title="Audit Log"
