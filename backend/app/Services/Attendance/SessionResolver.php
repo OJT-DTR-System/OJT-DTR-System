@@ -77,12 +77,14 @@ class SessionResolver
             return null;
         }
 
-        // Enforce time gates for opening Morning In (before lunch) and Afternoon In (open..before afternoon_out_opens, TC-83).
-        // Morning Out and Afternoon Out are always eligible up to day_closes (in-to-out cooldown handled by ScanService).
+        // Allow Afternoon In starting from lunch/afternoon_in_opens (e.g. 12:00) so interns who
+        // time out at lunch can scan in for the afternoon after the duplicate-scan gap.
+        $afternoonEarliestOpen = $lunchStart->lessThan($afternoonInOpens) ? $lunchStart : $afternoonInOpens;
+
         return match ($nextSession) {
             AttendanceSession::MorningIn => $localTime->lessThan($lunchStart) ? AttendanceSession::MorningIn : null,
             AttendanceSession::MorningOut => AttendanceSession::MorningOut,
-            AttendanceSession::AfternoonIn => $localTime->greaterThanOrEqualTo($afternoonInOpens) && $localTime->lessThan($afternoonOutOpens)
+            AttendanceSession::AfternoonIn => $localTime->greaterThanOrEqualTo($afternoonEarliestOpen) && $localTime->lessThan($afternoonOutOpens)
                 ? AttendanceSession::AfternoonIn
                 : null,
             AttendanceSession::AfternoonOut => AttendanceSession::AfternoonOut,
