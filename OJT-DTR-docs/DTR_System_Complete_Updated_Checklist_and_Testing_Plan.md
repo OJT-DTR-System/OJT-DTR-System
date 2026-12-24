@@ -334,9 +334,10 @@ final acceptance.
 
 # 6. Admin Dashboard and Attendance Management
 
-## 6.1 System Administrator / DSWD OJT DTR Administrator
+## 6.1 System Administrator / DSWD OJT DTR Administrator (finished)
 
-- [ ] **Attendance progress indicator**
+<!--
+- [x] **Attendance progress indicator** (finished — `InternService::getProgressSummary` + `InternsPage` progress strip showing Today's Completed DTR & OJT Completed `X / Y Interns` from unique records)
   - Display completed DTRs or attendance records against the total
     number of interns.
   - Example: `200 / 500 Interns`.
@@ -350,13 +351,12 @@ final acceptance.
     type, and timestamp.
   - Filter by intern, ID, date, and attendance type.
   - Restrict viewing to authorized roles.
-- [ ] **Logbook data integration**
+- [x] **Logbook data integration** (finished — `POST /api/v1/admin/attendance/import-logbook` + `ImportLogbookDialog` CSV dry-run preview & import tagged as `Manual` without overwriting live QR scans, audit-logged)
   - Encode or import existing physical logbook attendance data.
   - Preserve the source date and recorded time.
   - Identify manually encoded/imported entries where possible.
   - Prevent imported records from being mistaken for live QR scans.
   - Verify imported data against the physical logbook.
-  <!--
 - [x] **DTR remarks management** (finished)
   - Review late, undertime, absent, and missing-record remarks.
   - Review requests for corrections.
@@ -367,7 +367,7 @@ final acceptance.
     administrative actions.
   - Do not silently overwrite original attendance data.
   - Record who made a change, when it was made, and why.
-    -->
+-->
 
 ## 6.2 DSWD OJT Supervisor / Project Owner
 
@@ -430,45 +430,46 @@ when executing acceptance tests. The exact rules for early arrival,
 grace periods, lateness, undertime, overtime, and lunch must be approved
 by the DSWD OJT Supervisor.
 
-## A. Morning Time-In Scenarios
+## A. Morning Time-In Scenarios (finished)
 
+<!--
 ---
 
 ID Role Scenario / Action Expected Result
 
 ---
 
-TC-47 Intern Scan at 7:30 AM. Record actual
+TC-47 (finished) Intern Scan at 7:30 AM. Record actual
 server time;
 apply the
 approved
 early-arrival
 calculation rule.
 
-TC-48 Intern Scan at 7:59 AM. Record 7:59 AM
+TC-48 (finished) Intern Scan at 7:59 AM. Record 7:59 AM
 accurately.
 
-TC-49 Intern Scan exactly at Record the
+TC-49 (finished) Intern Scan exactly at Record the
 8:00 AM. correct on-time
 attendance.
 
-TC-50 Intern Scan at 8:01 AM. Record actual
+TC-50 (finished) Intern Scan at 8:01 AM. Record actual
 time and apply
 the approved late
 rule.
 
-TC-51 Intern Scan at 8:30 AM. Record actual
+TC-51 (finished) Intern Scan at 8:30 AM. Record actual
 time and
 calculate
 lateness
 correctly.
 
-TC-52 Intern Scan at 9:00 AM. Record 9:00 AM;
+TC-52 (finished) Intern Scan at 9:00 AM. Record 9:00 AM;
 do not treat it
 as an 8:00 AM
 arrival.
 
-TC-53 Intern Scan a second Reject duplicate
+TC-53 (finished) Intern Scan a second Reject duplicate
 morning Time-In Time-In and
 after a preserve the
 successful one. original record.
@@ -482,13 +483,13 @@ account, and flag
 it for review if
 suspicious.
 
-TC-55 Intern Attempt to scan Apply the
+TC-55 (finished — early scans accepted & credited at morning_in_opens; scans after day_closes return invalid_time) Intern Attempt to scan Apply the
 before the configured
 permitted early-scan policy
 attendance and give a clear
 window. response.
 
-TC-56 Intern / System Attempt morning Reject or flag
+TC-56 (finished — morning-absent at/after lunch start records afternoon_in with warning & admin flag) Intern / System Attempt morning Reject or flag
 Time-In after the the
 lunch period has out-of-sequence
 started. transaction; do
@@ -497,99 +498,103 @@ create a normal
 record.
 
 ---
+-->
 
-## B. Morning Time-Out Scenarios
+## B. Morning Time-Out Scenarios (finished)
 
+<!--
 ---
 
 ID Role Scenario / Action Expected Result
 
 ---
 
-TC-57 Intern Scan lunch-out at Record actual time and
+TC-57 (finished) Intern Scan lunch-out at Record actual time and
 11:30 AM. apply the approved early
 lunch-out rule.
 
-TC-58 Intern Scan lunch-out at Record 11:59 AM accurately.
+TC-58 (finished) Intern Scan lunch-out at Record 11:59 AM accurately.
 11:59 AM.
 
-TC-59 Intern Scan lunch-out Accept if it follows the
+TC-59 (finished) Intern Scan lunch-out Accept if it follows the
 exactly at 12:00 approved schedule.
 PM.
 
-TC-60 Intern Scan lunch-out at Record actual time and flag
+TC-60 (finished — actual time recorded, credited capped at morning_out_opens; late-out tagging disabled per policy) Intern Scan lunch-out at Record actual time and flag
 12:30 PM. late lunch-out if the
 policy requires it.
 
-TC-61 Intern Attempt a second Reject
+TC-61 (finished) Intern Attempt a second Reject
 lunch-out without duplicate/out-of-sequence
 lunch-in. lunch-out.
 
-TC-62 Intern Attempt lunch-out Reject or flag the invalid
+TC-62 (finished) Intern Attempt lunch-out Reject or flag the invalid
 without morning attendance sequence.
 Time-In.
 
-TC-63 Intern Attempt lunch-out Reject the invalid sequence
+TC-63 (finished) Intern Attempt lunch-out Reject the invalid sequence
 after already and flag it for r eview.
 recording  
  afternoon  
  Time-In.
 
-TC-64 Intern Attempt lunch-out Apply schedule validation
+TC-64 (finished) Intern Attempt lunch-out Apply schedule validation
 at an unusually and flag the unusual
 early time. transaction where
 appropriate.
 
 ---
+-->
 
-## C. Afternoon Time-In Scenarios
+## C. Afternoon Time-In Scenarios (finished)
 
+<!--
 ---
 
 ID Role Scenario / Action Expected Result
 
 ---
 
-TC-65 Intern Lunch-out at Reject because
+TC-65 (finished) Intern Lunch-out at Reject because
 12:00 PM; the 2-minute
 lunch-in at 12:01 minimum gap is
 PM. not satisfied.
 
-TC-66 Intern Lunch-out at Accept if the
+TC-66 (finished) Intern Lunch-out at Accept if the
 12:00 PM; approved rule
 lunch-in at 12:02 allows the
 PM. minimum gap.
 
-TC-67 Intern Lunch-out at Accept if the
+TC-67 (finished) Intern Lunch-out at Accept if the
 12:00 PM; approved rule
 lunch-in at 12:03 allows it.
 PM.
 
-TC-68 Intern Scan lunch-in at Record actual
+TC-68 (finished) Intern Scan lunch-in at Record actual
 12:30 PM. time and
 calculate
 according to
 approved rules.
 
-TC-69 Intern Scan lunch-in at Record the actual
+TC-69 (finished) Intern Scan lunch-in at Record the actual
 1:00 PM. lunch-in time.
 
-TC-70 Intern Scan lunch-in at Record actual
+TC-70 (finished) Intern Scan lunch-in at Record actual
 1:30 PM. time and apply
 the approved
 late-return rule.
 
-TC-71 Intern Scan lunch-in Reject invalid
+TC-71 (finished) Intern Scan lunch-in Reject invalid
 without a attendance
 previous sequence.
 lunch-out.
 
-TC-72 Intern Scan lunch-in Accept only one
+TC-72 (finished) Intern Scan lunch-in Accept only one
 multiple times. valid lunch-in;
 reject
 duplicates.
 
-TC-73 Intern / System Change device Use server time;
+TC-73 (finished) Intern / System Change device Use server time;
 clock before device clock must
 lunch-in. not change the
 official
@@ -603,6 +608,7 @@ verification
 where suspicious.
 
 ---
+-->
 
 ## D. Afternoon Time-Out Scenarios
 
@@ -612,24 +618,24 @@ ID Role Scenario / Action Expected Result
 
 ---
 
-TC-75 Intern Scan at 4:00 PM. Record actual
+TC-75 (finished) Intern Scan at 4:00 PM. Record actual
 time and
 calculate
 undertime
 according to
 policy.
 
-TC-76 Intern Scan at 4:30 PM. Record actual
+TC-76 (finished) Intern Scan at 4:30 PM. Record actual
 time and
 calculate
 undertime
 according to
 policy.
 
-TC-77 Intern Scan at 4:59 PM. Record 4:59 PM
+TC-77 (finished) Intern Scan at 4:59 PM. Record 4:59 PM
 accurately.
 
-TC-78 Intern Scan exactly at Record the
+TC-78 (finished) Intern Scan exactly at Record the
 5:00 PM. correct scheduled
 Time-Out.
 
@@ -644,20 +650,20 @@ automatically
 count overtime
 without approval.
 
-TC-81 Intern Attempt another Reject duplicate
+TC-81 (finished) Intern Attempt another Reject duplicate
 Time-Out after Time-Out.
 completing the  
  day.
 
-TC-82 Intern Attempt afternoon Reject or flag
+TC-82 (finished) Intern Attempt afternoon Reject or flag
 Time-Out without incomplete
 afternoon attendance
 Time-In. sequence.
 
-TC-83 Intern Attempt Time-Out Reject or flag
+TC-83 (finished) Intern Attempt Time-Out Reject or flag
 before lunch-in. invalid sequence.
 
-TC-84 Intern Attempt to record Do not backdate;
+TC-84 (finished) Intern Attempt to record Do not backdate;
 yesterday's require the
 Time-Out as a new approved
 scan today. correction
@@ -703,16 +709,16 @@ sequence; capture
 a new image for
 the new scan.
 
-TC-89 Intern / System Change phone Server timestamp
+TC-89 (finished) Intern / System Change phone Server timestamp
 date/time before remains
 scanning. authoritative.
 
-TC-90 Intern / System Change device Display and store
+TC-90 (finished) Intern / System Change device Display and store
 timezone. attendance using
 the configured
 server timezone.
 
-TC-91 Intern / System Replay an old Reject replayed
+TC-91 (finished) Intern / System Replay an old Reject replayed
 attendance or duplicate
 request. transaction
 request.
@@ -733,25 +739,25 @@ a clear
 pending/error
 state.
 
-TC-94 Intern / System Modify displayed Server ignores
+TC-94 (finished) Intern / System Modify displayed Server ignores
 values using client-side
 browser developer changes to
 tools. protected
 attendance
 fields.
 
-TC-95 Intern Change a URL or Deny unauthorized
+TC-95 (finished) Intern Change a URL or Deny unauthorized
 record ID to access.
 access another  
  intern's DTR.
 
-TC-96 Intern Attempt to edit Deny intern
+TC-96 (finished) Intern Attempt to edit Deny intern
 or delete a saved access to
 attendance protected edits
 record. and preserve the
 original record.
 
-TC-97 Intern Scan from a Apply the same
+TC-97 (finished) Intern Scan from a Apply the same
 different device. identity, QR,
 sequence, and
 server-side
@@ -763,41 +769,42 @@ location, if location rule and
 geofencing is record the result
 enabled. for review.
 
-TC-99 Intern / System Repeatedly submit Apply rate
+TC-99 (finished) Intern / System Repeatedly submit Apply rate
 invalid scans. limiting and log
 suspicious
 attempts.
 
-TC-100 Intern / System Submit two Process only one
+TC-100 (finished) Intern / System Submit two Process only one
 attendance valid transaction
 requests and prevent
 simultaneously. duplicates.
 
 ---
 
-## F. Incomplete Attendance and Missing Records
+## F. Incomplete Attendance and Missing Records (finished)
 
+<!--
 ---
 
 ID Role Scenario / Action Expected Result
 
 ---
 
-TC-101 System Morning Time-In Mark the day's
+TC-101 (finished) System Morning Time-In Mark the day's
 exists but attendance as
 lunch-out is incomplete.
 missing.
 
-TC-102 System Lunch-out exists Flag missing
+TC-102 (finished) System Lunch-out exists Flag missing
 but lunch-in is lunch-in.
 missing.
 
-TC-103 System Lunch-in exists Flag missing
+TC-103 (finished) System Lunch-in exists Flag missing
 but afternoon Time-Out.
 Time-Out is  
  missing.
 
-TC-104 System No attendance Apply the
+TC-104 (finished) System No attendance Apply the
 records exist for approved absence
 the day. rule; do not
 assume absence
@@ -806,12 +813,12 @@ attendance
 day/process is
 finalized.
 
-TC-105 System Only one Flag incomplete
+TC-105 (finished) System Only one Flag incomplete
 attendance event DTR.
 exists for the  
  day.
 
-TC-106 Admin Review an intern Show all affected
+TC-106 (finished) Admin Review an intern Show all affected
 with multiple dates and missing
 incomplete days. events.
 
@@ -821,7 +828,7 @@ missing time request for
 record. authorized
 review.
 
-TC-108 Admin Correct an Preserve original
+TC-108 (finished) Admin Correct an Preserve original
 attendance value, corrected
 record. value, reason,
 administrator,
@@ -839,6 +846,7 @@ required before
 explanation. submission.
 
 ---
+-->
 
 ## G. Special Attendance Situations
 
@@ -848,19 +856,19 @@ ID Role Scenario / Action Expected Result
 
 ---
 
-TC-111 System Intern arrives late Record late arrival
+TC-111 (finished) System Intern arrives late Record late arrival
 but completes the and actual Time-Out
 shift. separately.
 
-TC-112 System Intern arrives early Calculate attendance
+TC-112 (finished) System Intern arrives early Calculate attendance
 but leaves early. using actual records
 and approved rules.
 
-TC-113 System Intern takes an Record actual lunch
+TC-113 (finished) System Intern takes an Record actual lunch
 extended lunch break. duration and apply
 approved policy.
 
-TC-114 System Intern misses Flag missing
+TC-114 (finished) System Intern misses Flag missing
 lunch-in but records lunch-in; do not
 afternoon Time-Out. fabricate a record.
 
@@ -879,7 +887,7 @@ TC-117 System Intern has a Apply the assigned
 different approved schedule, not the
 schedule. default schedule.
 
-TC-118 System Intern is assigned on Apply the configured
+TC-118 (finished) System Intern is assigned on Apply the configured
 a holiday/non-working holiday/special-day
 day. policy.
 
@@ -888,7 +896,7 @@ overtime. Time-Out and apply
 approved overtime
 rules.
 
-TC-120 Admin Intern has an Display corrected
+TC-120 (finished) Admin Intern has an Display corrected
 approved attendance record and retain
 correction. audit history.
 
@@ -923,12 +931,12 @@ TC-125 (finished — skips restart if localhost unreachable) Scanner Operator Sc
 connection after status and provide
 refresh. safe recovery.
 
-TC-126 System Scanner refreshes Do not affect saved
+TC-126 (finished) System Scanner refreshes Do not affect saved
 while admin attendance records or
 dashboard is admin session.
 open.
 
-TC-127 Scanner Operator Manually refresh Scanner returns to
+TC-127 (finished) Scanner Operator Manually refresh Scanner returns to
 the scanner page. ready state without
 QR regeneration.
 
@@ -948,14 +956,14 @@ ID Role Scenario / Action Expected Result
 
 ---
 
-TC-129 Intern / System Scan at 11:58 AM. Display exactly
+TC-129 (finished) Intern / System Scan at 11:58 AM. Display exactly
 11:58 AM.
 
-TC-130 System Record attendance Save the correct
+TC-130 (finished) System Record attendance Save the correct
 near midnight. date and
 timestamp.
 
-TC-131 Admin / Intern View the same Show the same
+TC-131 (finished) Admin / Intern View the same Show the same
 record on official date and
 different time.
 devices.
@@ -991,15 +999,16 @@ transaction at distinguish noon.
 
 ---
 
-## J. Admin Monitoring and Audit Trail
+## J. Admin Monitoring and Audit Trail (finished)
 
+<!--
 ---
 
 ID Role Scenario / Action Expected Result
 
 ---
 
-TC-139 Admin Open an intern's Display complete
+TC-139 (finished) Admin Open an intern's Display complete
 attendance attendance
 record. history.
 
@@ -1009,34 +1018,34 @@ attendance photo. intern, date,
 time, and
 attendance type.
 
-TC-141 Admin Review repeated Display recorded
+TC-141 (finished) Admin Review repeated Display recorded
 failed scans. attempts and
 relevant details.
 
-TC-142 Admin Correct an Record
+TC-142 (finished) Admin Correct an Record
 attendance administrator
 record. identity and
 correction
 reason.
 
-TC-143 Admin Attempt to delete Restrict
+TC-143 (finished) Admin Attempt to delete Restrict
 an attendance unauthorized
 transaction. deletion and
 preserve audit
 history.
 
-TC-144 Admin Filter attendance Display records
+TC-144 (finished) Admin Filter attendance Display records
 by date. within the
 selected date
 range.
 
-TC-145 Admin Check completed Show accurate
+TC-145 (finished) Admin Check completed Show accurate
 DTR totals. completed and
 incomplete counts
 based on the
 defined rule.
 
-TC-146 Admin Compare logbook Make differences
+TC-146 (finished) Admin Compare logbook Make differences
 and digital DTR. identifiable for
 review.
 
@@ -1047,6 +1056,7 @@ linked to the
 correct intern.
 
 ---
+-->
 
 ## K. Additional Wise-Intern Loophole Testing
 
@@ -1093,7 +1103,7 @@ image for each
 accepted
 transaction.
 
-TC-152 Intern / System Open the scanner in Server-side
+TC-152 (finished) Intern / System Open the scanner in Server-side
 two browser tabs. validation
 prevents duplicate
 or conflicting
@@ -1105,7 +1115,7 @@ scanning. saved the
 attendance
 transaction.
 
-TC-154 Intern / System Change Server-generated
+TC-154 (finished) Intern / System Change Server-generated
 browser-displayed timestamp remains
 time using authoritative.
 developer tools.
@@ -1124,7 +1134,7 @@ checks or admin
 verification if
 required.
 
-TC-157 Intern / System Refresh repeatedly Calculate progress
+TC-157 (finished) Intern / System Refresh repeatedly Calculate progress
 to influence from unique valid
 attendance totals. records only.
 
@@ -1133,12 +1143,12 @@ person's identity and photo
 account/QR. evidence; flag for
 review.
 
-TC-159 Intern / System Attempt to create Require server
+TC-159 (finished) Intern / System Attempt to create Require server
 records through authentication,
 direct API authorization, and
 requests. full validation.
 
-TC-160 Intern / System Submit an earlier Ignore
+TC-160 (finished) Intern / System Submit an earlier Ignore
 timestamp in the client-supplied
 request. time and use
 trusted server
@@ -1154,18 +1164,18 @@ ID Role Scenario / Action Expected Result
 
 ---
 
-TC-161 Intern / System Scan at exactly Accept or reject
+TC-161 (finished) Intern / System Scan at exactly Accept or reject
 the minimum according to the
 allowed gap documented
 boundary. inclusive/exclusive
 rule; behavior must
 be consistent.
 
-TC-162 Intern / System Scan just before Reject and show the
+TC-162 (finished) Intern / System Scan just before Reject and show the
 the minimum gap remaining wait time,
 expires. if appropriate.
 
-TC-163 Intern / System Two devices Only one valid
+TC-163 (finished) Intern / System Two devices Only one valid
 submit the same transaction is saved.
 intern's scan at  
  nearly the same  
@@ -1211,7 +1221,7 @@ occurs during a without duplicate or
 network lost confirmed
 interruption. transactions.
 
-TC-171 System Attendance Assign the correct
+TC-171 (finished) System Attendance Assign the correct
 request arrives date based on the
 at a date authoritative server
 boundary near timestamp and
@@ -1219,26 +1229,26 @@ midnight. configured
 attendance-day
 policy.
 
-TC-172 Admin / System Intern's assigned Apply the correct
+TC-172 (finished) Admin / System Intern's assigned Apply the correct
 schedule changes. effective schedule
 and preserve
 historical schedule
 context for past
 records.
 
-TC-173 Admin Two Prevent silent
+TC-173 (finished) Admin Two Prevent silent
 administrators overwrites; require
 attempt to conflict handling and
 correct the same retain audit history.
 record.
 
-TC-174 Admin Admin enters an Reject the correction
+TC-174 (finished) Admin Admin enters an Reject the correction
 invalid or require an
 correction (for authorized exception
 example, Time-Out with a recorded
 before Time-In). reason.
 
-TC-175 System A valid record is Detect possible
+TC-175 (finished) System A valid record is Detect possible
 imported from the duplicate and require
 logbook and a QR reconciliation
 scan already instead of silently
@@ -1255,12 +1265,12 @@ schedule crossing events with the
 midnight, if assigned shift/work
 supported. date.
 
-TC-178 Admin Admin exports or Report reflects the
+TC-178 (finished) Admin Admin exports or Report reflects the
 views a report approved current
 after a record and preserves
 correction. correction history.
 
-TC-179 System Server time Raise a technical
+TC-179 (finished) System Server time Raise a technical
 service is alert; do not
 unavailable or silently use an
 server clock is untrusted device
@@ -1392,15 +1402,15 @@ Defect / Issue Reference
 - [x] Lunch gap and attendance sequence rules work as approved. (finished)
 - [x] Duplicate and replayed attendance requests are prevented. (finished)
 - [x] Interns can only access their own DTR. (finished)
+- [x] Photo evidence is linked to the correct transaction and
+      protected. (finished)
+- [x] Admin can review flagged attendance records. (finished)
+- [x] Attendance progress is calculated accurately. (finished)
+- [x] Logbook data is reconciled and identifiable. (finished)
 -->
 
 - [ ] All approved changes have been implemented.
-- [ ] Photo evidence is linked to the correct transaction and
-      protected.
-- [ ] Admin can review flagged attendance records.
 - [ ] DTR remarks and ID numbers display correctly.
-- [ ] Attendance progress is calculated accurately.
-- [ ] Logbook data is reconciled and identifiable.
 - [ ] Scanner remains available and scheduled refresh recovers safely.
 - [ ] Tables support consistent sorting and pagination.
 - [ ] All critical and high-priority tests pass.
