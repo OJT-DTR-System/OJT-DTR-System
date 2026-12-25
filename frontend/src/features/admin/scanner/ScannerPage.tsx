@@ -21,7 +21,7 @@ import {
 import { StatusErrorPage } from "@/components/status_code_errors/StatusErrorPage";
 import { ApiError } from "@/lib/api/errors";
 import { scannerApi } from "@/lib/api/endpoints/scanner";
-import type { ScanResultState } from "@/types/scanner";
+import type { ScanResult, ScanResultState } from "@/types/scanner";
 import {
   QrCameraScanner,
   type ViewfinderTone,
@@ -36,7 +36,6 @@ import {
   ResultStateIcon,
   StatePill,
 } from "./components/ScannerFeedback";
-import type { KioskStatus } from "./components/ScanStatusModal";
 import {
   getAnchoredServerDate,
   useKioskSession,
@@ -52,6 +51,12 @@ const AUTO_RESET_MS = 15_000;
 const SAME_TOKEN_DEBOUNCE_MS = 2500;
 const DEFAULT_PHOTO_COUNTDOWN_SECONDS = 5;
 const DEFAULT_PHOTO_COUNTDOWN_TICK_MS = 1000;
+
+type KioskStatus =
+  | { kind: "ready" }
+  | { kind: "processing" }
+  | { kind: "result"; result: ScanResult }
+  | { kind: "network_error"; message: string };
 
 type PhotoCaptureState =
   | { phase: "idle" }
