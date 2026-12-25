@@ -83,10 +83,10 @@ it('blocks unauthenticated and non-admin callers from fixed scanner kiosk endpoi
     $qr = createApprovedKioskIntern($admin);
 
     // Unauthenticated callers are blocked from fixed /scanner endpoints.
-    $this->getJson('/api/v1/scanner/status')->assertUnauthorized();
-    $this->getJson('/api/v1/scanner/bootstrap')->assertUnauthorized();
-    $this->postJson('/api/v1/scanner/scan', ['token' => $qr->token])->assertUnauthorized();
-    $this->getJson('/api/v1/scanner/recent')->assertUnauthorized();
+    $this->getJson('/api/v1/scanner/status')->assertForbidden();
+    $this->getJson('/api/v1/scanner/bootstrap')->assertForbidden();
+    $this->postJson('/api/v1/scanner/scan', ['token' => $qr->token])->assertForbidden();
+    $this->getJson('/api/v1/scanner/recent')->assertForbidden();
 
     // Intern role is forbidden from accessing /scanner endpoints.
     $internUser = $qr->internProfile->user;
