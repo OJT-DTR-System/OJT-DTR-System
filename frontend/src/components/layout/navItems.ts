@@ -1,5 +1,6 @@
 import {
   CalendarClock,
+  DatabaseBackup,
   FileDown,
   LayoutGrid,
   QrCode,
@@ -76,6 +77,11 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     label: 'Audit Log',
     to: '/admin/audit-logs',
     icon: ShieldCheck,
+  },
+  {
+    label: 'Backups',
+    to: '/admin/backups',
+    icon: DatabaseBackup,
   },
 ]
 

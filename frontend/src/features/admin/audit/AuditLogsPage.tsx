@@ -54,6 +54,8 @@ const KNOWN_ACTION_LABELS: Record<string, string> = {
   'qr.revoked': 'QR Code Revoked',
   'schedule.created': 'Schedule Created',
   'schedule.updated': 'Schedule Updated',
+  'backup.created': 'Database Backup Created',
+  'backup.downloaded': 'Database Backup Downloaded',
 }
 
 /* Convert raw dot/snake action keys into readable title-case labels */
