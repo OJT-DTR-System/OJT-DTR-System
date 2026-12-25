@@ -60,93 +60,122 @@ export function buildScanResult(
   };
 }
 
+export interface VirtualCameraOptions {
+  width?: number;
+  height?: number;
+  pattern?: 'default' | 'high-detail';
+}
+
 /* Install a virtual webcam stream + controllable BarcodeDetector before page load */
 export async function installVirtualCamera(
   page: Page,
   mode: VirtualCameraMode = 'active',
+  options: VirtualCameraOptions = {},
 ): Promise<void> {
-  await page.addInitScript((cameraMode: VirtualCameraMode) => {
-    const win = window as unknown as {
-      __e2ePendingQrToken?: string | null;
-      BarcodeDetector?: unknown;
-    };
-    win.__e2ePendingQrToken = null;
+  const width = options.width ?? 640;
+  const height = options.height ?? 480;
+  const pattern = options.pattern ?? 'default';
 
-    /* Expose a lightweight BarcodeDetector so html5-qrcode decodes injected tokens */
-    class FakeBarcodeDetector {
-      static async getSupportedFormats() {
-        return ['qr_code'];
-      }
-      async detect() {
-        if (!win.__e2ePendingQrToken) return [];
-        const rawValue = win.__e2ePendingQrToken;
-        win.__e2ePendingQrToken = null;
-        return [
-          {
-            rawValue,
-            format: 'qr_code',
-            boundingBox: { x: 100, y: 100, width: 200, height: 200 },
-          },
-        ];
-      }
-    }
-    win.BarcodeDetector = FakeBarcodeDetector;
+  await page.addInitScript(
+    ({ cameraMode, camWidth, camHeight, camPattern }) => {
+      const win = window as unknown as {
+        __e2ePendingQrToken?: string | null;
+        BarcodeDetector?: unknown;
+      };
+      win.__e2ePendingQrToken = null;
 
-    const fakeDevices =
-      cameraMode === 'no_camera'
-        ? []
-        : [
+      /* Expose a lightweight BarcodeDetector so html5-qrcode decodes injected tokens */
+      class FakeBarcodeDetector {
+        static async getSupportedFormats() {
+          return ['qr_code'];
+        }
+        async detect() {
+          if (!win.__e2ePendingQrToken) return [];
+          const rawValue = win.__e2ePendingQrToken;
+          win.__e2ePendingQrToken = null;
+          return [
             {
-              deviceId: 'e2e-virtual-cam',
-              groupId: 'e2e-group',
-              kind: 'videoinput',
-              label: 'E2E Virtual Webcam',
-              toJSON() {
-                return this;
-              },
+              rawValue,
+              format: 'qr_code',
+              boundingBox: { x: 100, y: 100, width: 200, height: 200 },
             },
           ];
+        }
+      }
+      win.BarcodeDetector = FakeBarcodeDetector;
 
-    const mediaDevicesMock = {
-      enumerateDevices: async () => fakeDevices,
-      getUserMedia: async () => {
-        if (cameraMode === 'permission_denied') {
-          const err = new Error('Permission denied by user');
-          err.name = 'NotAllowedError';
-          throw err;
-        }
-        if (cameraMode === 'in_use') {
-          const err = new Error('Could not start video source (camera in use)');
-          err.name = 'NotReadableError';
-          throw err;
-        }
-        if (cameraMode === 'no_camera') {
-          const err = new Error('Requested device not found');
-          err.name = 'NotFoundError';
-          throw err;
-        }
+      const fakeDevices =
+        cameraMode === 'no_camera'
+          ? []
+          : [
+              {
+                deviceId: 'e2e-virtual-cam',
+                groupId: 'e2e-group',
+                kind: 'videoinput',
+                label: 'E2E Virtual Webcam',
+                toJSON() {
+                  return this;
+                },
+              },
+            ];
 
-        const canvas = document.createElement('canvas');
-        canvas.width = 640;
-        canvas.height = 480;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(0, 0, 640, 480);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(220, 140, 200, 200);
-        }
-        return canvas.captureStream(15);
-      },
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    };
+      const mediaDevicesMock = {
+        enumerateDevices: async () => fakeDevices,
+        getUserMedia: async () => {
+          if (cameraMode === 'permission_denied') {
+            const err = new Error('Permission denied by user');
+            err.name = 'NotAllowedError';
+            throw err;
+          }
+          if (cameraMode === 'in_use') {
+            const err = new Error('Could not start video source (camera in use)');
+            err.name = 'NotReadableError';
+            throw err;
+          }
+          if (cameraMode === 'no_camera') {
+            const err = new Error('Requested device not found');
+            err.name = 'NotFoundError';
+            throw err;
+          }
 
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: mediaDevicesMock,
-    });
-  }, mode);
+          const canvas = document.createElement('canvas');
+          canvas.width = camWidth;
+          canvas.height = camHeight;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            if (camPattern === 'high-detail') {
+              // Render high-entropy colored blocks so uncompressed frames are large and compression is verified.
+              for (let y = 0; y < camHeight; y += 16) {
+                for (let x = 0; x < camWidth; x += 16) {
+                  ctx.fillStyle = `rgb(${(x * 3) % 255}, ${(y * 5) % 255}, ${((x + y) * 7) % 255})`;
+                  ctx.fillRect(x, y, 16, 16);
+                }
+              }
+            } else {
+              ctx.fillStyle = '#0f172a';
+              ctx.fillRect(0, 0, camWidth, camHeight);
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(220, 140, 200, 200);
+            }
+          }
+          return canvas.captureStream(15);
+        },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: mediaDevicesMock,
+      });
+    },
+    {
+      cameraMode: mode,
+      camWidth: width,
+      camHeight: height,
+      camPattern: pattern,
+    },
+  );
 }
 
 /* Mock /api/v1/scanner/bootstrap with optional server time or error status */

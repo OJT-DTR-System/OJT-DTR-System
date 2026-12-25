@@ -11,6 +11,7 @@ use App\Exceptions\Auth\AccountNotApprovedException;
 use App\Models\InternProfile;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\ImageCompressionService;
 use App\Services\NotificationService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ class AuthService
     public function __construct(
         private readonly AuditLogger $auditLogger,
         private readonly NotificationService $notificationService,
+        private readonly ImageCompressionService $imageCompressionService,
     ) {}
 
     /**
@@ -32,7 +34,7 @@ class AuthService
     {
         $photoPath = null;
         if (isset($data['photo']) && $data['photo'] instanceof UploadedFile) {
-            $photoPath = $data['photo']->store('intern-photos', 'local');
+            $photoPath = $this->imageCompressionService->storeProfilePhoto($data['photo']);
         }
 
         try {

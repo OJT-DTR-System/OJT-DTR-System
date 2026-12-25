@@ -27,6 +27,7 @@ class InternService
     public function __construct(
         private readonly AuditLogger $auditLogger,
         private readonly OjtProgressService $ojtProgressService,
+        private readonly ImageCompressionService $imageCompressionService,
     ) {}
 
     /**
@@ -384,13 +385,7 @@ class InternService
      */
     public function uploadOwnPhoto(User $intern, UploadedFile $photo, ?string $ipAddress = null): User
     {
-        $photoPath = $photo->store('intern-photos', 'local');
-
-        if (! is_string($photoPath) || $photoPath === '') {
-            throw ValidationException::withMessages([
-                'photo' => ['Unable to store profile photo. Please try again.'],
-            ]);
-        }
+        $photoPath = $this->imageCompressionService->storeProfilePhoto($photo);
 
         try {
             return DB::transaction(function () use ($intern, $photoPath, $ipAddress): User {
@@ -438,13 +433,7 @@ class InternService
     ): User {
         $this->ensureManagedIntern($intern);
 
-        $photoPath = $photo->store('intern-photos', 'local');
-
-        if (! is_string($photoPath) || $photoPath === '') {
-            throw ValidationException::withMessages([
-                'photo' => ['Unable to store profile photo. Please try again.'],
-            ]);
-        }
+        $photoPath = $this->imageCompressionService->storeProfilePhoto($photo);
 
         $oldPhotoPath = null;
 

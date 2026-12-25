@@ -118,9 +118,44 @@ it('stores a compressed scan photo on private local disk via kiosk code without 
     $photo = AttendanceScanPhoto::where('attendance_scan_id', $scan->id)->first();
     expect($photo)->not->toBeNull()
         ->and($photo->status)->toBe(ScanPhotoStatus::Captured)
-        ->and($photo->photo_path)->not->toBeNull();
+        ->and($photo->photo_path)->not->toBeNull()
+        ->and($photo->photo_path)->toEndWith('.webp');
 
     Storage::disk('local')->assertExists($photo->photo_path);
+
+    $info = getimagesizefromstring(Storage::disk('local')->get($photo->photo_path));
+    expect($info)->not->toBeFalse()
+        ->and($info['mime'])->toBe('image/webp')
+        ->and($info[0])->toBeLessThanOrEqual(640);
+});
+
+it('downscales oversized scan photo uploads to max 640px WebP and streams image/webp to admins', function (): void {
+    Storage::fake('local');
+    $admin = createPhotoTestAdmin();
+    [, $profile] = createPhotoTestIntern('OJT-2026-0199', 'Carla', 'Reyes');
+    $scan = createRecentQrScan($profile);
+    $kioskCode = app(ScannerKioskService::class)->getKioskCode();
+
+    $this->withHeader('X-Scanner-Code', $kioskCode)
+        ->post("/api/v1/scanner/scans/{$scan->id}/photo", [
+            'photo' => UploadedFile::fake()->image('oversized.jpg', 1280, 960),
+        ])
+        ->assertCreated();
+
+    $photo = AttendanceScanPhoto::where('attendance_scan_id', $scan->id)->firstOrFail();
+    $bytes = Storage::disk('local')->get($photo->photo_path);
+    $info = getimagesizefromstring($bytes);
+
+    expect($photo->photo_path)->toEndWith('.webp')
+        ->and($info)->not->toBeFalse()
+        ->and($info['mime'])->toBe('image/webp')
+        ->and($info[0])->toBe(640)
+        ->and($info[1])->toBe(480);
+
+    Sanctum::actingAs($admin);
+    $this->get("/api/v1/admin/attendance/photos/{$scan->id}/image")
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/webp');
 });
 
 it('rejects overwriting an already captured photo and rejects expired capture windows', function (): void {

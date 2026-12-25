@@ -49,7 +49,7 @@ import {
 
 const AUTO_RESET_MS = 15_000;
 const SAME_TOKEN_DEBOUNCE_MS = 2500;
-const DEFAULT_PHOTO_COUNTDOWN_SECONDS = 5;
+const DEFAULT_PHOTO_COUNTDOWN_SECONDS = 3;
 const DEFAULT_PHOTO_COUNTDOWN_TICK_MS = 1000;
 
 type KioskStatus =
@@ -201,7 +201,7 @@ export function ScannerPage({
     [autoResetMs, clearResetTimer, resetToReady],
   );
 
-  /* Run the 3-second countdown, grab a compressed JPEG snapshot, and upload it for the scan */
+  /* Run the 3-second countdown, grab a compressed WebP/JPEG snapshot, and upload it for the scan */
   const startPhotoCaptureFlow = useCallback(
     (scanId: number) => {
       clearPhotoTimers();
@@ -619,23 +619,28 @@ export function ScannerPage({
               />
             )}
 
-            {/* Standing-distance 5-second countdown overlay prompting intern to stay steady & face camera */}
+            {/* Standing-distance 3-second countdown overlay centered on the viewfinder */}
             {photoCapture.phase === "countdown" && (
               <div
                 role="status"
                 aria-live="assertive"
                 data-testid="photo-countdown-overlay"
-                className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-end bg-gradient-to-t from-slate-950/75 via-transparent to-transparent p-5 text-center sm:p-6"
+                className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/35 p-5 text-center backdrop-blur-[1px] sm:p-6"
               >
-                <div className="flex size-20 items-center justify-center rounded-full border-4 border-emerald-400 bg-slate-950/85 text-4xl font-extrabold tabular-nums text-white shadow-xl sm:size-24 sm:text-5xl">
-                  {photoCapture.secondsLeft}
+                <div className="flex size-28 items-center justify-center rounded-full border-4 border-emerald-400 bg-slate-950/80 shadow-[0_0_40px_rgba(16,185,129,0.45)] ring-4 ring-emerald-400/25 sm:size-36 2xl:size-40">
+                  <span
+                    data-testid="photo-countdown-number"
+                    className="text-6xl font-black leading-none tabular-nums text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)] sm:text-7xl 2xl:text-8xl"
+                  >
+                    {photoCapture.secondsLeft}
+                  </span>
                 </div>
-                <div className="mt-3 rounded-2xl border border-emerald-400/50 bg-slate-950/90 px-4 py-2.5 shadow-lg">
+                <div className="mt-4 rounded-2xl border border-emerald-400/50 bg-slate-950/85 px-5 py-2.5 shadow-xl">
                   <p className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-200 sm:text-base">
                     <Camera className="size-4 shrink-0" aria-hidden="true" />
                     <span>Stay steady and look at the camera</span>
                   </p>
-                  <p className="mt-0.5 text-xs text-slate-300 sm:text-sm">
+                  <p className="mt-0.5 text-xs text-slate-200 sm:text-sm">
                     Capturing photo in {photoCapture.secondsLeft}s...
                   </p>
                 </div>
