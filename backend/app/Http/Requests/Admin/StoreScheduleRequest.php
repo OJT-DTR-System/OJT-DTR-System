@@ -76,8 +76,8 @@ class StoreScheduleRequest extends FormRequest
                     $validator->errors()->add('morning_out_closes', 'Normal morning time-out end must be after lunch start.');
                 }
 
-                if ($afternoonInOpens < $morningOutCloses) {
-                    $validator->errors()->add('afternoon_in_opens', 'Afternoon time-in must open on or after normal morning time-out ends.');
+                if ($afternoonInOpens < $morningOutOpens) {
+                    $validator->errors()->add('afternoon_in_opens', 'Afternoon time-in must open on or after lunch start.');
                 }
 
                 if ($afternoonStart < $afternoonInOpens) {

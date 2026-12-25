@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
+import { NOTIFICATIONS_QUERY_KEY } from '@/features/notifications/useNotifications'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { ApiError } from '@/lib/api/errors'
 import { formatManilaDate } from '@/lib/date/manila'
@@ -69,23 +71,27 @@ export function ReviewCorrectionRequestDialog({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin', 'correction-requests'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'attendance'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'attendance-missing'] }),
+        queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_QUERY_KEY }),
       ])
-      onReviewed(
+      const message =
         mode === 'approve'
           ? 'Correction request approved and attendance updated.'
-          : 'Correction request rejected.',
-      )
+          : 'Correction request rejected.'
+      toast.success({
+        title: mode === 'approve' ? 'Correction approved' : 'Correction rejected',
+        description: message,
+      })
+      onReviewed(message)
       onClose()
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        const firstFieldError = err.errors
-          ? Object.values(err.errors)[0]?.[0]
-          : undefined
-        setError(firstFieldError || err.message)
-        return
-      }
-      setError('Unable to complete review. Please try again.')
+      const message =
+        err instanceof ApiError
+          ? (err.errors ? Object.values(err.errors)[0]?.[0] : undefined) || err.message
+          : 'Unable to complete review. Please try again.'
+      setError(message)
+      toast.error({ title: 'Review failed', description: message })
     },
   })
 
@@ -142,6 +148,39 @@ export function ReviewCorrectionRequestDialog({
           <div className="font-medium text-foreground">Intern Reason:</div>
           <p className="mt-1 text-muted-foreground">{request.reason}</p>
         </div>
+
+        {request.day_summary && (
+          <div className="mt-2.5 rounded-lg border border-border/80 bg-muted/20 px-3 py-2 text-xs">
+            <div className="text-[11px] font-medium text-muted-foreground">
+              Day Attendance Slots
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
+              {(
+                [
+                  { key: 'morning_in', label: 'AM In' },
+                  { key: 'morning_out', label: 'AM Out' },
+                  { key: 'afternoon_in', label: 'PM In' },
+                  { key: 'afternoon_out', label: 'PM Out' },
+                ] as const
+              ).map((slotMeta) => {
+                const isTarget = request.scan_type === slotMeta.key
+                const value = request.day_summary?.[slotMeta.key] ?? '—'
+                return (
+                  <span
+                    key={slotMeta.key}
+                    className={
+                      isTarget
+                        ? 'rounded bg-primary/10 px-1.5 py-0.5 font-semibold text-primary'
+                        : 'rounded bg-muted px-1.5 py-0.5 text-muted-foreground'
+                    }
+                  >
+                    {slotMeta.label}: {value}
+                  </span>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           {error && (

@@ -14,6 +14,7 @@ use App\Models\AttendanceCorrectionRequest;
 use App\Models\AttendanceDay;
 use App\Models\AttendanceScan;
 use App\Models\AuditLog;
+use App\Models\Holiday;
 use App\Models\InternProfile;
 use App\Models\User;
 use App\Models\WorkSchedule;
@@ -342,4 +343,153 @@ it('supports void requests for accidental scans and intern self-cancellation of 
     expect($scans)->toHaveCount(2);
     expect($scans[1]->corrects_scan_id)->toBe($accidentalScan->id);
     expect($scans[1]->is_voided)->toBeTrue();
+});
+
+it('rejects out-of-order chronological times and non-working holiday additions on submit', function (): void {
+    [$admin, $schedule, $internUser, $intern] = createCorrectionRequestFixture();
+
+    $day = AttendanceDay::create([
+        'intern_profile_id' => $intern->id,
+        'work_date' => '2026-12-17',
+        'work_schedule_id' => $schedule->id,
+        'arrangement' => AttendanceArrangement::FullDay,
+        'status' => AttendanceStatus::Incomplete,
+        'rendered_minutes' => 0,
+    ]);
+
+    AttendanceScan::create([
+        'attendance_day_id' => $day->id,
+        'scan_type' => AttendanceSession::MorningIn,
+        'recorded_at' => CarbonImmutable::parse('2026-12-17 08:00:00', 'Asia/Manila')->utc(),
+        'method' => ScanMethod::Qr,
+        'is_late' => false,
+        'is_voided' => false,
+    ]);
+    AttendanceScan::create([
+        'attendance_day_id' => $day->id,
+        'scan_type' => AttendanceSession::AfternoonIn,
+        'recorded_at' => CarbonImmutable::parse('2026-12-17 13:00:00', 'Asia/Manila')->utc(),
+        'method' => ScanMethod::Qr,
+        'is_late' => false,
+        'is_voided' => false,
+    ]);
+
+    Sanctum::actingAs($internUser, ['session:web']);
+
+    // Morning Out earlier than Morning In -> 422
+    $this->postJson('/api/v1/intern/me/correction-requests', [
+        'work_date' => '2026-12-17',
+        'scan_type' => 'morning_out',
+        'request_type' => 'add',
+        'requested_time' => '07:50',
+        'reason' => 'Missed morning out scan.',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['requested_time']);
+
+    // Morning Out later than Afternoon In -> 422
+    $this->postJson('/api/v1/intern/me/correction-requests', [
+        'work_date' => '2026-12-17',
+        'scan_type' => 'morning_out',
+        'request_type' => 'add',
+        'requested_time' => '13:15',
+        'reason' => 'Missed morning out scan.',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['requested_time']);
+
+    // Valid chronological Morning Out -> 201
+    $this->postJson('/api/v1/intern/me/correction-requests', [
+        'work_date' => '2026-12-17',
+        'scan_type' => 'morning_out',
+        'request_type' => 'add',
+        'requested_time' => '12:00',
+        'reason' => 'Missed morning out scan.',
+    ])->assertCreated();
+
+    // Non-working holiday blocks adding a new scan
+    Holiday::create([
+        'holiday_date' => '2026-12-16',
+        'name' => 'Local Non-Working Holiday',
+        'type' => 'local',
+        'attendance_required' => false,
+        'counts_toward_hours' => false,
+        'is_active' => true,
+        'created_by' => $admin->id,
+    ]);
+
+    $this->postJson('/api/v1/intern/me/correction-requests', [
+        'work_date' => '2026-12-16',
+        'scan_type' => 'morning_in',
+        'request_type' => 'add',
+        'requested_time' => '08:00',
+        'reason' => 'Forgot to scan on holiday.',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['work_date']);
+});
+
+it('hydrates day_summary on admin listing and supports bulk-approving pending requests', function (): void {
+    [$admin, $schedule, $internUser, $intern] = createCorrectionRequestFixture();
+
+    $day = AttendanceDay::create([
+        'intern_profile_id' => $intern->id,
+        'work_date' => '2026-12-17',
+        'work_schedule_id' => $schedule->id,
+        'arrangement' => AttendanceArrangement::FullDay,
+        'status' => AttendanceStatus::Incomplete,
+        'rendered_minutes' => 0,
+    ]);
+    AttendanceScan::create([
+        'attendance_day_id' => $day->id,
+        'scan_type' => AttendanceSession::MorningIn,
+        'recorded_at' => CarbonImmutable::parse('2026-12-17 07:55:00', 'Asia/Manila')->utc(),
+        'method' => ScanMethod::Qr,
+        'is_late' => false,
+        'is_voided' => false,
+    ]);
+
+    $req1 = AttendanceCorrectionRequest::create([
+        'intern_profile_id' => $intern->id,
+        'work_date' => '2026-12-17',
+        'scan_type' => AttendanceSession::MorningOut,
+        'requested_time' => '12:00:00',
+        'reason' => 'Missed morning out.',
+        'status' => CorrectionRequestStatus::Pending,
+    ]);
+    $req2 = AttendanceCorrectionRequest::create([
+        'intern_profile_id' => $intern->id,
+        'work_date' => '2026-12-17',
+        'scan_type' => AttendanceSession::AfternoonIn,
+        'requested_time' => '13:00:00',
+        'reason' => 'Missed afternoon in.',
+        'status' => CorrectionRequestStatus::Pending,
+    ]);
+    $alreadyApproved = AttendanceCorrectionRequest::create([
+        'intern_profile_id' => $intern->id,
+        'work_date' => '2026-12-16',
+        'scan_type' => AttendanceSession::MorningIn,
+        'requested_time' => '08:00:00',
+        'reason' => 'Already handled.',
+        'status' => CorrectionRequestStatus::Approved,
+    ]);
+
+    // Intern forbidden from bulk-approve
+    Sanctum::actingAs($internUser, ['session:web']);
+    $this->postJson('/api/v1/admin/attendance/correction-requests/bulk-approve', [
+        'ids' => [$req1->id],
+    ])->assertForbidden();
+
+    // Admin listing includes 4-slot day_summary
+    Sanctum::actingAs($admin, ['admin:full']);
+    $this->getJson('/api/v1/admin/attendance/correction-requests?status=pending')
+        ->assertOk()
+        ->assertJsonPath('data.0.day_summary.morning_in', '7:55 AM')
+        ->assertJsonPath('data.0.day_summary.morning_out', null);
+
+    // Bulk approve approves pending items and skips already-reviewed items
+    $this->postJson('/api/v1/admin/attendance/correction-requests/bulk-approve', [
+        'ids' => [$req1->id, $req2->id, $alreadyApproved->id],
+    ])
+        ->assertOk()
+        ->assertJsonPath('data.approved_count', 2)
+        ->assertJsonPath('data.skipped_ids.0', $alreadyApproved->id);
+
+    expect($req1->fresh()->status)->toBe(CorrectionRequestStatus::Approved);
+    expect($req2->fresh()->status)->toBe(CorrectionRequestStatus::Approved);
+    expect(AuditLog::query()->where('action', 'attendance.correction_request_approved')->count())->toBe(2);
 });

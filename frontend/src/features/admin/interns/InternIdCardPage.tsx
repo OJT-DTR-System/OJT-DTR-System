@@ -17,6 +17,7 @@ import { InternLanyardIdCard } from "@/components/common/InternLanyardIdCard";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { idTemplateApi } from "@/lib/api/endpoints/idTemplate";
 import { qrApi } from "@/lib/api/endpoints/qr";
 import { ApiError } from "@/lib/api/errors";
@@ -59,18 +60,22 @@ export function InternIdCardPage() {
       setDialogMode(null);
       setReason("");
       setDialogError(null);
-      setNotice(
-        wasGenerate
-          ? "A new active QR code has been issued for this intern."
-          : "The previous QR code was revoked and a replacement QR code has been issued.",
-      );
+      const message = wasGenerate
+        ? "A new active QR code has been issued for this intern."
+        : "The previous QR code was revoked and a replacement QR code has been issued.";
+      setNotice(message);
+      toast.success({
+        title: wasGenerate ? "QR code issued" : "QR code replaced",
+        description: message,
+      });
     },
     onError: (err) => {
-      setDialogError(
+      const message =
         err instanceof ApiError
           ? err.message
-          : "Failed to issue a replacement QR code.",
-      );
+          : "Failed to issue a replacement QR code.";
+      setDialogError(message);
+      toast.error({ title: "QR update failed", description: message });
     },
   });
 
@@ -84,14 +89,17 @@ export function InternIdCardPage() {
       setDialogMode(null);
       setReason("");
       setDialogError(null);
-      setNotice("The active QR code has been revoked.");
+      const message = "The active QR code has been revoked.";
+      setNotice(message);
+      toast.success({ title: "QR code revoked", description: message });
     },
     onError: (err) => {
-      setDialogError(
+      const message =
         err instanceof ApiError
           ? err.message
-          : "Failed to revoke the active QR code.",
-      );
+          : "Failed to revoke the active QR code.";
+      setDialogError(message);
+      toast.error({ title: "Revocation failed", description: message });
     },
   });
 

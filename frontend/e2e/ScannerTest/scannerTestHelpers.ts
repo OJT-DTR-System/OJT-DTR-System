@@ -30,6 +30,7 @@ export interface MockScanResult {
   credited_time?: string | null;
   work_date?: string | null;
   scan_id?: number | null;
+  retry_after_seconds?: number | null;
 }
 
 export const TEST_KIOSK_CODE = 'e2e-kiosk-secret-code';
@@ -54,6 +55,7 @@ export function buildScanResult(
     credited_time: '8:00 AM',
     work_date: '2026-12-18',
     scan_id: null,
+    retry_after_seconds: null,
     ...overrides,
   };
 }
@@ -182,10 +184,11 @@ export async function mockScannerBootstrap(
             morning_in_opens: '07:00:00',
             morning_in_late_after: '08:00:00',
             morning_out_opens: '12:00:00',
-            morning_out_closes: '12:30:00',
-            afternoon_in_opens: '12:02:00',
-            afternoon_in_late_after: '13:00:00',
-            afternoon_out_opens: '17:00:00',
+            morning_out_closes: '12:20:00',
+            afternoon_in_opens: '12:45:00',
+            afternoon_start: '13:00:00',
+            afternoon_in_late_after: '13:15:00',
+            afternoon_out_opens: '18:00:00',
             day_closes: '19:00:00',
             grace_minutes: 0,
           },

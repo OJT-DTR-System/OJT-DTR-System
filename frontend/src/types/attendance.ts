@@ -112,6 +112,7 @@ export interface InternDtrCounts {
   half_day?: number
   incomplete: number
   absent: number
+  excused?: number
   holiday: number
 }
 
@@ -126,7 +127,14 @@ export interface InternDtrSummary {
   counts: InternDtrCounts
 }
 
+export interface InternDtrIdentity {
+  id: number
+  intern_code: string | null
+  full_name: string
+}
+
 export interface InternDtrData {
+  intern?: InternDtrIdentity | null
   records: DtrRecord[]
   summary: InternDtrSummary
 }
@@ -150,8 +158,6 @@ export type ScanPhotoStatus = 'captured' | 'missing'
 export interface AdminScanPhotoSummary {
   status: ScanPhotoStatus
   has_photo: boolean
-  verified_at: string | null
-  verified_by_name: string | null
   flagged_for_review: boolean
   review_note: string | null
 }
@@ -169,8 +175,6 @@ export interface AdminScanPhotoItem {
   has_photo: boolean
   captured_at: string | null
   captured_time: string | null
-  verified_at: string | null
-  verified_by_name: string | null
   flagged_for_review: boolean
   review_note: string | null
 }
@@ -251,6 +255,8 @@ export interface AdminAttendanceListParams {
   status?: string
   incomplete_only?: boolean
   intern_id?: number
+  sort_by?: 'work_date' | 'rendered_minutes' | 'status'
+  sort_dir?: 'asc' | 'desc'
   page?: number
   per_page?: number
 }
@@ -311,6 +317,13 @@ export interface LogbookImportResult {
 export type CorrectionRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
 export type CorrectionRequestType = 'add' | 'change' | 'void'
 
+export interface CorrectionRequestDaySummary {
+  morning_in: string | null
+  morning_out: string | null
+  afternoon_in: string | null
+  afternoon_out: string | null
+}
+
 export interface AttendanceCorrectionRequest {
   id: number
   reference_number?: string | null
@@ -339,7 +352,14 @@ export interface AttendanceCorrectionRequest {
   } | null
   reviewed_at: string | null
   applied_attendance_day_id: number | null
+  day_summary?: CorrectionRequestDaySummary | null
   created_at: string | null
+}
+
+export interface BulkApproveCorrectionRequestsResult {
+  approved_count: number
+  skipped_ids: number[]
+  items: AttendanceCorrectionRequest[]
 }
 
 export interface StoreCorrectionRequestPayload {

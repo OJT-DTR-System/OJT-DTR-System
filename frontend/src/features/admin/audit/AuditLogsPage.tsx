@@ -53,6 +53,7 @@ const KNOWN_ACTION_LABELS: Record<string, string> = {
   'id_template.reset': 'ID Template Reset',
   'qr.revoked': 'QR Code Revoked',
   'schedule.created': 'Schedule Created',
+  'schedule.updated': 'Schedule Updated',
 }
 
 /* Convert raw dot/snake action keys into readable title-case labels */
@@ -499,6 +500,8 @@ export function AuditLogsPage() {
       {
         key: 'created_at',
         header: 'Timestamp',
+        sortable: true,
+        sortValue: (entry) => entry.created_at ?? '',
         className: 'w-[116px] whitespace-nowrap tabular-nums',
         render: (entry) => (
           <div className="leading-tight">
@@ -510,6 +513,8 @@ export function AuditLogsPage() {
       {
         key: 'actor',
         header: 'Admin',
+        sortable: true,
+        sortValue: (entry) => entry.actor?.name ?? 'System',
         className: 'max-w-[140px] truncate font-medium text-foreground',
         render: (entry) => (
           <span className="block truncate">{entry.actor?.name ?? 'System'}</span>
@@ -518,6 +523,8 @@ export function AuditLogsPage() {
       {
         key: 'action',
         header: 'Action',
+        sortable: true,
+        sortValue: (entry) => formatActionLabel(entry.action),
         className: 'whitespace-nowrap',
         render: (entry) => <AuditActionBadge action={entry.action} />,
       },

@@ -1,4 +1,4 @@
-import { Camera, Clock, Edit3, Flag, History, Plus, ShieldCheck, X } from 'lucide-react'
+import { Camera, Clock, Edit3, Flag, History, Plus, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatDurationMinutes, formatManilaDate, formatManilaDateTime } from '@/lib/date/manila'
@@ -38,6 +38,7 @@ const STATUS_BADGE: Record<AdminAttendanceStatus, { label: string; className: st
   half_day: { label: 'Half Day', className: 'bg-sky-100 text-sky-800 hover:bg-sky-100' },
   incomplete: { label: 'Incomplete', className: 'bg-orange-100 text-orange-800 hover:bg-orange-100' },
   absent: { label: 'Absent', className: 'bg-red-100 text-red-800 hover:bg-red-100' },
+  excused: { label: 'Excused', className: 'bg-sky-100 text-sky-800 hover:bg-sky-100' },
 }
 
 const ARRANGEMENT_LABEL: Record<AttendanceArrangementType, string> = {
@@ -148,23 +149,21 @@ export function InternDailyViewDialog({
                               Counted as {slot.credited_time}
                             </div>
                           )}
-                          {slot.method === 'qr' && slot.photo && (
+                          {slot.method === 'qr' && (
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                              {slot.photo.verified_at ? (
-                                <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 text-[10px]">
-                                  <ShieldCheck className="mr-0.5 size-3" aria-hidden="true" />
-                                  Verified ✓
-                                </Badge>
-                              ) : slot.photo.has_photo ? (
+                              {slot.photo?.has_photo ? (
                                 <Badge className="bg-sky-100 text-sky-800 hover:bg-sky-100 text-[10px]">
                                   Photo Captured
                                 </Badge>
                               ) : (
-                                <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 text-[10px]">
+                                <Badge
+                                  title={slot.photo?.review_note ?? undefined}
+                                  className="bg-amber-100 text-amber-800 hover:bg-amber-100 text-[10px]"
+                                >
                                   Photo Missing
                                 </Badge>
                               )}
-                              {slot.photo.flagged_for_review && (
+                              {slot.photo?.flagged_for_review && (
                                 <Badge className="bg-red-100 text-red-800 hover:bg-red-100 text-[10px]">
                                   <Flag className="mr-0.5 size-2.5" aria-hidden="true" />
                                   Flagged
@@ -180,7 +179,7 @@ export function InternDailyViewDialog({
 
                     {slot ? (
                       <div className="flex shrink-0 flex-col items-end gap-1.5">
-                        {slot.method === 'qr' && onViewPhoto && (
+                        {slot.method === 'qr' && slot.photo?.has_photo && onViewPhoto && (
                           <Button
                             type="button"
                             variant="outline"
@@ -195,12 +194,10 @@ export function InternDailyViewDialog({
                                 recorded_time: slot.recorded_time,
                                 attendance_status: day.status,
                                 intern: day.intern,
-                                photo_status: slot.photo?.status ?? 'missing',
-                                has_photo: slot.photo?.has_photo ?? false,
+                                photo_status: slot.photo?.status ?? 'captured',
+                                has_photo: true,
                                 captured_at: null,
                                 captured_time: null,
-                                verified_at: slot.photo?.verified_at ?? null,
-                                verified_by_name: slot.photo?.verified_by_name ?? null,
                                 flagged_for_review: slot.photo?.flagged_for_review ?? false,
                                 review_note: slot.photo?.review_note ?? null,
                               })

@@ -363,7 +363,14 @@ class InternDtrService
             }
         }
 
+        $internFullName = trim(implode(' ', array_filter([$intern->first_name, $intern->last_name])));
+
         return [
+            'intern' => [
+                'id' => $intern->id,
+                'intern_code' => $intern->intern_code,
+                'full_name' => $internFullName !== '' ? $internFullName : ($intern->relationLoaded('user') ? ($intern->user?->name ?? '') : ''),
+            ],
             'records' => $records,
             'summary' => [
                 'from' => $fromStr,

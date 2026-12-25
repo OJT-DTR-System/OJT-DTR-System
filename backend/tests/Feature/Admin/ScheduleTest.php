@@ -150,3 +150,158 @@ it('seeds an initial example compressed-week schedule idempotently', function ()
     expect($schedule->workingDaysList())->toBe([1, 2, 3, 4]);
     expect($schedule->required_minutes_per_day)->toBe(600);
 });
+
+it('updates the currently active schedule in place, preserves effective_from, and logs audit diffs', function (): void {
+    $admin = User::factory()->admin()->create();
+    Sanctum::actingAs($admin);
+
+    $created = $this->postJson('/api/v1/admin/schedules', validSchedulePayload([
+        'name' => 'Active Mon-Thu 10h',
+        'effective_from' => '2026-01-01',
+        'working_days' => [1, 2, 3, 4],
+        'grace_minutes' => 0,
+    ]))->assertCreated();
+
+    $scheduleId = (int) $created->json('data.id');
+
+    $updatePayload = validSchedulePayload([
+        'name' => 'Active Mon-Fri 10h Updated',
+        'effective_from' => '2099-01-01',
+        'working_days' => [1, 2, 3, 4, 5],
+        'grace_minutes' => 15,
+        'reason' => 'Include Friday and add 15-minute grace period',
+    ]);
+
+    $this->patchJson("/api/v1/admin/schedules/{$scheduleId}", $updatePayload)
+        ->assertOk()
+        ->assertJsonPath('data.id', $scheduleId)
+        ->assertJsonPath('data.name', 'Active Mon-Fri 10h Updated')
+        ->assertJsonPath('data.effective_from', '2026-01-01')
+        ->assertJsonPath('data.working_days', [1, 2, 3, 4, 5])
+        ->assertJsonPath('data.grace_minutes', 15);
+
+    $audit = AuditLog::query()
+        ->where('action', 'schedule.updated')
+        ->where('subject_id', $scheduleId)
+        ->first();
+
+    expect($audit)->not->toBeNull();
+    expect($audit->user_id)->toBe($admin->id);
+    expect($audit->reason)->toBe('Include Friday and add 15-minute grace period');
+    expect($audit->old_values)->toBe([
+        'name' => 'Active Mon-Thu 10h',
+        'working_days' => [1, 2, 3, 4],
+        'grace_minutes' => 0,
+    ]);
+    expect($audit->new_values)->toBe([
+        'name' => 'Active Mon-Fri 10h Updated',
+        'working_days' => [1, 2, 3, 4, 5],
+        'grace_minutes' => 15,
+    ]);
+});
+
+it('rejects editing historical or future non-current schedule versions', function (): void {
+    $admin = User::factory()->admin()->create();
+    Sanctum::actingAs($admin);
+
+    $historical = $this->postJson('/api/v1/admin/schedules', validSchedulePayload([
+        'name' => 'Historical Schedule',
+        'effective_from' => '2025-01-01',
+    ]))->assertCreated();
+
+    $this->postJson('/api/v1/admin/schedules', validSchedulePayload([
+        'name' => 'Current Active Schedule',
+        'effective_from' => '2026-01-01',
+    ]))->assertCreated();
+
+    $future = $this->postJson('/api/v1/admin/schedules', validSchedulePayload([
+        'name' => 'Future Schedule',
+        'effective_from' => '2099-01-01',
+    ]))->assertCreated();
+
+    $historicalId = (int) $historical->json('data.id');
+    $futureId = (int) $future->json('data.id');
+
+    $this->patchJson("/api/v1/admin/schedules/{$historicalId}", validSchedulePayload([
+        'name' => 'Attempted Historical Edit',
+    ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['schedule']);
+
+    $this->patchJson("/api/v1/admin/schedules/{$futureId}", validSchedulePayload([
+        'name' => 'Attempted Future Edit',
+    ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['schedule']);
+
+    expect(WorkSchedule::findOrFail($historicalId)->name)->toBe('Historical Schedule');
+    expect(WorkSchedule::findOrFail($futureId)->name)->toBe('Future Schedule');
+    expect(AuditLog::query()->where('action', 'schedule.updated')->count())->toBe(0);
+});
+
+it('validates chronological windows and working days when updating the active schedule', function (): void {
+    $admin = User::factory()->admin()->create();
+    Sanctum::actingAs($admin);
+
+    $created = $this->postJson('/api/v1/admin/schedules', validSchedulePayload([
+        'effective_from' => '2026-01-01',
+    ]))->assertCreated();
+
+    $scheduleId = (int) $created->json('data.id');
+
+    $this->patchJson("/api/v1/admin/schedules/{$scheduleId}", validSchedulePayload([
+        'working_days' => [],
+    ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['working_days']);
+
+    $this->patchJson("/api/v1/admin/schedules/{$scheduleId}", validSchedulePayload([
+        'morning_in_opens' => '09:00',
+        'morning_in_late_after' => '08:00',
+        'afternoon_out_opens' => '18:00',
+        'day_closes' => '17:00',
+    ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['morning_in_late_after', 'day_closes']);
+
+    // Afternoon In Opens may equal lunch start (12:00) even when Normal Morning Out ends at 12:20.
+    $this->patchJson("/api/v1/admin/schedules/{$scheduleId}", validSchedulePayload([
+        'morning_out_opens' => '12:00',
+        'morning_out_closes' => '12:20',
+        'afternoon_in_opens' => '12:00',
+        'afternoon_start' => '13:00',
+        'afternoon_in_late_after' => '13:15',
+    ]))
+        ->assertOk()
+        ->assertJsonPath('data.afternoon_in_opens', '12:00');
+
+    // Afternoon In Opens before lunch start is still rejected.
+    $this->patchJson("/api/v1/admin/schedules/{$scheduleId}", validSchedulePayload([
+        'morning_out_opens' => '12:00',
+        'morning_out_closes' => '12:20',
+        'afternoon_in_opens' => '11:55',
+    ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['afternoon_in_opens']);
+});
+
+it('forbids interns and guests from updating schedules', function (): void {
+    $admin = User::factory()->admin()->create();
+    Sanctum::actingAs($admin);
+
+    $created = $this->postJson('/api/v1/admin/schedules', validSchedulePayload([
+        'effective_from' => '2026-01-01',
+    ]))->assertCreated();
+
+    $scheduleId = (int) $created->json('data.id');
+
+    $this->app['auth']->forgetGuards();
+    $this->patchJson("/api/v1/admin/schedules/{$scheduleId}", validSchedulePayload())
+        ->assertUnauthorized();
+
+    $intern = User::factory()->intern()->create(['account_status' => AccountStatus::Active]);
+    Sanctum::actingAs($intern);
+
+    $this->patchJson("/api/v1/admin/schedules/{$scheduleId}", validSchedulePayload())
+        ->assertForbidden();
+});

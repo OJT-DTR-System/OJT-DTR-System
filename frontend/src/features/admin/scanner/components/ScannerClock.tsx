@@ -5,6 +5,7 @@ import {
   type ServerTimeAnchor,
 } from "../hooks/useKioskSession";
 
+/* Types for session window display and weekday-to-ISO lookup (1 = Mon .. 7 = Sun) */
 type SessionBannerTone = "open" | "late" | "out" | "closed";
 
 interface SessionWindowStatus {
@@ -55,6 +56,7 @@ const MANILA_SESSION_FORMATTER = new Intl.DateTimeFormat("en-US", {
   hourCycle: "h23",
 });
 
+/* Split a Date into Asia/Manila hour:minute, seconds, and AM/PM parts for clock rendering */
 function formatManilaTimeParts(date: Date): {
   hm: string;
   seconds: string;
@@ -72,6 +74,7 @@ function formatManilaTimeParts(date: Date): {
   return { hm: `${hour}:${minute}`, seconds, period };
 }
 
+/* Convert an HH:MM:SS schedule string into total seconds since midnight */
 function parseTimeToSeconds(time: string): number {
   const [h = 0, m = 0, s = 0] = time.split(":").map(Number);
   return h * 3600 + m * 60 + s;
@@ -92,6 +95,7 @@ function getDisplaySessionStatus(
 ): SessionWindowStatus {
   const parts = MANILA_SESSION_FORMATTER.formatToParts(date);
 
+  /* Check if today (in Manila time) is a scheduled working day */
   const weekdayStr = parts.find((p) => p.type === "weekday")?.value ?? "";
   const isoWeekday = ISO_WEEKDAY_MAP[weekdayStr] ?? 0;
 
@@ -99,6 +103,7 @@ function getDisplaySessionStatus(
     return { label: "Non-Working Day", tone: "closed" };
   }
 
+  /* Convert current Manila time and schedule cutoffs into seconds for range comparison */
   const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
   const minute = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
   const second = Number(parts.find((p) => p.type === "second")?.value ?? 0);
@@ -109,14 +114,17 @@ function getDisplaySessionStatus(
     parseTimeToSeconds(schedule.morning_in_late_after) +
     schedule.grace_minutes * 60;
   const amOutOpens = parseTimeToSeconds(schedule.morning_out_opens);
-  const amOutCloses = parseTimeToSeconds(schedule.morning_out_closes);
   const pmInOpens = parseTimeToSeconds(schedule.afternoon_in_opens);
+  const pmStart = parseTimeToSeconds(
+    schedule.afternoon_start ?? schedule.afternoon_in_opens,
+  );
   const pmInDeadline =
     parseTimeToSeconds(schedule.afternoon_in_late_after) +
     schedule.grace_minutes * 60;
   const pmOutOpens = parseTimeToSeconds(schedule.afternoon_out_opens);
   const dayCloses = parseTimeToSeconds(schedule.day_closes);
 
+  /* Resolve active attendance window (AM/PM In, Out, Lunch, or Outside Hours) */
   if (nowSec < amInOpens) {
     return { label: "AM Time In", qualifier: "Early", tone: "open" };
   }
@@ -125,13 +133,17 @@ function getDisplaySessionStatus(
       ? { label: "AM Time In", qualifier: "Late", tone: "late" }
       : { label: "AM Time In", tone: "open" };
   }
-  if (nowSec >= amOutOpens && nowSec < amOutCloses) {
-    return { label: "AM Time Out", tone: "out" };
-  }
-  if (nowSec >= amOutCloses && nowSec < pmInOpens) {
-    return { label: "Lunch Break", qualifier: "AM Out Only", tone: "out" };
+  if (nowSec >= amOutOpens && nowSec < pmInOpens) {
+    return {
+      label: "Lunch Break",
+      qualifier: "AM Out / PM In Open",
+      tone: "out",
+    };
   }
   if (nowSec >= pmInOpens && nowSec < pmOutOpens) {
+    if (nowSec < pmStart) {
+      return { label: "PM Time In", qualifier: "Early", tone: "open" };
+    }
     return nowSec > pmInDeadline
       ? { label: "PM Time In", qualifier: "Late", tone: "late" }
       : { label: "PM Time In", tone: "open" };
@@ -143,6 +155,7 @@ function getDisplaySessionStatus(
   return { label: "Outside Hours", tone: "closed" };
 }
 
+/* Derive the current timestamp anchored to server time rather than client clock */
 function resolveDisplayNow(
   serverTimeAnchor: ServerTimeAnchor | null,
   _isBootstrapReady: boolean,
@@ -160,6 +173,7 @@ export function ManilaClock({
   serverTimeAnchor?: ServerTimeAnchor | null;
   isBootstrapReady?: boolean;
 }) {
+  /* Tick the server-anchored clock every second */
   const [now, setNow] = useState<Date | null>(() =>
     resolveDisplayNow(serverTimeAnchor, isBootstrapReady),
   );
@@ -173,6 +187,7 @@ export function ManilaClock({
     return () => window.clearInterval(interval);
   }, [serverTimeAnchor, isBootstrapReady]);
 
+  /* Prepare formatted time segments, current session banner, and tone text classes */
   const { hm, seconds, period } = now
     ? formatManilaTimeParts(now)
     : { hm: "--:--", seconds: "--", period: "" };
@@ -188,6 +203,7 @@ export function ManilaClock({
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 lg:gap-x-3">
+      {/* Live digital time readout (HH:MM:SS AM/PM) */}
       <div className="flex items-baseline font-mono leading-none tabular-nums tracking-tight">
         <span className="text-xl font-bold text-white sm:text-2xl lg:text-3xl 2xl:text-4xl">
           {hm}
@@ -200,6 +216,7 @@ export function ManilaClock({
         </span>
       </div>
 
+      {/* Active attendance window indicator (e.g., AM Time In - Late) */}
       {sessionStatus && (
         <>
           <span aria-hidden="true" className="h-3.5 w-px bg-white/15 sm:h-4" />
@@ -241,6 +258,7 @@ export function ManilaDate({
   serverTimeAnchor?: ServerTimeAnchor | null;
   isBootstrapReady?: boolean;
 }) {
+  /* Initialize and refresh formatted Manila date every minute */
   const [dateLabel, setDateLabel] = useState(() => {
     const current = resolveDisplayNow(serverTimeAnchor, isBootstrapReady);
     return current ? MANILA_DATE_FORMATTER.format(current) : "";

@@ -567,3 +567,41 @@ it('rejects out-of-order timestamps on manual attendance and corrections (TC-174
         'reason' => 'Void duplicate manual entry',
     ])->assertOk();
 });
+
+it('sorts admin attendance chronologically across months using actual date values (TC-136)', function (): void {
+    $admin = User::factory()->admin()->create();
+    $schedule = createAttendanceTestSchedule($admin);
+    Sanctum::actingAs($admin);
+
+    $internUser = User::factory()->intern()->create(['account_status' => AccountStatus::Active]);
+    $profile = InternProfile::factory()->for($internUser)->create([
+        'required_minutes' => 480,
+        'ojt_status' => OjtStatus::Ongoing,
+    ]);
+
+    foreach (['2026-12-01', '2026-01-15', '2026-02-02'] as $workDate) {
+        AttendanceDay::create([
+            'intern_profile_id' => $profile->id,
+            'work_date' => $workDate,
+            'work_schedule_id' => $schedule->id,
+            'arrangement' => AttendanceArrangementEnum::FullDay,
+            'status' => AttendanceStatus::Present,
+            'rendered_minutes' => 480,
+            'undertime_minutes' => 0,
+        ]);
+    }
+
+    // Ascending chronological sort across months (Jan -> Feb -> Dec, never alphabetical).
+    $ascResponse = $this->getJson('/api/v1/admin/attendance?sort_by=work_date&sort_dir=asc&per_page=5')
+        ->assertOk();
+
+    expect(array_column($ascResponse->json('data'), 'work_date'))
+        ->toBe(['2026-01-15', '2026-02-02', '2026-12-01']);
+
+    // Descending chronological sort across months (Dec -> Feb -> Jan) with per_page=100.
+    $descResponse = $this->getJson('/api/v1/admin/attendance?sort_by=work_date&sort_dir=desc&per_page=100')
+        ->assertOk();
+
+    expect(array_column($descResponse->json('data'), 'work_date'))
+        ->toBe(['2026-12-01', '2026-02-02', '2026-01-15']);
+});

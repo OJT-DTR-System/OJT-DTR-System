@@ -18,6 +18,7 @@ class InternDtrResource extends JsonResource
         $payload = $this->resource;
 
         return [
+            'intern' => $payload['intern'] ?? null,
             'records' => DtrRecordResource::collection($payload['records']),
             'summary' => $payload['summary'],
         ];

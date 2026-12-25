@@ -342,7 +342,7 @@ describe('InternDtrPage', () => {
       await screen.findByText('Accidental double scan'),
     ).toBeInTheDocument()
     expect(
-      screen.getByText('Pending – For In-Person Verification'),
+      screen.getByText('Pending Admin Review'),
     ).toBeInTheDocument()
 
     // Intern can cancel their own pending request
@@ -350,5 +350,163 @@ describe('InternDtrPage', () => {
     expect(
       await screen.findByText('Pending correction request cancelled.'),
     ).toBeInTheDocument()
+  })
+
+  it('opens row-locked correction dialog with 4-slot picker from the DTR row Request Change button', async () => {
+    const submittedPayloads: Array<Record<string, unknown>> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      const method = init?.method ?? 'GET'
+      if (url.endsWith('/auth/me')) return jsonResponse({ data: activeIntern })
+      if (url.includes('/intern/me/dtr')) return jsonResponse({ data: dtrPayload })
+      if (url.includes('/intern/me/correction-requests') && method === 'GET') {
+        return jsonResponse({
+          data: [],
+          meta: { current_page: 1, from: null, last_page: 1, per_page: 15, to: null, total: 0 },
+        })
+      }
+      if (url.includes('/intern/me/correction-requests') && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}'))
+        submittedPayloads.push(body)
+        return jsonResponse(
+          {
+            data: {
+              id: 202,
+              reference_number: 'CR-2026-0202',
+              intern_profile_id: 1,
+              work_date: body.work_date,
+              scan_type: body.scan_type,
+              scan_type_label: 'Morning Time-In',
+              request_type: body.request_type,
+              current_time: '07:55',
+              current_time_display: '7:55 AM',
+              requested_time: body.requested_time ?? null,
+              requested_time_display: '8:00 AM',
+              reason: body.reason,
+              status: 'pending',
+              admin_notes: null,
+              reviewed_by: null,
+              reviewer: null,
+              reviewed_at: null,
+              applied_attendance_day_id: null,
+              created_at: '2026-12-19T18:05:00+08:00',
+            },
+          },
+          201,
+        )
+      }
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderDtrPage()
+
+    // Click row-level Request Change button on desktop table
+    const rowButtons = await screen.findAllByRole('button', {
+      name: /Request change for/i,
+    })
+    fireEvent.click(rowButtons[0])
+
+    const dialog = await screen.findByRole('dialog', {
+      name: /Request Attendance Correction/i,
+    })
+
+    // Date input is locked (not rendered as editable date field) and 4-slot picker is shown
+    expect(dialog.querySelector('input[type="date"]')).toBeNull()
+    expect(dialog).toHaveTextContent('Select Session to Correct')
+
+    fireEvent.click(screen.getByRole('button', { name: /Scanner error/i }))
+    fireEvent.submit(dialog.querySelector('form') as HTMLFormElement)
+
+    await waitFor(() => {
+      expect(submittedPayloads).toHaveLength(1)
+    })
+    expect(submittedPayloads[0].work_date).toBe(dtrPayload.records[0].work_date)
+    expect(submittedPayloads[0].reason).toBe('Scanner error')
+  })
+
+  it('displays Intern ID, supports Show Entries (5/10/25/50/100) pagination, and sorts dates chronologically across months', async () => {
+    const multiMonthRecords = [
+      '2026-12-01',
+      '2026-01-15',
+      '2026-02-02',
+      '2026-03-10',
+      '2026-04-20',
+      '2026-11-05',
+    ].map((workDate) => ({
+      work_date: workDate,
+      arrangement: 'full_day' as const,
+      status: 'present' as const,
+      rendered_minutes: 480,
+      rendered_hours: 8,
+      credited_minutes: 480,
+      credited_hours: 8,
+      is_holiday: false,
+      holiday_name: null,
+      holiday_type: null,
+      counts_toward_hours: true,
+      morning_in: null,
+      morning_out: null,
+      afternoon_in: null,
+      afternoon_out: null,
+    }))
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.endsWith('/auth/me')) {
+        return jsonResponse({ data: activeIntern })
+      }
+      if (url.includes('/intern/me/dtr')) {
+        return jsonResponse({
+          data: {
+            intern: {
+              id: 202,
+              intern_code: 'OJT-2026-0022',
+              full_name: 'Juan Dela Cruz',
+            },
+            records: multiMonthRecords,
+            summary: {
+              ...dtrPayload.summary,
+              from: '2026-01-01',
+              to: '2026-12-31',
+            },
+          },
+        })
+      }
+      if (url.includes('/intern/me/correction-requests')) {
+        return jsonResponse({
+          data: [],
+          meta: { current_page: 1, from: null, last_page: 1, per_page: 10, to: null, total: 0 },
+        })
+      }
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderDtrPage()
+
+    // Intern ID number displays on the DTR page (§5.1)
+    expect(await screen.findByText('OJT-2026-0022')).toBeInTheDocument()
+
+    // Show entries dropdown offers 5, 10, 25, 50, 100 and updates page controls (§7.1)
+    const perPageSelect = await screen.findByLabelText('Show entries')
+    const optionValues = Array.from(perPageSelect.querySelectorAll('option')).map(
+      (opt) => opt.getAttribute('value'),
+    )
+    expect(optionValues).toEqual(['5', '10', '25', '50', '100'])
+
+    fireEvent.change(perPageSelect, { target: { value: '5' } })
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /next/i })).toBeEnabled()
+
+    // Click Date header to sort chronologically ascending across months (Jan 15 first, Dec 1 on page 2)
+    fireEvent.click(screen.getByRole('button', { name: /^Date$/i }))
+    const rowsPage1 = screen.getAllByRole('row').slice(1)
+    expect(rowsPage1[0]).toHaveTextContent('15 January 2026')
+    expect(rowsPage1[1]).toHaveTextContent('2 February 2026')
+
+    fireEvent.click(screen.getByRole('button', { name: /next/i }))
+    expect(screen.getByText('2 / 2')).toBeInTheDocument()
+    const rowsPage2 = screen.getAllByRole('row').slice(1)
+    expect(rowsPage2[0]).toHaveTextContent('1 December 2026')
   })
 })

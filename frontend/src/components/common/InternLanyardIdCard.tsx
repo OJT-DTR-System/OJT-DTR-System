@@ -1,7 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { RotateCw, UserRound } from "lucide-react";
 import dswdLogo from "@/assets/dswd-bagong-buhay.png";
-import loginBg from "@/assets/images/login-bg.jpg";
 import { QrCodeDisplay } from "@/components/common/QrCodeDisplay";
 import { cn } from "@/lib/utils";
 import type { InternProfile } from "@/types/auth";
@@ -111,15 +110,11 @@ export function InternLanyardIdCard({
     fontFamily,
   };
 
-  const backdropOverlayStyle: CSSProperties = {
-    background: `linear-gradient(135deg, color-mix(in srgb, ${colors.header_bg} 86%, #0f172a) 0%, color-mix(in srgb, ${colors.header_bg} 78%, transparent) 55%, color-mix(in srgb, ${colors.accent_primary} 68%, transparent) 100%)`,
-  };
-
   const toggleFlip = () => setIsFlipped((prev) => !prev);
 
   const schoolName = card.school ?? profile?.school ?? "—";
-  const validUntilText = profile?.end_date
-    ? new Date(profile.end_date).toLocaleDateString("en-GB", {
+  const validUntilText = profile?.expected_end_date
+    ? new Date(profile.expected_end_date).toLocaleDateString("en-GB", {
         day: "2-digit",
         month: "short",
         year: "numeric",

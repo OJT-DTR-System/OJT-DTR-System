@@ -46,19 +46,6 @@ class ScanPhotoController extends Controller
     }
 
     /**
-     * Mark a captured scan photo as visually verified without altering attendance status (TC-140).
-     */
-    public function verify(Request $request, AttendanceScan $scan): ScanPhotoResource
-    {
-        $this->scanPhotoService->markVisuallyVerified($scan, $request->user());
-
-        return new ScanPhotoResource($scan->load([
-            'attendanceDay.internProfile.user',
-            'photo.verifier',
-        ]));
-    }
-
-    /**
      * Flag or unflag a scan photo for identity review with an optional admin note (TC-86, TC-156).
      */
     public function flag(FlagScanPhotoRequest $request, AttendanceScan $scan): ScanPhotoResource
@@ -72,7 +59,7 @@ class ScanPhotoController extends Controller
 
         return new ScanPhotoResource($scan->load([
             'attendanceDay.internProfile.user',
-            'photo.verifier',
+            'photo',
         ]));
     }
 }

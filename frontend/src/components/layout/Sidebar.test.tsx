@@ -60,12 +60,11 @@ describe("Sidebar", () => {
   it("auto-expands the group matching the active route", () => {
     renderSidebar("/admin/schedules");
 
-    expect(
-      screen.getByRole("button", { name: "Attendance" }),
-    ).toHaveAttribute("aria-expanded", "true");
-    expect(
-      screen.getByRole("link", { name: "Schedules" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Attendance" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getByRole("link", { name: "Schedules" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Interns" })).toHaveAttribute(
       "aria-expanded",
       "false",
@@ -87,15 +86,11 @@ describe("Sidebar", () => {
     expect(screen.getByText("Schedules View")).toBeInTheDocument();
   });
 
-  it("prefetches scanner session status when hovering the QR Scanner link", async () => {
+  it("prefetches recent scanner scans when hovering the QR Scanner link", async () => {
     const user = userEvent.setup();
-    const sessionSpy = vi.spyOn(scannerApi, "getSession").mockResolvedValueOnce({
-      status: "inactive",
-      created_at: null,
-      expires_at: null,
-      last_used_at: null,
-      created_by_name: null,
-    });
+    const recentSpy = vi
+      .spyOn(scannerApi, "adminRecent")
+      .mockResolvedValueOnce([]);
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -113,8 +108,8 @@ describe("Sidebar", () => {
     );
 
     await user.hover(screen.getByRole("link", { name: "QR Scanner" }));
-    expect(sessionSpy).toHaveBeenCalledTimes(1);
-    sessionSpy.mockRestore();
+    expect(recentSpy).toHaveBeenCalledTimes(1);
+    recentSpy.mockRestore();
   });
 
   it("navigates to /admin/scanner when clicking the QR Scanner link", async () => {

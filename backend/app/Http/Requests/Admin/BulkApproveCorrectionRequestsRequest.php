@@ -6,7 +6,7 @@ namespace App\Http\Requests\Admin;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-class CreateScannerSessionRequest extends FormRequest
+class BulkApproveCorrectionRequestsRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -14,14 +14,13 @@ class CreateScannerSessionRequest extends FormRequest
     }
 
     /**
-     * Validate the configured kiosk scanner duration in Manila calendar days.
-     *
      * @return array<string, mixed>
      */
     public function rules(): array
     {
         return [
-            'duration_days' => ['nullable', 'integer', 'min:1', 'max:30'],
+            'ids' => ['required', 'array', 'min:1', 'max:50'],
+            'ids.*' => ['required', 'integer', 'distinct', 'exists:attendance_correction_requests,id'],
         ];
     }
 }

@@ -53,6 +53,7 @@ export function paginateItems<T>(
 export interface DataTableColumn<T> {
   key: string
   header: string
+  headerTitle?: string
   className?: string
   headerClassName?: string
   align?: 'left' | 'center' | 'right'
@@ -75,6 +76,13 @@ export interface DataTableFilter {
   mode?: 'single' | 'multiple'
 }
 
+export type SortDirection = 'asc' | 'desc'
+
+export interface DataTableSortState {
+  key: string
+  direction: SortDirection
+}
+
 interface DataTableProps<T> {
   columns: DataTableColumn<T>[]
   data: T[]
@@ -92,6 +100,9 @@ interface DataTableProps<T> {
   perPage?: number
   onPerPageChange?: (perPage: number) => void
   perPageOptions?: number[]
+  sortState?: DataTableSortState | null
+  onSortChange?: (next: DataTableSortState | null) => void
+  manualSort?: boolean
   onRowClick?: (row: T) => void
   skeletonRows?: number
   density?: 'default' | 'compact'
@@ -106,8 +117,6 @@ interface DataTableProps<T> {
   selectedKeys?: (string | number)[]
   onSelectionChange?: (keys: (string | number)[]) => void
 }
-
-type SortDirection = 'asc' | 'desc'
 
 /* Accessible single- or multi-select filter chip backed by shadcn DropdownMenu */
 function FilterDropdown({ filter }: { filter: DataTableFilter }) {
@@ -217,7 +226,10 @@ export function DataTable<T>({
   onPageChange,
   perPage,
   onPerPageChange,
-  perPageOptions = [10, 15, 25, 50],
+  perPageOptions = [5, 10, 25, 50, 100],
+  sortState: controlledSortState,
+  onSortChange,
+  manualSort = false,
   onRowClick,
   skeletonRows = 5,
   density = 'default',
@@ -232,24 +244,29 @@ export function DataTable<T>({
   selectedKeys = [],
   onSelectionChange,
 }: DataTableProps<T>) {
-  const [sortState, setSortState] = useState<{ key: string; direction: SortDirection } | null>(null)
+  const [internalSortState, setInternalSortState] = useState<DataTableSortState | null>(null)
+  const sortState = controlledSortState !== undefined ? controlledSortState : internalSortState
 
   /* Toggle ascending, descending, and cleared sort order on sortable columns */
   function handleSort(columnKey: string) {
-    setSortState((current) => {
-      if (!current || current.key !== columnKey) {
-        return { key: columnKey, direction: 'asc' }
-      }
-      if (current.direction === 'asc') {
-        return { key: columnKey, direction: 'desc' }
-      }
-      return null
-    })
+    const next: DataTableSortState | null =
+      !sortState || sortState.key !== columnKey
+        ? { key: columnKey, direction: 'asc' }
+        : sortState.direction === 'asc'
+          ? { key: columnKey, direction: 'desc' }
+          : null
+
+    if (onSortChange) {
+      onSortChange(next)
+    }
+    if (controlledSortState === undefined) {
+      setInternalSortState(next)
+    }
   }
 
-  /* Sort rows client-side when a sortable column is active */
+  /* Sort rows client-side when a sortable column is active and not server-sorted */
   const displayRows = useMemo(() => {
-    if (!sortState) return data
+    if (manualSort || !sortState) return data
     const activeColumn = columns.find((col) => col.key === sortState.key)
     if (!activeColumn?.sortValue) return data
 
@@ -270,7 +287,7 @@ export function DataTable<T>({
 
       return String(valA).localeCompare(String(valB), undefined, { numeric: true }) * factor
     })
-  }, [columns, data, sortState])
+  }, [columns, data, manualSort, sortState])
 
   /* Row selection helpers for optional multi-select checkboxes */
   const allVisibleKeys = useMemo(() => displayRows.map((row) => rowKey(row)), [displayRows, rowKey])
@@ -440,7 +457,7 @@ export function DataTable<T>({
 
                 {columns.map((col) => {
                   const isSorted = sortState?.key === col.key
-                  const canSort = Boolean(col.sortable && col.sortValue)
+                  const canSort = Boolean(col.sortable && (col.sortValue || manualSort))
                   const alignClass =
                     col.align === 'right'
                       ? 'text-right'
@@ -452,6 +469,7 @@ export function DataTable<T>({
                     <th
                       key={col.key}
                       scope="col"
+                      title={col.headerTitle}
                       aria-sort={
                         isSorted
                           ? sortState.direction === 'asc'
@@ -592,9 +610,9 @@ export function DataTable<T>({
             </p>
             {onPerPageChange && (
               <label className="inline-flex items-center gap-1.5 text-xs">
-                <span>Rows per page:</span>
+                <span>Show entries:</span>
                 <select
-                  aria-label="Rows per page"
+                  aria-label="Show entries"
                   value={perPage ?? pagination.per_page}
                   onChange={(e) => onPerPageChange(Number(e.target.value))}
                   className="h-6 cursor-pointer rounded-md border border-border bg-card px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -610,7 +628,7 @@ export function DataTable<T>({
           </div>
 
           {pagination.last_page > 1 && onPageChange && (
-            <div className="flex items-center gap-1.5">
+            <nav aria-label="Pagination" className="flex items-center gap-1.5">
               <Button
                 variant="outline"
                 size="xs"
@@ -634,7 +652,7 @@ export function DataTable<T>({
                 Next
                 <ChevronRight className="size-3.5" />
               </Button>
-            </div>
+            </nav>
           )}
         </div>
       )}

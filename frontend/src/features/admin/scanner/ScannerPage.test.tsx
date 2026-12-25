@@ -617,4 +617,85 @@ describe('ScannerPage', () => {
       screen.getByText('/scanner/1e68aef1e3883eb7aaf8b7d'),
     ).toBeInTheDocument()
   })
+
+  it('shows compact lunch-gap wait guidance when rescanning after Morning Out', async () => {
+    mockedScan.mockResolvedValueOnce({
+      state: 'duplicate',
+      message: 'Attendance Already Recorded',
+      intern_name: 'Juan Dela Cruz',
+      intern_code: 'OJT-2026-0001',
+      session: 'morning_out',
+      session_label: 'Morning Time-Out',
+      action: 'Time Out',
+      is_late: null,
+      recorded_at: '2026-12-14T12:00:30+08:00',
+      recorded_time: '12:00 PM',
+      work_date: '2026-12-14',
+      scan_id: null,
+      retry_after_seconds: 90,
+    })
+
+    renderScanner({ autoResetMs: 4000 })
+    await waitForCameraReady()
+    await emitCameraScan('lunch-gap-token')
+
+    await waitFor(() => {
+      expect(screen.getByTestId('scanner-status-panel')).toHaveAttribute(
+        'data-state',
+        'duplicate',
+      )
+    })
+
+    expect(
+      screen.getByText('AM Out just recorded. Wait 1m 30s before PM Time In.'),
+    ).toBeInTheDocument()
+  })
+
+  it('displays Lunch Break - AM Out / PM In Open from 12:00 to 12:45 and PM Time In - Early from 12:45 to 1:00', async () => {
+    const baseSchedule = {
+      id: 1,
+      name: 'Compressed Mon-Thu',
+      effective_from: '2026-01-01',
+      working_days: [1, 2, 3, 4],
+      morning_in_opens: '07:00:00',
+      morning_in_late_after: '08:00:00',
+      morning_out_opens: '12:00:00',
+      morning_out_closes: '12:20:00',
+      afternoon_in_opens: '12:45:00',
+      afternoon_start: '13:00:00',
+      afternoon_in_late_after: '13:15:00',
+      afternoon_out_opens: '18:00:00',
+      day_closes: '19:00:00',
+      grace_minutes: 0,
+      required_minutes_per_day: 600,
+      max_minutes_per_day: 600,
+      created_by: 1,
+      created_at: null,
+    }
+
+    const lunchIso = '2026-12-14T12:15:00+08:00'
+    mockedBootstrap.mockResolvedValueOnce({
+      active_schedule: baseSchedule,
+      recent_scans: [],
+      server_time: lunchIso,
+      server_timestamp_ms: Date.parse(lunchIso),
+    })
+
+    const { unmount } = renderScanner({ disableCamera: true })
+    expect(await screen.findByText('Lunch Break')).toBeInTheDocument()
+    expect(screen.getByText('AM Out / PM In Open')).toBeInTheDocument()
+    unmount()
+
+    const earlyPmIso = '2026-12-14T12:50:00+08:00'
+    mockedBootstrap.mockResolvedValueOnce({
+      active_schedule: baseSchedule,
+      recent_scans: [],
+      server_time: earlyPmIso,
+      server_timestamp_ms: Date.parse(earlyPmIso),
+    })
+
+    renderScanner({ disableCamera: true })
+    expect(await screen.findByText('PM Time In')).toBeInTheDocument()
+    expect(screen.getByText('Early')).toBeInTheDocument()
+  })
 })

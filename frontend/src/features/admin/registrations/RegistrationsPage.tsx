@@ -16,9 +16,10 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { internsApi } from "@/lib/api/endpoints/interns";
 import { registrationsApi } from "@/lib/api/endpoints/registrations";
-import { ADMIN_NOTIFICATIONS_QUERY_KEY } from "@/features/admin/notifications/useAdminNotifications";
+import { NOTIFICATIONS_QUERY_KEY } from "@/features/notifications/useNotifications";
 import { ApiError } from "@/lib/api/errors";
 import { formatManilaDate } from "@/lib/date/manila";
 import { cn } from "@/lib/utils";
@@ -65,7 +66,7 @@ export function RegistrationsPage() {
   const [archiveTarget, setArchiveTarget] = useState<User | null>(null);
   const [archiveReason, setArchiveReason] = useState("");
   const [detailTarget, setDetailTarget] = useState<User | null>(null);
-  const [perPage, setPerPage] = useState(15);
+  const [perPage, setPerPage] = useState(10);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const queryParams = {
@@ -87,20 +88,21 @@ export function RegistrationsPage() {
       });
       void queryClient.invalidateQueries({ queryKey: ["admin", "interns"] });
       void queryClient.invalidateQueries({
-        queryKey: ADMIN_NOTIFICATIONS_QUERY_KEY,
+        queryKey: NOTIFICATIONS_QUERY_KEY,
       });
-      setNotice(
-        `Approved ${updated.name}${updated.intern_profile?.intern_code ? ` (${updated.intern_profile.intern_code})` : ""}.`,
-      );
+      const message = `Approved ${updated.name}${updated.intern_profile?.intern_code ? ` (${updated.intern_profile.intern_code})` : ""}.`;
+      setNotice(message);
+      toast.success({ title: "Registration approved", description: message });
       setApproveTarget(null);
       setActionError(null);
     },
     onError: (err) => {
-      setActionError(
+      const message =
         err instanceof ApiError
           ? err.message
-          : "Failed to approve registration.",
-      );
+          : "Failed to approve registration.";
+      setActionError(message);
+      toast.error({ title: "Approval failed", description: message });
     },
   });
 
@@ -112,19 +114,22 @@ export function RegistrationsPage() {
         queryKey: ["admin", "registrations"],
       });
       void queryClient.invalidateQueries({
-        queryKey: ADMIN_NOTIFICATIONS_QUERY_KEY,
+        queryKey: NOTIFICATIONS_QUERY_KEY,
       });
-      setNotice(`Rejected registration for ${updated.name}.`);
+      const message = `Rejected registration for ${updated.name}.`;
+      setNotice(message);
+      toast.success({ title: "Registration rejected", description: message });
       setRejectTarget(null);
       setRejectReason("");
       setActionError(null);
     },
     onError: (err) => {
-      setActionError(
+      const message =
         err instanceof ApiError
           ? err.message
-          : "Failed to reject registration.",
-      );
+          : "Failed to reject registration.";
+      setActionError(message);
+      toast.error({ title: "Rejection failed", description: message });
     },
   });
 
@@ -138,17 +143,20 @@ export function RegistrationsPage() {
       });
       void queryClient.invalidateQueries({ queryKey: ["admin", "interns"] });
       void queryClient.invalidateQueries({
-        queryKey: ADMIN_NOTIFICATIONS_QUERY_KEY,
+        queryKey: NOTIFICATIONS_QUERY_KEY,
       });
-      setNotice(`Archived ${updated.name}.`);
+      const message = `Archived ${updated.name}.`;
+      setNotice(message);
+      toast.success({ title: "Intern archived", description: message });
       setArchiveTarget(null);
       setArchiveReason("");
       setActionError(null);
     },
     onError: (err) => {
-      setActionError(
-        err instanceof ApiError ? err.message : "Failed to archive record.",
-      );
+      const message =
+        err instanceof ApiError ? err.message : "Failed to archive record.";
+      setActionError(message);
+      toast.error({ title: "Archive failed", description: message });
     },
   });
 

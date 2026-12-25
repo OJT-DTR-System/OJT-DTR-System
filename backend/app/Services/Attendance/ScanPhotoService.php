@@ -138,7 +138,7 @@ class ScanPhotoService
             ->where('is_voided', false)
             ->with([
                 'attendanceDay.internProfile.user',
-                'photo.verifier',
+                'photo',
             ]);
 
         if (! empty($filters['search'])) {
@@ -179,14 +179,6 @@ class ScanPhotoService
                 $missingQuery->whereDoesntHave('photo')
                     ->orWhereHas('photo', fn (Builder $photoQuery) => $photoQuery->where('status', ScanPhotoStatus::Missing));
             });
-        } elseif ($photoStatus === 'verified') {
-            $query->whereHas('photo', fn (Builder $photoQuery) => $photoQuery
-                ->where('status', ScanPhotoStatus::Captured)
-                ->whereNotNull('verified_at'));
-        } elseif ($photoStatus === 'unverified') {
-            $query->whereHas('photo', fn (Builder $photoQuery) => $photoQuery
-                ->where('status', ScanPhotoStatus::Captured)
-                ->whereNull('verified_at'));
         } elseif ($photoStatus === 'flagged') {
             $query->whereHas('photo', fn (Builder $photoQuery) => $photoQuery->where('flagged_for_review', true));
         }
@@ -197,57 +189,6 @@ class ScanPhotoService
             ->orderByDesc('recorded_at')
             ->orderByDesc('id')
             ->paginate($perPage);
-    }
-
-    /**
-     * Mark a captured scan photo as visually verified by an administrator without altering attendance status.
-     */
-    public function markVisuallyVerified(AttendanceScan $scan, User $admin): AttendanceScanPhoto
-    {
-        if ($scan->method !== ScanMethod::Qr || $scan->is_voided) {
-            throw ValidationException::withMessages([
-                'scan' => 'Only active QR attendance scans can be visually verified.',
-            ]);
-        }
-
-        return DB::transaction(function () use ($scan, $admin): AttendanceScanPhoto {
-            $photo = AttendanceScanPhoto::query()
-                ->where('attendance_scan_id', $scan->id)
-                ->lockForUpdate()
-                ->first();
-
-            if ($photo === null || $photo->status !== ScanPhotoStatus::Captured || $photo->photo_path === null) {
-                throw ValidationException::withMessages([
-                    'photo' => 'Cannot visually verify a scan without a captured photo.',
-                ]);
-            }
-
-            $oldValues = [
-                'verified_at' => $photo->verified_at?->toIso8601String(),
-                'verified_by' => $photo->verified_by,
-            ];
-
-            $nowUtc = CarbonImmutable::now('UTC');
-            $photo->update([
-                'verified_at' => $nowUtc,
-                'verified_by' => $admin->id,
-            ]);
-
-            $this->auditLogger->log(
-                actor: $admin,
-                action: 'attendance.photo_verified',
-                subject: $photo,
-                oldValues: $oldValues,
-                newValues: [
-                    'attendance_scan_id' => $scan->id,
-                    'verified_at' => $nowUtc->toIso8601String(),
-                    'verified_by' => $admin->id,
-                ],
-                reason: 'Visually verified captured scan photo.',
-            );
-
-            return $photo->load('verifier:id,name');
-        });
     }
 
     /**
@@ -304,7 +245,7 @@ class ScanPhotoService
                 reason: $cleanNote ?? ($flagged ? 'Flagged scan photo for identity review.' : 'Cleared identity review flag.'),
             );
 
-            return $photo->load('verifier:id,name');
+            return $photo;
         });
     }
 

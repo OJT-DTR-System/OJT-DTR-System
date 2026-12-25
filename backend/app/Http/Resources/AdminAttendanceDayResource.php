@@ -109,15 +109,10 @@ class AdminAttendanceDayResource extends JsonResource
             $isCaptured = $photo !== null
                 && $photo->status === ScanPhotoStatus::Captured
                 && $photo->photo_path !== null;
-            $verifiedManila = $photo?->verified_at !== null
-                ? CarbonImmutable::instance($photo->verified_at)->setTimezone('Asia/Manila')
-                : null;
 
             $photoSummary = [
                 'status' => $isCaptured ? ScanPhotoStatus::Captured->value : ScanPhotoStatus::Missing->value,
                 'has_photo' => $isCaptured,
-                'verified_at' => $verifiedManila?->toIso8601String(),
-                'verified_by_name' => ($photo !== null && $photo->relationLoaded('verifier')) ? $photo->verifier?->name : null,
                 'flagged_for_review' => (bool) ($photo?->flagged_for_review ?? false),
                 'review_note' => $photo?->review_note,
             ];

@@ -2,7 +2,7 @@ import { apiClient, apiRequestBlob } from '@/lib/api/client'
 import type { PaginatedResponse, ResourceEnvelope } from '@/types/api'
 import type { AdminScanPhotoItem, AdminScanPhotoListParams } from '@/types/attendance'
 
-/* Admin Scan Photos API client (private image stream, filters, visual verification & flag) */
+/* Admin Scan Photos API client (private image stream, filters, and identity review flag) */
 export const scanPhotosApi = {
   list: (params: AdminScanPhotoListParams = {}) => {
     const searchParams = new URLSearchParams()
@@ -25,14 +25,6 @@ export const scanPhotosApi = {
   fetchImageBlob: async (scanId: number): Promise<Blob> => {
     const result = await apiRequestBlob(`/admin/attendance/photos/${scanId}/image`)
     return result.blob
-  },
-
-  /* Mark a captured photo as visually verified without changing attendance status */
-  verify: async (scanId: number): Promise<AdminScanPhotoItem> => {
-    const response = await apiClient.post<ResourceEnvelope<AdminScanPhotoItem>>(
-      `/admin/attendance/photos/${scanId}/verify`,
-    )
-    return response.data
   },
 
   /* Flag or unflag a scan photo for identity review with an optional admin note */

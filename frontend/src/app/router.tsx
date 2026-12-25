@@ -36,6 +36,7 @@ import { RegisterPage } from "@/features/auth/pages/RegisterPage";
 import { InternDashboardPage } from "@/features/intern/dashboard/InternDashboardPage";
 import { InternDtrPage } from "@/features/intern/dtr/InternDtrPage";
 import { InternProfilePage } from "@/features/intern/profile/InternProfilePage";
+import { NotificationsPage } from "@/features/notifications/NotificationsPage";
 import type { UserRole } from "@/types/auth";
 
 function FullPageLoader() {
@@ -141,6 +142,7 @@ export const appRoutes: RouteObject[] = [
                   { path: "reports", element: <ReportsPage /> },
                   { path: "audit-logs", element: <AuditLogsPage /> },
                   { path: "settings", element: <SettingsPage /> },
+                  { path: "notifications", element: <NotificationsPage /> },
                 ],
               },
             ],
@@ -155,6 +157,7 @@ export const appRoutes: RouteObject[] = [
                   { index: true, element: <InternDashboardPage /> },
                   { path: "dtr", element: <InternDtrPage /> },
                   { path: "profile", element: <InternProfilePage /> },
+                  { path: "notifications", element: <NotificationsPage /> },
                 ],
               },
             ],

@@ -6,8 +6,10 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreScheduleRequest;
+use App\Http\Requests\Admin\UpdateScheduleRequest;
 use App\Http\Resources\WorkScheduleResource;
 use App\Models\User;
+use App\Models\WorkSchedule;
 use App\Services\Schedule\ScheduleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -44,5 +46,20 @@ class ScheduleController extends Controller
         return (new WorkScheduleResource($schedule))
             ->response()
             ->setStatusCode(201);
+    }
+
+    public function update(UpdateScheduleRequest $request, WorkSchedule $schedule): WorkScheduleResource
+    {
+        /** @var User $admin */
+        $admin = $request->user();
+
+        $updated = $this->scheduleService->updateCurrent(
+            schedule: $schedule,
+            data: $request->validated(),
+            admin: $admin,
+            ipAddress: $request->ip(),
+        );
+
+        return new WorkScheduleResource($updated);
     }
 }

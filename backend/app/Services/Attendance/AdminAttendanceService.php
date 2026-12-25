@@ -18,6 +18,7 @@ use App\Models\InternProfile;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Hours\OjtProgressService;
+use App\Services\NotificationService;
 use App\Services\Schedule\ScheduleService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -34,6 +35,7 @@ class AdminAttendanceService
         private readonly DaySummaryService $daySummaryService,
         private readonly OjtProgressService $ojtProgressService,
         private readonly AuditLogger $auditLogger,
+        private readonly NotificationService $notificationService,
     ) {}
 
     /**
@@ -48,7 +50,7 @@ class AdminAttendanceService
             ->with([
                 'internProfile.user',
                 'workSchedule',
-                'scans' => fn ($scanQuery) => $scanQuery->orderBy('id')->with(['recorder', 'photo.verifier']),
+                'scans' => fn ($scanQuery) => $scanQuery->orderBy('id')->with(['recorder', 'photo']),
             ]);
 
         // Filter by intern code or name (case-insensitive substring match).
@@ -87,10 +89,22 @@ class AdminAttendanceService
         }
 
         $perPage = isset($filters['per_page']) ? (int) $filters['per_page'] : 15;
+        $sortBy = match ($filters['sort_by'] ?? 'work_date') {
+            'rendered_minutes' => 'rendered_minutes',
+            'status' => 'status',
+            default => 'work_date',
+        };
+        $sortDir = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+
+        $query->orderBy($sortBy, $sortDir);
+
+        // Keep secondary chronological tie-breaker when sorting by non-date columns (TC-136).
+        if ($sortBy !== 'work_date') {
+            $query->orderByDesc('work_date');
+        }
 
         return $query
-            ->orderByDesc('work_date')
-            ->orderByDesc('id')
+            ->orderBy('id', $sortDir)
             ->paginate($perPage);
     }
 
@@ -232,8 +246,12 @@ class AdminAttendanceService
      *
      * @param  array<string, mixed>  $data
      */
-    public function recordManual(User $admin, array $data, ?string $ipAddress = null): AttendanceDay
-    {
+    public function recordManual(
+        User $admin,
+        array $data,
+        ?string $ipAddress = null,
+        bool $notifyIntern = true,
+    ): AttendanceDay {
         $intern = InternProfile::query()
             ->with('user')
             ->findOrFail((int) $data['intern_profile_id']);
@@ -277,6 +295,7 @@ class AdminAttendanceService
             $reason,
             $admin,
             $ipAddress,
+            $notifyIntern,
         ): AttendanceDay {
             // Lock intern row to serialize concurrent attendance writes and progress recalculations.
             $lockedIntern = InternProfile::query()->whereKey($intern->id)->lockForUpdate()->firstOrFail();
@@ -349,6 +368,19 @@ class AdminAttendanceService
                 ipAddress: $ipAddress,
             );
 
+            // Notify intern when an admin directly records a manual scan (skipped when triggered by correction approval).
+            if ($notifyIntern && $intern->user !== null) {
+                $this->notificationService->notifyInternOfAttendanceUpdate(
+                    internUser: $intern->user,
+                    attendanceDayId: $day->id,
+                    workDate: $workDate,
+                    session: $session,
+                    action: 'manual_added',
+                    recordedTime: $manilaTime->format('g:i A'),
+                    reason: $reason,
+                );
+            }
+
             return $day->load([
                 'internProfile.user',
                 'workSchedule',
@@ -362,9 +394,14 @@ class AdminAttendanceService
      *
      * @param  array<string, mixed>  $data
      */
-    public function correct(AttendanceScan $scan, User $admin, array $data, ?string $ipAddress = null): AttendanceDay
-    {
-        return DB::transaction(function () use ($scan, $admin, $data, $ipAddress): AttendanceDay {
+    public function correct(
+        AttendanceScan $scan,
+        User $admin,
+        array $data,
+        ?string $ipAddress = null,
+        bool $notifyIntern = true,
+    ): AttendanceDay {
+        return DB::transaction(function () use ($scan, $admin, $data, $ipAddress, $notifyIntern): AttendanceDay {
             $scan->load(['attendanceDay.workSchedule', 'attendanceDay.internProfile']);
             $day = $scan->attendanceDay;
 
@@ -456,6 +493,22 @@ class AdminAttendanceService
                 reason: $reason,
                 ipAddress: $ipAddress,
             );
+
+            // Notify intern when an admin directly corrects or voids a scan (skipped when triggered by correction approval).
+            if ($notifyIntern) {
+                $lockedIntern->loadMissing('user');
+                if ($lockedIntern->user !== null) {
+                    $this->notificationService->notifyInternOfAttendanceUpdate(
+                        internUser: $lockedIntern->user,
+                        attendanceDayId: $day->id,
+                        workDate: $day->work_date->toDateString(),
+                        session: $scan->scan_type,
+                        action: $isVoided ? 'voided' : 'corrected',
+                        recordedTime: $isVoided ? null : CarbonImmutable::instance($newScan->recorded_at)->setTimezone('Asia/Manila')->format('g:i A'),
+                        reason: $reason,
+                    );
+                }
+            }
 
             return $day->load([
                 'internProfile.user',

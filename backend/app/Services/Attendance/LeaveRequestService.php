@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Services\AuditLogger;
 use App\Services\Hours\OjtProgressService;
+use App\Services\NotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
@@ -28,6 +29,7 @@ class LeaveRequestService
     public function __construct(
         private readonly OjtProgressService $ojtProgressService,
         private readonly AuditLogger $auditLogger,
+        private readonly NotificationService $notificationService,
     ) {}
 
     /**
@@ -112,6 +114,8 @@ class LeaveRequestService
             'status' => LeaveRequestStatus::Pending,
         ]);
 
+        $intern->loadMissing('user');
+
         $this->auditLogger->log(
             actor: $intern->user,
             action: 'leave_request.submitted',
@@ -125,6 +129,10 @@ class LeaveRequestService
             reason: $leaveRequest->reason,
             ipAddress: $ipAddress,
         );
+
+        // Notify active admins of the newly submitted leave request.
+        $internName = $intern->user?->name ?? trim("{$intern->first_name} {$intern->last_name}");
+        $this->notificationService->notifyAdminsOfLeaveRequest($leaveRequest, $intern, $internName);
 
         return $leaveRequest->load(['internProfile.user', 'reviewer']);
     }
@@ -150,19 +158,16 @@ class LeaveRequestService
 
             $leaveDateStr = $leaveRequest->leave_date->toDateString();
 
-            // Resolve active arrangement and schedule for the leave date so AttendanceDay is well-formed.
+            // Resolve active arrangement and effective schedule for the leave date so AttendanceDay is well-formed.
             $arrangement = AttendanceArrangement::query()
                 ->where('intern_profile_id', $lockedIntern->id)
-                ->whereDate('effective_from', '<=', $leaveDateStr)
-                ->where(function ($q) use ($leaveDateStr): void {
-                    $q->whereNull('effective_to')->orWhereDate('effective_to', '>=', $leaveDateStr);
-                })
-                ->orderByDesc('effective_from')
-                ->value('arrangement') ?? AttendanceArrangementEnum::FullDay;
+                ->whereDate('work_date', $leaveDateStr)
+                ->first()?->arrangement ?? AttendanceArrangementEnum::FullDay;
 
             $scheduleId = WorkSchedule::query()
-                ->orderByDesc('effective_from')
-                ->value('id');
+                ->effectiveOn($leaveDateStr)
+                ->value('id')
+                ?? WorkSchedule::query()->orderByDesc('effective_from')->value('id');
 
             $day = AttendanceDay::query()->firstOrNew([
                 'intern_profile_id' => $lockedIntern->id,
@@ -204,6 +209,13 @@ class LeaveRequestService
                 ipAddress: $ipAddress,
             );
 
+            // Auto-mark admin's request notification read and notify the intern of approval.
+            $this->notificationService->markLeaveRequestReviewed($admin, $leaveRequest->id);
+            $leaveRequest->loadMissing('internProfile.user');
+            if ($leaveRequest->internProfile?->user !== null) {
+                $this->notificationService->notifyInternOfLeaveReview($leaveRequest->internProfile->user, $leaveRequest);
+            }
+
             return $leaveRequest->load(['internProfile.user', 'reviewer']);
         });
     }
@@ -239,6 +251,13 @@ class LeaveRequestService
             reason: $reviewNotes ?? 'Leave request rejected',
             ipAddress: $ipAddress,
         );
+
+        // Auto-mark admin's request notification read and notify the intern of rejection.
+        $this->notificationService->markLeaveRequestReviewed($admin, $leaveRequest->id);
+        $leaveRequest->loadMissing('internProfile.user');
+        if ($leaveRequest->internProfile?->user !== null) {
+            $this->notificationService->notifyInternOfLeaveReview($leaveRequest->internProfile->user, $leaveRequest);
+        }
 
         return $leaveRequest->load(['internProfile.user', 'reviewer']);
     }
