@@ -11,6 +11,7 @@ use App\Models\AttendanceScan;
 use App\Models\AttendanceScanPhoto;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\ImageCompressionService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,6 +37,7 @@ class ScanPhotoService
 
     public function __construct(
         private readonly AuditLogger $auditLogger,
+        private readonly ImageCompressionService $imageCompressionService,
     ) {}
 
     /**
@@ -83,13 +85,12 @@ class ScanPhotoService
                 $manilaDate = CarbonImmutable::instance($lockedScan->recorded_at)
                     ->setTimezone('Asia/Manila')
                     ->toDateString();
-                $extension = strtolower($photo->extension() ?: 'jpg');
-                $filename = sprintf('scan-%d-%s.%s', $lockedScan->id, Str::lower(Str::random(12)), $extension);
-                $storedPath = $photo->storeAs("scan-photos/{$manilaDate}", $filename, 'local');
-
-                if ($storedPath === false) {
-                    throw new HttpException(500, 'Unable to store scan photo on private storage.');
-                }
+                $baseName = sprintf('scan-%d-%s', $lockedScan->id, Str::lower(Str::random(12)));
+                $storedPath = $this->imageCompressionService->storeScanPhoto(
+                    $photo,
+                    "scan-photos/{$manilaDate}",
+                    $baseName,
+                );
 
                 try {
                     return AttendanceScanPhoto::query()->updateOrCreate(

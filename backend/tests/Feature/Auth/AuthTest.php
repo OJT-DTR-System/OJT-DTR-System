@@ -31,7 +31,7 @@ it('registers an intern with a pending account and intern profile', function ():
         'course' => 'BSIT',
         'office_id' => $office->id,
         'contact_number' => '09171234567',
-        'photo' => UploadedFile::fake()->image('avatar.jpg'),
+        'photo' => UploadedFile::fake()->image('avatar.png', 1600, 1200),
         'required_hours' => 500,
         'start_date' => '2026-01-12',
         'expected_end_date' => '2026-04-30',
@@ -49,8 +49,15 @@ it('registers an intern with a pending account and intern profile', function ():
         ->assertJsonPath('user.intern_profile.ojt_status', OjtStatus::Ongoing->value);
 
     $profile = InternProfile::where('last_name', 'Dela Cruz')->firstOrFail();
-    expect($profile->photo_path)->not->toBeNull();
+    expect($profile->photo_path)->not->toBeNull()
+        ->and($profile->photo_path)->toEndWith('.jpg');
     Storage::disk('local')->assertExists($profile->photo_path);
+
+    $photoInfo = getimagesizefromstring(Storage::disk('local')->get($profile->photo_path));
+    expect($photoInfo)->not->toBeFalse()
+        ->and($photoInfo['mime'])->toBe('image/jpeg')
+        ->and($photoInfo[0])->toBe(800)
+        ->and($photoInfo[1])->toBe(600);
 
     // Signed URL streams the photo with nosniff; unsigned URL is rejected.
     $photoUrl = $response->json('user.intern_profile.photo_url');

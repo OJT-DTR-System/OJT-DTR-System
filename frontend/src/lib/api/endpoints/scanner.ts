@@ -90,10 +90,11 @@ export const scannerApi = {
     return response.data
   },
 
-  /* Upload a compressed JPEG snapshot linked to a just-recorded QR scan */
+  /* Upload a compressed WebP/JPEG snapshot linked to a just-recorded QR scan */
   uploadPhoto: async (scanId: number, photo: Blob, code?: string): Promise<void> => {
     const formData = new FormData()
-    formData.append('photo', photo, `scan-${scanId}.jpg`)
+    const ext = photo.type === 'image/webp' ? 'webp' : 'jpg'
+    formData.append('photo', photo, `scan-${scanId}.${ext}`)
     await apiClient.post(`/scanner/scans/${scanId}/photo`, formData, {
       headers: scannerCodeHeaders(code),
     })

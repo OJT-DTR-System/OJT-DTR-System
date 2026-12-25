@@ -10,33 +10,47 @@ import {
 } from "react";
 
 const MAX_CAPTURE_WIDTH = 640;
-const PRIMARY_JPEG_QUALITY = 0.75;
-const FALLBACK_JPEG_QUALITY = 0.6;
+const PRIMARY_QUALITY = 0.75;
+const FALLBACK_QUALITY = 0.6;
 const TARGET_MAX_BYTES = 180 * 1024;
 
-/* Encode a canvas to a compressed JPEG blob with a secondary lower-quality pass if needed */
-function canvasToCompressedJpeg(canvas: HTMLCanvasElement): Promise<Blob | null> {
+/* Encode a canvas to a specific MIME/quality blob via Promise */
+function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  mimeType: "image/webp" | "image/jpeg",
+  quality: number,
+): Promise<Blob | null> {
   return new Promise((resolve) => {
-    canvas.toBlob(
-      (primary) => {
-        if (!primary) {
-          resolve(null);
-          return;
-        }
-        if (primary.size <= TARGET_MAX_BYTES) {
-          resolve(primary);
-          return;
-        }
-        canvas.toBlob(
-          (smaller) => resolve(smaller ?? primary),
-          "image/jpeg",
-          FALLBACK_JPEG_QUALITY,
-        );
-      },
-      "image/jpeg",
-      PRIMARY_JPEG_QUALITY,
-    );
+    canvas.toBlob((blob) => resolve(blob), mimeType, quality);
   });
+}
+
+/* Encode a canvas to compressed WebP (falling back to JPEG if WebP encoding is unsupported) */
+export async function canvasToCompressedImage(
+  canvas: HTMLCanvasElement,
+): Promise<Blob | null> {
+  const webpPrimary = await canvasToBlob(canvas, "image/webp", PRIMARY_QUALITY);
+
+  // Guard against browsers (e.g., older WebKit) that silently return image/png for image/webp.
+  if (webpPrimary && webpPrimary.type === "image/webp") {
+    if (webpPrimary.size <= TARGET_MAX_BYTES) {
+      return webpPrimary;
+    }
+    const webpSmaller = await canvasToBlob(canvas, "image/webp", FALLBACK_QUALITY);
+    return webpSmaller && webpSmaller.type === "image/webp"
+      ? webpSmaller
+      : webpPrimary;
+  }
+
+  const jpegPrimary = await canvasToBlob(canvas, "image/jpeg", PRIMARY_QUALITY);
+  if (!jpegPrimary) {
+    return null;
+  }
+  if (jpegPrimary.size <= TARGET_MAX_BYTES) {
+    return jpegPrimary;
+  }
+  const jpegSmaller = await canvasToBlob(canvas, "image/jpeg", FALLBACK_QUALITY);
+  return jpegSmaller ?? jpegPrimary;
 }
 
 export type ViewfinderTone =
@@ -101,7 +115,7 @@ export function QrCameraScanner({
     onCamerasLoadedRef.current = onCamerasLoaded;
   }, [onCamerasLoaded]);
 
-  /* Expose an imperative compressed JPEG snapshot helper from the live webcam <video> element */
+  /* Expose an imperative compressed WebP/JPEG snapshot helper from the live webcam <video> element */
   useEffect(() => {
     if (!captureRef) return;
 
@@ -122,7 +136,7 @@ export function QrCameraScanner({
       if (!ctx) return null;
 
       ctx.drawImage(video, 0, 0, width, height);
-      return canvasToCompressedJpeg(canvas);
+      return canvasToCompressedImage(canvas);
     };
 
     return () => {

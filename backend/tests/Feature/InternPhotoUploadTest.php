@@ -87,16 +87,23 @@ it('allows an admin to replace an intern photo and removes the old file', functi
     Sanctum::actingAs($admin, ['admin:full']);
 
     $response = $this->post("/api/v1/admin/interns/{$intern->id}/photo", [
-        'photo' => UploadedFile::fake()->image('replacement.png', 300, 300),
+        'photo' => UploadedFile::fake()->image('replacement.png', 1600, 1200),
         'reason' => 'Blurry original ID photo',
     ], ['Accept' => 'application/json']);
 
     $response->assertOk();
 
     $newPath = $intern->internProfile->fresh()->photo_path;
-    expect($newPath)->not->toBe('intern-photos/old.jpg');
+    expect($newPath)->not->toBe('intern-photos/old.jpg')
+        ->and($newPath)->toEndWith('.jpg');
     Storage::disk('local')->assertExists($newPath);
     Storage::disk('local')->assertMissing('intern-photos/old.jpg');
+
+    $info = getimagesizefromstring(Storage::disk('local')->get($newPath));
+    expect($info)->not->toBeFalse()
+        ->and($info['mime'])->toBe('image/jpeg')
+        ->and($info[0])->toBe(800)
+        ->and($info[1])->toBe(600);
 
     $log = AuditLog::query()->where('action', 'intern.photo_updated')->first();
     expect($log)->not->toBeNull()

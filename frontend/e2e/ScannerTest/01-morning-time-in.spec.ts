@@ -147,7 +147,7 @@ test.describe('Scanner — A. Morning Time-In (TC-47 to TC-56)', () => {
     await expect(panel).toContainText('Attendance Already Recorded');
   });
 
-  test('TC-54: Another intern QR triggers 5-second photo capture and uploads evidence', async ({
+  test('TC-54: Another intern QR triggers 3-second photo capture and uploads evidence', async ({
     page,
   }) => {
     let photoUploadHit = false;
