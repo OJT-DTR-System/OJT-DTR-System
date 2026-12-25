@@ -18,6 +18,7 @@ import { isKioskLocked } from "@/lib/api/endpoints/scanner";
 import { AdminDashboardPage } from "@/features/admin/dashboard/AdminDashboardPage";
 import { AttendancePage } from "@/features/admin/attendance/AttendancePage";
 import { AuditLogsPage } from "@/features/admin/audit/AuditLogsPage";
+import { BackupsPage } from "@/features/admin/backups/BackupsPage";
 import { HolidaysPage } from "@/features/admin/holidays/HolidaysPage";
 import { IdTemplateEditorPage } from "@/features/admin/idcards/IdTemplateEditorPage";
 import { InternDetailPage } from "@/features/admin/interns/InternDetailPage";
@@ -141,6 +142,7 @@ export const appRoutes: RouteObject[] = [
                   { path: "holidays", element: <HolidaysPage /> },
                   { path: "reports", element: <ReportsPage /> },
                   { path: "audit-logs", element: <AuditLogsPage /> },
+                  { path: "backups", element: <BackupsPage /> },
                   { path: "settings", element: <SettingsPage /> },
                   { path: "notifications", element: <NotificationsPage /> },
                 ],

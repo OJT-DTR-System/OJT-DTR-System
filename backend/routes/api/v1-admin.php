@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\V1\Admin\ArrangementController;
 use App\Http\Controllers\Api\V1\Admin\AttendanceController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
+use App\Http\Controllers\Api\V1\Admin\BackupController;
 use App\Http\Controllers\Api\V1\Admin\CorrectionRequestController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\HolidayController;
@@ -107,4 +108,10 @@ Route::prefix('admin')
         Route::post('/leave-requests/{leaveRequest}/approve', [LeaveRequestController::class, 'approve']);
         Route::post('/leave-requests/{leaveRequest}/reject', [LeaveRequestController::class, 'reject']);
         Route::get('/leave-requests/{leaveRequest}/document', [LeaveRequestController::class, 'document']);
+
+        // Local database backups: list, manual trigger, and private ZIP download.
+        Route::get('/backups', [BackupController::class, 'index']);
+        Route::post('/backups', [BackupController::class, 'store']);
+        Route::get('/backups/{filename}/download', [BackupController::class, 'download'])
+            ->where('filename', '[A-Za-z0-9._-]+');
     });
