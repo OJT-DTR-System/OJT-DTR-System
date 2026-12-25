@@ -3,6 +3,7 @@ import { FileEdit, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { ApiError } from '@/lib/api/errors'
 import { formatManilaDate } from '@/lib/date/manila'
@@ -59,16 +60,20 @@ export function CorrectAttendanceDialog({
       void queryClient.invalidateQueries({ queryKey: ['admin', 'attendance'] })
       void queryClient.invalidateQueries({ queryKey: ['admin', 'attendance-missing'] })
       setError(null)
+      toast.success({
+        title: isVoided ? 'Attendance scan voided' : 'Attendance corrected',
+        description: `Updated record for ${updatedDay.work_date}.`,
+      })
       onSaved(updatedDay)
       onClose()
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        const firstFieldError = Object.values(err.errors ?? {})[0]?.[0]
-        setError(firstFieldError ?? err.message)
-        return
-      }
-      setError('Failed to save attendance correction.')
+      const message =
+        err instanceof ApiError
+          ? Object.values(err.errors ?? {})[0]?.[0] ?? err.message
+          : 'Failed to save attendance correction.'
+      setError(message)
+      toast.error({ title: 'Correction failed', description: message })
     },
   })
 

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClipboardPlus, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { internsApi } from '@/lib/api/endpoints/interns'
 import { ApiError } from '@/lib/api/errors'
@@ -87,16 +88,20 @@ export function ManualAttendanceDialog({
       void queryClient.invalidateQueries({ queryKey: ['admin', 'attendance'] })
       void queryClient.invalidateQueries({ queryKey: ['admin', 'attendance-missing'] })
       setError(null)
+      toast.success({
+        title: 'Manual attendance recorded',
+        description: `Saved scan for ${day.intern?.full_name ?? 'intern'} on ${day.work_date}.`,
+      })
       onSaved(day)
       onClose()
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        const firstFieldError = Object.values(err.errors ?? {})[0]?.[0]
-        setError(firstFieldError ?? err.message)
-        return
-      }
-      setError('Failed to record manual attendance.')
+      const message =
+        err instanceof ApiError
+          ? Object.values(err.errors ?? {})[0]?.[0] ?? err.message
+          : 'Failed to record manual attendance.'
+      setError(message)
+      toast.error({ title: 'Manual attendance failed', description: message })
     },
   })
 

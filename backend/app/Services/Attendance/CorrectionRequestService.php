@@ -12,6 +12,7 @@ use App\Models\AttendanceDay;
 use App\Models\InternProfile;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\NotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,6 +24,7 @@ class CorrectionRequestService
     public function __construct(
         private readonly AdminAttendanceService $adminAttendanceService,
         private readonly AuditLogger $auditLogger,
+        private readonly NotificationService $notificationService,
     ) {}
 
     /**
@@ -118,6 +120,9 @@ class CorrectionRequestService
             $request->update([
                 'reference_number' => sprintf('CR-%s-%04d', $year, $request->id),
             ]);
+
+            // Notify active admins of the newly submitted correction request.
+            $this->notificationService->notifyAdminsOfCorrectionRequest($request, $intern, $user->name);
 
             return $request->load('reviewer:id,name');
         });
@@ -281,6 +286,7 @@ class CorrectionRequestService
                         'reason' => $auditReason,
                     ],
                     ipAddress: $ipAddress,
+                    notifyIntern: false,
                 );
             } elseif ($existingScan !== null) {
                 $appliedDay = $this->adminAttendanceService->correct(
@@ -292,6 +298,7 @@ class CorrectionRequestService
                         'reason' => $auditReason,
                     ],
                     ipAddress: $ipAddress,
+                    notifyIntern: false,
                 );
             } else {
                 $appliedDay = $this->adminAttendanceService->recordManual(
@@ -304,6 +311,7 @@ class CorrectionRequestService
                         'reason' => $auditReason,
                     ],
                     ipAddress: $ipAddress,
+                    notifyIntern: false,
                 );
             }
 
@@ -339,6 +347,13 @@ class CorrectionRequestService
                 reason: $auditReason,
                 ipAddress: $ipAddress,
             );
+
+            // Auto-mark admin's request notification read and notify the intern of approval.
+            $this->notificationService->markCorrectionRequestReviewed($admin, $locked->id);
+            $locked->loadMissing('internProfile.user');
+            if ($locked->internProfile?->user !== null) {
+                $this->notificationService->notifyInternOfCorrectionReview($locked->internProfile->user, $locked);
+            }
 
             return $locked->fresh(['internProfile.user', 'reviewer:id,name']);
         });
@@ -397,6 +412,13 @@ class CorrectionRequestService
                 reason: $adminNotes,
                 ipAddress: $ipAddress,
             );
+
+            // Auto-mark admin's request notification read and notify the intern of rejection.
+            $this->notificationService->markCorrectionRequestReviewed($admin, $locked->id);
+            $locked->loadMissing('internProfile.user');
+            if ($locked->internProfile?->user !== null) {
+                $this->notificationService->notifyInternOfCorrectionReview($locked->internProfile->user, $locked);
+            }
 
             return $locked->fresh(['internProfile.user', 'reviewer:id,name']);
         });

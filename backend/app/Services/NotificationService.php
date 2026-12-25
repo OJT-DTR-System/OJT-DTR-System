@@ -7,10 +7,13 @@ namespace App\Services;
 use App\Enums\AccountStatus;
 use App\Enums\AttendanceSession;
 use App\Enums\UserRole;
+use App\Models\AttendanceCorrectionRequest;
 use App\Models\InternProfile;
+use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Notifications\AttendanceFlaggedNotification;
 use App\Notifications\NewInternRegistrationNotification;
+use App\Notifications\SystemNotification;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Notifications\DatabaseNotification;
@@ -23,10 +26,7 @@ class NotificationService
      */
     public function notifyAdminsOfRegistration(User $intern): void
     {
-        $admins = User::query()
-            ->where('role', UserRole::Admin)
-            ->where('account_status', AccountStatus::Active)
-            ->get();
+        $admins = $this->activeAdmins();
 
         if ($admins->isEmpty()) {
             return;
@@ -45,10 +45,7 @@ class NotificationService
         CarbonImmutable $recordedAtManila,
         string $reason,
     ): void {
-        $admins = User::query()
-            ->where('role', UserRole::Admin)
-            ->where('account_status', AccountStatus::Active)
-            ->get();
+        $admins = $this->activeAdmins();
 
         if ($admins->isEmpty()) {
             return;
@@ -61,17 +58,136 @@ class NotificationService
     }
 
     /**
-     * Fetch the admin's unread badge count alongside the latest notifications.
+     * Notify active admins when an intern submits an attendance correction request.
+     */
+    public function notifyAdminsOfCorrectionRequest(
+        AttendanceCorrectionRequest $request,
+        InternProfile $intern,
+        string $internName,
+    ): void {
+        $admins = $this->activeAdmins();
+
+        if ($admins->isEmpty()) {
+            return;
+        }
+
+        Notification::send($admins, new SystemNotification('correction_request_submitted', [
+            'request_id' => $request->id,
+            'reference_number' => $request->reference_number,
+            'intern_profile_id' => $intern->id,
+            'intern_name' => $internName,
+            'intern_code' => $intern->intern_code,
+            'work_date' => $request->work_date->toDateString(),
+            'scan_type' => $request->scan_type->value,
+            'request_type' => $request->request_type->value,
+            'reason' => $request->reason,
+        ]));
+    }
+
+    /**
+     * Notify active admins when an intern submits a leave / excused absence request.
+     */
+    public function notifyAdminsOfLeaveRequest(
+        LeaveRequest $request,
+        InternProfile $intern,
+        string $internName,
+    ): void {
+        $admins = $this->activeAdmins();
+
+        if ($admins->isEmpty()) {
+            return;
+        }
+
+        Notification::send($admins, new SystemNotification('leave_request_submitted', [
+            'request_id' => $request->id,
+            'intern_profile_id' => $intern->id,
+            'intern_name' => $internName,
+            'intern_code' => $intern->intern_code,
+            'leave_date' => $request->leave_date->toDateString(),
+            'leave_type' => $request->leave_type->value,
+            'reason' => $request->reason,
+        ]));
+    }
+
+    /**
+     * Notify an intern when their attendance correction request is approved or rejected.
+     */
+    public function notifyInternOfCorrectionReview(User $internUser, AttendanceCorrectionRequest $request): void
+    {
+        $internUser->notify(new SystemNotification('correction_request_reviewed', [
+            'request_id' => $request->id,
+            'reference_number' => $request->reference_number,
+            'decision' => $request->status->value,
+            'work_date' => $request->work_date->toDateString(),
+            'scan_type' => $request->scan_type->value,
+            'admin_notes' => $request->admin_notes,
+        ]));
+    }
+
+    /**
+     * Notify an intern when their leave request is approved or rejected.
+     */
+    public function notifyInternOfLeaveReview(User $internUser, LeaveRequest $request): void
+    {
+        $internUser->notify(new SystemNotification('leave_request_reviewed', [
+            'request_id' => $request->id,
+            'decision' => $request->status->value,
+            'leave_date' => $request->leave_date->toDateString(),
+            'leave_type' => $request->leave_type->value,
+            'review_notes' => $request->review_notes,
+        ]));
+    }
+
+    /**
+     * Notify an intern when an admin directly adds, corrects, or voids an attendance scan.
+     */
+    public function notifyInternOfAttendanceUpdate(
+        User $internUser,
+        int $attendanceDayId,
+        string $workDate,
+        AttendanceSession $session,
+        string $action,
+        ?string $recordedTime,
+        string $reason,
+    ): void {
+        $internUser->notify(new SystemNotification('attendance_updated_by_admin', [
+            'attendance_day_id' => $attendanceDayId,
+            'work_date' => $workDate,
+            'scan_type' => $session->value,
+            'action' => $action,
+            'recorded_time' => $recordedTime,
+            'reason' => $reason,
+        ]));
+    }
+
+    /**
+     * Notify an intern when their QR code is replaced or revoked so they know to update their ID card.
+     */
+    public function notifyInternOfQrChange(
+        User $internUser,
+        int $qrCodeId,
+        string $action,
+        string $reason,
+    ): void {
+        $internUser->notify(new SystemNotification('qr_status_changed', [
+            'qr_code_id' => $qrCodeId,
+            'action' => $action,
+            'reason' => $reason,
+        ]));
+    }
+
+    /**
+     * Fetch a user's unread badge count alongside their latest notifications.
      *
      * @return array{unread_count: int, items: Collection<int, DatabaseNotification>}
      */
-    public function listForAdmin(User $admin, int $limit = 10): array
+    public function listForUser(User $user, int $limit = 10): array
     {
         $clampedLimit = max(1, min($limit, 50));
 
         return [
-            'unread_count' => $admin->unreadNotifications()->count(),
-            'items' => $admin->notifications()
+            'unread_count' => $user->unreadNotifications()->count(),
+            'items' => $user->notifications()
                 ->latest()
                 ->limit($clampedLimit)
                 ->get(),
@@ -79,12 +195,22 @@ class NotificationService
     }
 
     /**
-     * Mark a single notification owned by the admin as read.
+     * Backwards-compatible alias for fetching admin notifications.
+     *
+     * @return array{unread_count: int, items: Collection<int, DatabaseNotification>}
      */
-    public function markAsRead(User $admin, string $notificationId): DatabaseNotification
+    public function listForAdmin(User $admin, int $limit = 10): array
+    {
+        return $this->listForUser($admin, $limit);
+    }
+
+    /**
+     * Mark a single notification owned by the user as read.
+     */
+    public function markAsRead(User $user, string $notificationId): DatabaseNotification
     {
         /** @var DatabaseNotification $notification */
-        $notification = $admin->notifications()->findOrFail($notificationId);
+        $notification = $user->notifications()->findOrFail($notificationId);
 
         if ($notification->read_at === null) {
             $notification->markAsRead();
@@ -94,11 +220,11 @@ class NotificationService
     }
 
     /**
-     * Mark all unread notifications for the admin as read.
+     * Mark all unread notifications for the user as read.
      */
-    public function markAllAsRead(User $admin): int
+    public function markAllAsRead(User $user): int
     {
-        return $admin->unreadNotifications()->update([
+        return $user->unreadNotifications()->update([
             'read_at' => CarbonImmutable::now('UTC'),
         ]);
     }
@@ -114,5 +240,44 @@ class NotificationService
             ->update([
                 'read_at' => CarbonImmutable::now('UTC'),
             ]);
+    }
+
+    /**
+     * Auto-mark unread correction-request notifications for a reviewed request as read.
+     */
+    public function markCorrectionRequestReviewed(User $admin, int $requestId): void
+    {
+        $admin->unreadNotifications()
+            ->where('type', 'correction_request_submitted')
+            ->where('data->request_id', $requestId)
+            ->update([
+                'read_at' => CarbonImmutable::now('UTC'),
+            ]);
+    }
+
+    /**
+     * Auto-mark unread leave-request notifications for a reviewed request as read.
+     */
+    public function markLeaveRequestReviewed(User $admin, int $requestId): void
+    {
+        $admin->unreadNotifications()
+            ->where('type', 'leave_request_submitted')
+            ->where('data->request_id', $requestId)
+            ->update([
+                'read_at' => CarbonImmutable::now('UTC'),
+            ]);
+    }
+
+    /**
+     * Query all active admin accounts eligible to receive admin notifications.
+     *
+     * @return Collection<int, User>
+     */
+    private function activeAdmins(): Collection
+    {
+        return User::query()
+            ->where('role', UserRole::Admin)
+            ->where('account_status', AccountStatus::Active)
+            ->get();
     }
 }

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { ApiError } from '@/lib/api/errors'
 import { getManilaTodayIso } from '@/lib/date/manila'
@@ -87,18 +88,22 @@ export function SubmitCorrectionRequestDialog({
       await queryClient.invalidateQueries({ queryKey: ['intern', 'me', 'correction-requests'] })
       setReason('')
       setError(null)
+      toast.success({
+        title: 'Correction request submitted',
+        description: created.reference_number
+          ? `Reference ${created.reference_number} is pending admin review.`
+          : 'Your request is pending admin review.',
+      })
       onSubmitted(created)
       onClose()
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        const firstFieldError = err.errors
-          ? Object.values(err.errors)[0]?.[0]
-          : undefined
-        setError(firstFieldError || err.message)
-        return
-      }
-      setError('Unable to submit correction request. Please try again.')
+      const message =
+        err instanceof ApiError
+          ? (err.errors ? Object.values(err.errors)[0]?.[0] : undefined) || err.message
+          : 'Unable to submit correction request. Please try again.'
+      setError(message)
+      toast.error({ title: 'Submission failed', description: message })
     },
   })
 

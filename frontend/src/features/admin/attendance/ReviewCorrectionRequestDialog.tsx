@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
+import { NOTIFICATIONS_QUERY_KEY } from '@/features/notifications/useNotifications'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { ApiError } from '@/lib/api/errors'
 import { formatManilaDate } from '@/lib/date/manila'
@@ -69,23 +71,26 @@ export function ReviewCorrectionRequestDialog({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin', 'correction-requests'] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'attendance'] }),
+        queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_QUERY_KEY }),
       ])
-      onReviewed(
+      const message =
         mode === 'approve'
           ? 'Correction request approved and attendance updated.'
-          : 'Correction request rejected.',
-      )
+          : 'Correction request rejected.'
+      toast.success({
+        title: mode === 'approve' ? 'Correction approved' : 'Correction rejected',
+        description: message,
+      })
+      onReviewed(message)
       onClose()
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        const firstFieldError = err.errors
-          ? Object.values(err.errors)[0]?.[0]
-          : undefined
-        setError(firstFieldError || err.message)
-        return
-      }
-      setError('Unable to complete review. Please try again.')
+      const message =
+        err instanceof ApiError
+          ? (err.errors ? Object.values(err.errors)[0]?.[0] : undefined) || err.message
+          : 'Unable to complete review. Please try again.'
+      setError(message)
+      toast.error({ title: 'Review failed', description: message })
     },
   })
 

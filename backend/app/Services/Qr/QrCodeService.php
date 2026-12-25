@@ -9,6 +9,7 @@ use App\Models\InternProfile;
 use App\Models\QrCode;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\NotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -17,6 +18,7 @@ class QrCodeService
 {
     public function __construct(
         private readonly AuditLogger $auditLogger,
+        private readonly NotificationService $notificationService,
     ) {}
 
     /**
@@ -92,12 +94,17 @@ class QrCodeService
     ): QrCode {
         $profile = $this->resolveInternProfile($intern, requireActiveAccount: true);
 
-        return $this->generateForProfile(
+        $qrCode = $this->generateForProfile(
             profile: $profile,
             admin: $admin,
             reason: $reason,
             ipAddress: $ipAddress,
         );
+
+        // Notify the intern so they know to re-download or reprint their updated ID card.
+        $this->notificationService->notifyInternOfQrChange($intern, $qrCode->id, 'replaced', $reason);
+
+        return $qrCode;
     }
 
     /**
@@ -113,7 +120,7 @@ class QrCodeService
     ): QrCode {
         $profile = $this->resolveInternProfile($intern, requireActiveAccount: false);
 
-        return DB::transaction(function () use ($profile, $admin, $reason, $ipAddress): QrCode {
+        return DB::transaction(function () use ($intern, $profile, $admin, $reason, $ipAddress): QrCode {
             InternProfile::query()
                 ->whereKey($profile->id)
                 ->lockForUpdate()
@@ -153,6 +160,9 @@ class QrCodeService
                 reason: $reason,
                 ipAddress: $ipAddress,
             );
+
+            // Notify the intern that their QR code was revoked.
+            $this->notificationService->notifyInternOfQrChange($intern, $activeQr->id, 'revoked', $reason);
 
             return $activeQr->fresh(['issuer', 'revoker']);
         });

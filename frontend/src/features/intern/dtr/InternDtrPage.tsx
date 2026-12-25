@@ -1,11 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, FileEdit, RefreshCw, RotateCcw } from 'lucide-react'
+import {
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  FileEdit,
+  IdCard,
+  RefreshCw,
+  RotateCcw,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { DtrTable } from '@/components/attendance/DtrTable'
+import { useAuth } from '@/app/providers/AuthProvider'
+import { DtrTable, type DtrSortKey } from '@/components/attendance/DtrTable'
+import { buildPageNumbers, paginateItems } from '@/components/common/DataTable'
 import { EmptyState } from '@/components/common/EmptyState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
 import {
   type CorrectionRequestPrefill,
   SubmitCorrectionRequestDialog,
@@ -41,6 +52,7 @@ const CORRECTION_STATUS_BADGE: Record<CorrectionRequestStatus, { label: string; 
 }
 
 const MAX_RANGE_DAYS = 366
+const DTR_PER_PAGE_OPTIONS = [5, 10, 25, 50, 100]
 
 const SUMMARY_BREAKDOWN_ITEMS = [
   { key: 'present', label: 'Present', dotToken: 'bg-[var(--status-success)]' },
@@ -53,6 +65,7 @@ const SUMMARY_BREAKDOWN_ITEMS = [
     dotToken: 'bg-[var(--status-warning)]',
   },
   { key: 'absent', label: 'Absent', dotToken: 'bg-[var(--status-danger)]' },
+  { key: 'excused', label: 'Excused', dotToken: 'bg-sky-500' },
   { key: 'holiday', label: 'Holiday', dotToken: 'bg-[var(--status-holiday)]' },
 ] as const
 
@@ -70,9 +83,16 @@ function shiftIsoDate(isoDate: string, deltaDays: number): string {
 
 /* Read-only Intern Daily Time Record page with Manila date range filtering and period summary */
 export function InternDtrPage() {
+  const { user } = useAuth()
   const queryClient = useQueryClient()
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [page, setPage] = useState(1)
+  const [perPage, setPerPage] = useState(10)
+  const [sortState, setSortState] = useState<{
+    key: DtrSortKey
+    direction: 'asc' | 'desc'
+  } | null>(null)
   const [requestDialogOpen, setRequestDialogOpen] = useState(false)
   const [requestPrefill, setRequestPrefill] =
     useState<CorrectionRequestPrefill | null>(null)
@@ -110,6 +130,17 @@ export function InternDtrPage() {
         queryKey: ['intern', 'me', 'correction-requests'],
       })
       setRequestNotice('Pending correction request cancelled.')
+      toast.success({
+        title: 'Request cancelled',
+        description: 'Pending correction request cancelled.',
+      })
+    },
+    onError: (err) => {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to cancel correction request.'
+      toast.error({ title: 'Cancel failed', description: message })
     },
   })
 
@@ -127,21 +158,61 @@ export function InternDtrPage() {
     const today = getManilaTodayIso()
     setFrom(`${today.slice(0, 7)}-01`)
     setTo(today)
+    setPage(1)
   }
 
   function applyLast30Days() {
     const today = getManilaTodayIso()
     setFrom(shiftIsoDate(today, -29))
     setTo(today)
+    setPage(1)
   }
 
   function resetFilter() {
     setFrom('')
     setTo('')
+    setPage(1)
+  }
+
+  /* Toggle ascending/descending sort across all loaded DTR records using underlying values */
+  function handleSort(columnKey: DtrSortKey) {
+    setSortState((current) => {
+      if (!current || current.key !== columnKey) {
+        return { key: columnKey, direction: 'asc' }
+      }
+      if (current.direction === 'asc') {
+        return { key: columnKey, direction: 'desc' }
+      }
+      return null
+    })
+    setPage(1)
   }
 
   const summary = dtrQuery.data?.summary
   const records = dtrQuery.data?.records ?? []
+  const internCode =
+    dtrQuery.data?.intern?.intern_code ?? user?.intern_profile?.intern_code ?? null
+  const internName = dtrQuery.data?.intern?.full_name || user?.name || null
+
+  const sortedRecords = useMemo(() => {
+    if (!sortState) return records
+    const factor = sortState.direction === 'asc' ? 1 : -1
+    return [...records].sort((a, b) => {
+      if (sortState.key === 'credited_minutes') {
+        return (a.credited_minutes - b.credited_minutes) * factor
+      }
+      if (sortState.key === 'status') {
+        return a.status.localeCompare(b.status) * factor
+      }
+      return a.work_date.localeCompare(b.work_date) * factor
+    })
+  }, [records, sortState])
+
+  const pagedRecords = useMemo(
+    () => paginateItems(sortedRecords, page, perPage),
+    [sortedRecords, page, perPage],
+  )
+
   const totalCreditedDuration = summary
     ? formatDurationMinutes(summary.total_credited_minutes)
     : null
@@ -215,7 +286,10 @@ export function InternDtrPage() {
                   value={from}
                   aria-invalid={Boolean(validationError)}
                   aria-describedby={validationError ? 'dtr-range-error' : undefined}
-                  onChange={(event) => setFrom(event.target.value)}
+                  onChange={(event) => {
+                    setFrom(event.target.value)
+                    setPage(1)
+                  }}
                   className={cn(
                     'h-11 w-full cursor-pointer rounded-md border bg-card px-2.5 text-xs tabular-nums text-foreground transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:h-9 sm:w-auto',
                     validationError
@@ -238,7 +312,10 @@ export function InternDtrPage() {
                   value={to}
                   aria-invalid={Boolean(validationError)}
                   aria-describedby={validationError ? 'dtr-range-error' : undefined}
-                  onChange={(event) => setTo(event.target.value)}
+                  onChange={(event) => {
+                    setTo(event.target.value)
+                    setPage(1)
+                  }}
                   className={cn(
                     'h-11 w-full cursor-pointer rounded-md border bg-card px-2.5 text-xs tabular-nums text-foreground transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:h-9 sm:w-auto',
                     validationError
@@ -299,6 +376,27 @@ export function InternDtrPage() {
             </p>
           )}
         </div>
+
+        {/* Intern identity bar showing official Intern ID number on DTR */}
+        {internCode && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-muted/15 px-4 py-2.5 text-xs sm:px-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <IdCard className="size-3.5 text-primary" aria-hidden="true" />
+              <span className="text-muted-foreground">Intern ID:</span>
+              <span className="rounded bg-primary/10 px-2 py-0.5 font-mono font-semibold tabular-nums text-primary">
+                {internCode}
+              </span>
+              {internName && (
+                <>
+                  <span className="text-muted-foreground" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="font-medium text-foreground">{internName}</span>
+                </>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Integrated period summary strip */}
         {!validationError && summary && (
@@ -380,31 +478,136 @@ export function InternDtrPage() {
             }
           />
         ) : (
-          <DtrTable
-            records={validationError ? [] : records}
-            isLoading={!validationError && dtrQuery.isPending}
-            emptyTitle={
-              validationError
-                ? 'Invalid date range selected'
-                : 'No attendance records in this period'
-            }
-            emptyDescription={
-              validationError
-                ? validationError
-                : 'Try expanding or resetting the date range filter to view your records.'
-            }
-            skeletonRows={6}
-            pendingSlots={pendingSlots}
-            onSelectSlot={({ workDate, session, slot }) => {
-              setRequestPrefill({
-                workDate,
-                scanType: session,
-                currentTimeDisplay: slot?.recorded_time ?? null,
-                hasExistingScan: slot !== null,
-              })
-              setRequestDialogOpen(true)
-            }}
-          />
+          <>
+            <DtrTable
+              records={validationError ? [] : pagedRecords.items}
+              isLoading={!validationError && dtrQuery.isPending}
+              emptyTitle={
+                validationError
+                  ? 'Invalid date range selected'
+                  : 'No attendance records in this period'
+              }
+              emptyDescription={
+                validationError
+                  ? validationError
+                  : 'Try expanding or resetting the date range filter to view your records.'
+              }
+              skeletonRows={6}
+              sortKey={sortState?.key ?? null}
+              sortDirection={sortState?.direction ?? 'asc'}
+              onSort={handleSort}
+              pendingSlots={pendingSlots}
+              onSelectSlot={({ workDate, session, slot }) => {
+                setRequestPrefill({
+                  workDate,
+                  scanType: session,
+                  currentTimeDisplay: slot?.recorded_time ?? null,
+                  hasExistingScan: slot !== null,
+                })
+                setRequestDialogOpen(true)
+              }}
+            />
+
+            {/* Consistent Show Entries & page-number pagination footer */}
+            {!validationError && !dtrQuery.isPending && pagedRecords.meta.total > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-2 text-xs text-muted-foreground sm:px-5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="tabular-nums">
+                    Showing{' '}
+                    <span className="font-medium text-foreground">
+                      {pagedRecords.meta.from ?? 0}
+                    </span>
+                    –
+                    <span className="font-medium text-foreground">
+                      {pagedRecords.meta.to ?? 0}
+                    </span>{' '}
+                    of{' '}
+                    <span className="font-medium text-foreground">
+                      {pagedRecords.meta.total}
+                    </span>
+                  </p>
+                  <label className="inline-flex items-center gap-1.5 text-xs">
+                    <span>Show entries:</span>
+                    <select
+                      aria-label="Show entries"
+                      value={perPage}
+                      onChange={(event) => {
+                        setPerPage(Number(event.target.value))
+                        setPage(1)
+                      }}
+                      className="h-6 cursor-pointer rounded-md border border-border bg-card px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {DTR_PER_PAGE_OPTIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                {pagedRecords.meta.last_page > 1 && (
+                  <nav aria-label="DTR pagination" className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      disabled={pagedRecords.meta.current_page <= 1}
+                      onClick={() => setPage(pagedRecords.meta.current_page - 1)}
+                      className="cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronLeft className="size-3.5" aria-hidden="true" />
+                      Prev
+                    </Button>
+                    {buildPageNumbers(
+                      pagedRecords.meta.current_page,
+                      pagedRecords.meta.last_page,
+                    ).map((entry, idx) =>
+                      entry === 'ellipsis' ? (
+                        <span
+                          key={`ellipsis-${idx}`}
+                          aria-hidden="true"
+                          className="px-1 text-xs text-muted-foreground"
+                        >
+                          …
+                        </span>
+                      ) : (
+                        <Button
+                          key={entry}
+                          type="button"
+                          variant={
+                            entry === pagedRecords.meta.current_page
+                              ? 'default'
+                              : 'outline'
+                          }
+                          size="xs"
+                          aria-label={`Page ${entry}`}
+                          aria-current={
+                            entry === pagedRecords.meta.current_page ? 'page' : undefined
+                          }
+                          onClick={() => setPage(entry)}
+                          className="min-w-6 cursor-pointer px-1.5 tabular-nums disabled:cursor-not-allowed"
+                        >
+                          {entry}
+                        </Button>
+                      ),
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      disabled={pagedRecords.meta.current_page >= pagedRecords.meta.last_page}
+                      onClick={() => setPage(pagedRecords.meta.current_page + 1)}
+                      className="cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      Next
+                      <ChevronRight className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </nav>
+                )}
+              </div>
+            )}
+          </>
         )}
       </section>
 
