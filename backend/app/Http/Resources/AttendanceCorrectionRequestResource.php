@@ -62,6 +62,7 @@ class AttendanceCorrectionRequestResource extends JsonResource
             ] : null),
             'reviewed_at' => $this->reviewed_at?->setTimezone('Asia/Manila')->toIso8601String(),
             'applied_attendance_day_id' => $this->applied_attendance_day_id,
+            'day_summary' => $this->getAttribute('day_summary'),
             'created_at' => $this->created_at?->setTimezone('Asia/Manila')->toIso8601String(),
         ];
     }

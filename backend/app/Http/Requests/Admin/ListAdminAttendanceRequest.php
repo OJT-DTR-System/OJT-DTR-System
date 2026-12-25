@@ -41,6 +41,8 @@ class ListAdminAttendanceRequest extends FormRequest
             'status' => ['nullable', Rule::enum(AttendanceStatus::class)],
             'incomplete_only' => ['nullable', 'boolean'],
             'intern_id' => ['nullable', 'integer', 'exists:intern_profiles,id'],
+            'sort_by' => ['nullable', 'string', Rule::in(['work_date', 'rendered_minutes', 'status'])],
+            'sort_dir' => ['nullable', 'string', Rule::in(['asc', 'desc'])],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ];
     }

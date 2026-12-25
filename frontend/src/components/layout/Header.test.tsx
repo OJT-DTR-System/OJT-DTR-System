@@ -76,7 +76,7 @@ describe("Header", () => {
     await user.click(screen.getByRole("button", { name: "Notifications" }));
 
     expect(screen.getByText("Notifications")).toBeInTheDocument();
-    expect(screen.getByText("No new notifications.")).toBeInTheDocument();
+    expect(screen.getByText("No notifications yet")).toBeInTheDocument();
   });
 
   it("opens avatar dropdown with profile, settings, and sign out", async () => {

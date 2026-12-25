@@ -318,7 +318,7 @@ final acceptance.
   - Clearly identify missing or incomplete attendance records.
 -->
 
-- [ ] **Intern ID number**
+- [x] **Intern ID number** (finished — returned in `/api/v1/intern/me/dtr` and displayed in the Intern DTR identity bar)
   - Display the intern's ID number on the DTR.
   - Ensure that the ID is linked to the correct intern account.
 
@@ -378,18 +378,17 @@ final acceptance.
 
 # 7. Sorting, Pagination, and Table Display
 
-## 7.1 Developer / Technical Team
+## 7.1 Developer / Technical Team (finished)
 
-- [ ] Add a Show Entries dropdown to tables throughout the system.
-- [ ] Provide options: 5, 10, 25, 50, and 100 records per page.
-- [ ] Add Previous, Next, and page-number controls.
-- [ ] Add ascending and descending sorting for relevant columns.
-- [ ] Ensure sorting uses the underlying date/time values, not
-      formatted display strings.
-- [ ] Keep pagination and sorting consistent across all applicable
-      admin and intern tables.
-- [ ] Ensure filters remain applied when changing pages, where
-      appropriate.
+<!--
+- [x] Add a Show Entries dropdown to tables throughout the system. (finished — `DataTable` & `InternDtrPage` default `Show entries: 5, 10, 25, 50, 100`)
+- [x] Provide options: 5, 10, 25, 50, and 100 records per page. (finished)
+- [x] Add Previous, Next, and page-number controls. (finished)
+- [x] Add ascending and descending sorting for relevant columns. (finished — `AttendancePage`, `AuditLogsPage`, `ConfirmedHoliday`, `OfficesPage`, `InternsPage`, `RegistrationsPage`, `SchedulesPage`, `InternDtrPage`)
+- [x] Ensure sorting uses the underlying date/time values, not formatted display strings. (finished — ISO `work_date`/`created_at`/`recorded_at` + server-side `sort_by`/`sort_dir` on admin attendance)
+- [x] Keep pagination and sorting consistent across all applicable admin and intern tables. (finished)
+- [x] Ensure filters remain applied when changing pages, where appropriate. (finished)
+-->
 
 ## 7.2 System Administrator / DSWD OJT DTR Administrator and Intern
 
@@ -413,6 +412,8 @@ For every test case, record:
 6.  Actual result
 7.  Status: Not Tested, Passed, Failed, or For Revision
 8.  Remarks / defect reference
+
+**Note on Test Case IDs:** Test case numbering in this addendum starts at `TC-47` (continuing from earlier core functional test cases `TC-1`–`TC-46`). Existing IDs are preserved as-is to maintain cross-references with automated Pest/Vitest test suites and codebase comments.
 
 **Sample test schedule for the scenarios below:**
 
@@ -533,7 +534,7 @@ without morning attendance sequence.
 Time-In.
 
 TC-63 (finished) Intern Attempt lunch-out Reject the invalid sequence
-after already and flag it for r eview.
+after already and flag it for review.
 recording  
  afternoon  
  Time-In.
@@ -872,14 +873,14 @@ TC-114 (finished) System Intern misses Flag missing
 lunch-in but records lunch-in; do not
 afternoon Time-Out. fabricate a record.
 
-TC-115 Admin Review a report that Do not infer
+TC-115 (finished) Admin Review a report that Do not infer
 an intern left campus continuous presence
 during working hours. from Time-In/Time-Out
 alone; follow
 approved verification
 procedure.
 
-TC-116 Admin Intern has approved Reflect the approved
+TC-116 (finished) Admin Intern has approved Reflect the approved
 leave or excuse. status and retain
 approval evidence.
 
@@ -984,7 +985,7 @@ TC-135 System Record attendance Handle the year
 on December 31. transition
 correctly.
 
-TC-136 Admin Sort records Sort
+TC-136 (finished) Admin Sort records Sort
 across different chronologically
 months. using actual date
 values.
@@ -1255,7 +1256,7 @@ scan already instead of silently
 exists for the double-counting.
 same event.
 
-TC-176 System Intern has an Apply the approved
+TC-176 (finished) System Intern has an Apply the approved
 approved leave, status and do not
 holiday, or incorrectly flag an
 non-working day. ordinary absence.
@@ -1410,9 +1411,9 @@ Defect / Issue Reference
 -->
 
 - [ ] All approved changes have been implemented.
-- [ ] DTR remarks and ID numbers display correctly.
+- [x] DTR remarks and ID numbers display correctly. (finished)
 - [ ] Scanner remains available and scheduled refresh recovers safely.
-- [ ] Tables support consistent sorting and pagination.
+- [x] Tables support consistent sorting and pagination. (finished)
 - [ ] All critical and high-priority tests pass.
 - [ ] Failed tests have documented fixes and successful retests.
 - [ ] DSWD OJT Supervisor / Project Owner has approved final deployment.
@@ -1486,7 +1487,7 @@ Interns may submit a correction request when they notice that their recorded DTR
 9. The administrator chooses one of the following:
    - **Approve:** The administrator manually corrects the official time-in or time-out record.
    - **Reject:** The administrator records a reason for rejection. The official DTR remains unchanged.
-   - **Return for Clarification:** The administrator asks the intern to provide more information. The request remains unresolved until the intern responin
+   - **Return for Clarification:** The administrator asks the intern to provide more information. The request remains unresolved until the intern responds.
 10. After approval, the system saves the corrected DTR value and an audit entry showing the original value, new value, reason, administrator, and approval date/time.
 11. The intern can view the final request status and the updated DTR record.
 

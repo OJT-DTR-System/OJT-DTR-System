@@ -149,8 +149,7 @@ it('rejects overwriting an already captured photo and rejects expired capture wi
         ->assertUnprocessable();
 });
 
-it('records missing photo fallback (TC-168) and blocks visually verifying a missing photo', function (): void {
-    $admin = createPhotoTestAdmin();
+it('records missing photo fallback (TC-168) without altering the attendance scan', function (): void {
     [, $profile] = createPhotoTestIntern();
     $scan = createRecentQrScan($profile);
     $kioskCode = app(ScannerKioskService::class)->getKioskCode();
@@ -164,9 +163,11 @@ it('records missing photo fallback (TC-168) and blocks visually verifying a miss
         ->assertJsonPath('data.photo_status', 'missing')
         ->assertJsonPath('data.has_photo', false);
 
-    Sanctum::actingAs($admin);
-    $this->postJson("/api/v1/admin/attendance/photos/{$scan->id}/verify")
-        ->assertUnprocessable();
+    $this->assertDatabaseHas('attendance_scan_photos', [
+        'attendance_scan_id' => $scan->id,
+        'status' => ScanPhotoStatus::Missing->value,
+        'review_note' => 'Camera frame unavailable',
+    ]);
 });
 
 it('restricts private scan photo image streaming to admins only (TC-169)', function (): void {
@@ -197,7 +198,7 @@ it('restricts private scan photo image streaming to admins only (TC-169)', funct
         ->assertOk();
 });
 
-it('filters admin scan photos and supports visual verification & flagging without altering attendance status (TC-140, TC-147)', function (): void {
+it('filters admin scan photos and supports flagging without altering attendance status (TC-140, TC-147)', function (): void {
     Storage::fake('local');
     $admin = createPhotoTestAdmin();
     [, $maria] = createPhotoTestIntern('OJT-2026-0201', 'Maria', 'Clara');
@@ -228,29 +229,18 @@ it('filters admin scan photos and supports visual verification & flagging withou
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.scan_id', $juanScan->id);
 
-    // Visually verify Maria's photo -> attendance_days.status stays Present & audit log written
-    $this->postJson("/api/v1/admin/attendance/photos/{$mariaScan->id}/verify")
-        ->assertOk()
-        ->assertJsonPath('data.verified_by_name', 'Admin Reviewer')
-        ->assertJsonPath('data.attendance_status', 'present');
-
-    expect($mariaScan->attendanceDay->fresh()->status)->toBe(AttendanceStatus::Present);
-
-    // Flag for identity review with note -> attendance_days.status still stays Present
+    // Flag for identity review with note -> attendance_days.status stays Present
     $this->postJson("/api/v1/admin/attendance/photos/{$mariaScan->id}/flag", [
         'flagged' => true,
         'review_note' => 'Verify face angle with supervisor',
     ])
         ->assertOk()
         ->assertJsonPath('data.flagged_for_review', true)
-        ->assertJsonPath('data.review_note', 'Verify face angle with supervisor');
+        ->assertJsonPath('data.review_note', 'Verify face angle with supervisor')
+        ->assertJsonPath('data.attendance_status', 'present');
 
     expect($mariaScan->attendanceDay->fresh()->status)->toBe(AttendanceStatus::Present);
 
-    $this->assertDatabaseHas('audit_logs', [
-        'action' => 'attendance.photo_verified',
-        'user_id' => $admin->id,
-    ]);
     $this->assertDatabaseHas('audit_logs', [
         'action' => 'attendance.photo_flagged',
         'user_id' => $admin->id,

@@ -73,9 +73,11 @@ function renderPopover(role: UserRole = "admin") {
             <Route path="/admin" element={<div>Admin Home</div>} />
             <Route path="/admin/registrations" element={<div>Registrations Route</div>} />
             <Route path="/admin/attendance" element={<div>Admin Attendance Route</div>} />
+            <Route path="/admin/notifications" element={<div>Admin Notifications Page</div>} />
             <Route path="/intern" element={<div>Intern Home</div>} />
             <Route path="/intern/dtr" element={<div>Intern DTR Route</div>} />
             <Route path="/intern/profile" element={<div>Intern Profile Route</div>} />
+            <Route path="/intern/notifications" element={<div>Intern Notifications Page</div>} />
           </Routes>
         </MemoryRouter>
       </ToastProvider>
@@ -240,5 +242,23 @@ describe("NotificationsPopover", () => {
     await waitFor(() => {
       expect(screen.getByText("2 new notifications")).toBeInTheDocument();
     });
+  });
+
+  it("navigates to dedicated notifications page when View all notifications is clicked", async () => {
+    const user = userEvent.setup();
+    mockedApi.list.mockResolvedValue({ unread_count: 0, data: [] });
+
+    renderPopover("admin");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Notifications" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "View all notifications" }),
+    );
+
+    expect(
+      await screen.findByText("Admin Notifications Page"),
+    ).toBeInTheDocument();
   });
 });

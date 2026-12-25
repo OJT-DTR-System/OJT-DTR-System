@@ -69,6 +69,11 @@ const STATUS_STYLES: Record<
     pill: 'bg-[var(--status-danger)]/10 text-[color-mix(in_srgb,var(--status-danger)_75%,var(--dswd-navy))] border-[var(--status-danger)]/25',
     dot: 'bg-[var(--status-danger)]',
   },
+  excused: {
+    label: 'Excused',
+    pill: 'bg-sky-500/12 text-sky-800 border-sky-500/30',
+    dot: 'bg-sky-500',
+  },
 }
 
 interface StatusBadgeProps {

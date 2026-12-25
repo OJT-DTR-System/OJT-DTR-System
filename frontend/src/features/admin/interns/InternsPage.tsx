@@ -66,7 +66,7 @@ export function InternsPage() {
       officeIds.length > 0,
   )
 
-  const [perPage, setPerPage] = useState(15)
+  const [perPage, setPerPage] = useState(10)
 
   const queryParams = {
     search: debouncedSearch || undefined,

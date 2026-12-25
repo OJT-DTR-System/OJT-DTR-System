@@ -278,3 +278,48 @@ it('runs notifications:test artisan command in testing environment for admin and
 
     expect($internUser->unreadNotifications()->count())->toBe(1);
 });
+
+it('supports paginated and unread-filtered notification listing for admin and intern', function (): void {
+    $admin = User::factory()->admin()->create();
+    $office = Office::factory()->create();
+    [$internUser] = createActiveInternWithSchedule($office, 'page.intern@example.com');
+
+    $this->artisan('notifications:test', [
+        'role' => 'admin',
+        '--type' => 'correction_request_submitted',
+        '--count' => 3,
+    ])->assertSuccessful();
+
+    // Mark 1 of the 3 admin notifications read.
+    $admin->notifications()->latest()->first()->markAsRead();
+
+    Sanctum::actingAs($admin, ['admin:full']);
+    $this->getJson('/api/v1/admin/notifications?page=1&per_page=2')
+        ->assertOk()
+        ->assertJsonPath('unread_count', 2)
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('meta.current_page', 1)
+        ->assertJsonPath('meta.last_page', 2)
+        ->assertJsonPath('meta.total', 3);
+
+    $this->getJson('/api/v1/admin/notifications?page=1&per_page=2&filter=unread')
+        ->assertOk()
+        ->assertJsonPath('unread_count', 2)
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('meta.total', 2);
+
+    // Verify intern paginated endpoint too.
+    $this->artisan('notifications:test', [
+        'role' => 'intern',
+        '--type' => 'qr_status_changed',
+        '--count' => 2,
+    ])->assertSuccessful();
+
+    Sanctum::actingAs($internUser, ['session:web']);
+    $this->getJson('/api/v1/intern/me/notifications?page=1&per_page=1&filter=unread')
+        ->assertOk()
+        ->assertJsonPath('unread_count', 2)
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('meta.last_page', 2)
+        ->assertJsonPath('meta.total', 2);
+});

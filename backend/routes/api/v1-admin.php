@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\HolidayController;
 use App\Http\Controllers\Api\V1\Admin\IdTemplateController;
 use App\Http\Controllers\Api\V1\Admin\InternController;
+use App\Http\Controllers\Api\V1\Admin\LeaveRequestController;
 use App\Http\Controllers\Api\V1\Admin\NotificationController;
 use App\Http\Controllers\Api\V1\Admin\OfficeController;
 use App\Http\Controllers\Api\V1\Admin\QrCodeController;
@@ -56,17 +57,18 @@ Route::prefix('admin')
         Route::get('/attendance/missing', [AttendanceController::class, 'missing']);
         Route::get('/attendance/photos', [ScanPhotoController::class, 'index']);
         Route::get('/attendance/photos/{scan}/image', [ScanPhotoController::class, 'image']);
-        Route::post('/attendance/photos/{scan}/verify', [ScanPhotoController::class, 'verify']);
         Route::post('/attendance/photos/{scan}/flag', [ScanPhotoController::class, 'flag']);
         Route::post('/attendance/manual', [AttendanceController::class, 'storeManual']);
         Route::post('/attendance/import-logbook', [AttendanceController::class, 'importLogbook']);
         Route::get('/attendance/correction-requests', [CorrectionRequestController::class, 'index']);
+        Route::post('/attendance/correction-requests/bulk-approve', [CorrectionRequestController::class, 'bulkApprove']);
         Route::post('/attendance/correction-requests/{correctionRequest}/approve', [CorrectionRequestController::class, 'approve']);
         Route::post('/attendance/correction-requests/{correctionRequest}/reject', [CorrectionRequestController::class, 'reject']);
         Route::post('/attendance/{scan}/correct', [AttendanceController::class, 'correct']);
 
         Route::get('/schedules', [ScheduleController::class, 'index']);
         Route::post('/schedules', [ScheduleController::class, 'store']);
+        Route::patch('/schedules/{schedule}', [ScheduleController::class, 'update']);
 
         Route::get('/arrangements', [ArrangementController::class, 'index']);
         Route::post('/arrangements', [ArrangementController::class, 'store']);
@@ -101,8 +103,8 @@ Route::prefix('admin')
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
 
         // Leave / excused absence requests.
-        Route::get('/leave-requests', [\App\Http\Controllers\Api\V1\Admin\LeaveRequestController::class, 'index']);
-        Route::post('/leave-requests/{leaveRequest}/approve', [\App\Http\Controllers\Api\V1\Admin\LeaveRequestController::class, 'approve']);
-        Route::post('/leave-requests/{leaveRequest}/reject', [\App\Http\Controllers\Api\V1\Admin\LeaveRequestController::class, 'reject']);
-        Route::get('/leave-requests/{leaveRequest}/document', [\App\Http\Controllers\Api\V1\Admin\LeaveRequestController::class, 'document']);
+        Route::get('/leave-requests', [LeaveRequestController::class, 'index']);
+        Route::post('/leave-requests/{leaveRequest}/approve', [LeaveRequestController::class, 'approve']);
+        Route::post('/leave-requests/{leaveRequest}/reject', [LeaveRequestController::class, 'reject']);
+        Route::get('/leave-requests/{leaveRequest}/document', [LeaveRequestController::class, 'document']);
     });

@@ -77,6 +77,15 @@ function toneForResultState(state: ScanResultState): FeedbackTone {
   return "error";
 }
 
+/* Format remaining cooldown seconds into a compact wait label (e.g., "1m 30s", "2 min", "45 sec") */
+function formatRetryWait(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  if (mins > 0 && secs > 0) return `${mins}m ${secs}s`;
+  if (mins > 0) return `${mins} min`;
+  return `${secs} sec`;
+}
+
 /* Check whether a keyboard event originates from a focused interactive control */
 function isInteractiveTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -972,11 +981,9 @@ export function ScannerPage({
                     <p className="mt-4 w-full rounded-xl border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/12 px-4 py-3 text-xs font-medium leading-relaxed text-[var(--kiosk-warning-text)] 2xl:text-sm">
                       {status.result.retry_after_seconds &&
                       status.result.retry_after_seconds > 0
-                        ? `${status.result.session_label} already recorded. Please wait ${
-                            status.result.retry_after_seconds >= 60
-                              ? `${Math.ceil(status.result.retry_after_seconds / 60)} min`
-                              : `${status.result.retry_after_seconds} sec`
-                          } before scanning again.`
+                        ? status.result.session === "morning_out"
+                          ? `AM Out just recorded. Wait ${formatRetryWait(status.result.retry_after_seconds)} before PM Time In.`
+                          : `${status.result.session_label} already recorded. Please wait ${formatRetryWait(status.result.retry_after_seconds)} before scanning again.`
                         : `${status.result.session_label} already recorded today.`}
                     </p>
                   )}

@@ -14,8 +14,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'photo_path',
     'status',
     'captured_at',
-    'verified_at',
-    'verified_by',
     'flagged_for_review',
     'review_note',
 ])]
@@ -29,7 +27,6 @@ class AttendanceScanPhoto extends Model
         return [
             'status' => ScanPhotoStatus::class,
             'captured_at' => 'datetime',
-            'verified_at' => 'datetime',
             'flagged_for_review' => 'boolean',
         ];
     }
@@ -40,13 +37,5 @@ class AttendanceScanPhoto extends Model
     public function scan(): BelongsTo
     {
         return $this->belongsTo(AttendanceScan::class, 'attendance_scan_id');
-    }
-
-    /**
-     * @return BelongsTo<User, $this>
-     */
-    public function verifier(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'verified_by');
     }
 }

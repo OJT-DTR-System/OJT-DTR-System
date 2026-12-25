@@ -15,6 +15,7 @@ use App\Notifications\AttendanceFlaggedNotification;
 use App\Notifications\NewInternRegistrationNotification;
 use App\Notifications\SystemNotification;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Notification;
@@ -191,6 +192,27 @@ class NotificationService
                 ->latest()
                 ->limit($clampedLimit)
                 ->get(),
+        ];
+    }
+
+    /**
+     * Fetch a user's unread badge count alongside a paginated list of notifications (with optional unread filter).
+     *
+     * @return array{unread_count: int, paginator: LengthAwarePaginator<int, DatabaseNotification>}
+     */
+    public function paginateForUser(User $user, int $perPage = 15, ?string $filter = null): array
+    {
+        $clampedPerPage = max(1, min($perPage, 50));
+
+        $query = $user->notifications()->latest();
+
+        if ($filter === 'unread') {
+            $query->whereNull('read_at');
+        }
+
+        return [
+            'unread_count' => $user->unreadNotifications()->count(),
+            'paginator' => $query->paginate($clampedPerPage),
         ];
     }
 

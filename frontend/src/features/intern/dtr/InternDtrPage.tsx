@@ -11,7 +11,7 @@ import {
 import { useMemo, useState } from 'react'
 import { useAuth } from '@/app/providers/AuthProvider'
 import { DtrTable, type DtrSortKey } from '@/components/attendance/DtrTable'
-import { buildPageNumbers, paginateItems } from '@/components/common/DataTable'
+import { paginateItems } from '@/components/common/DataTable'
 import { EmptyState } from '@/components/common/EmptyState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -40,7 +40,7 @@ const CORRECTION_SESSION_LABELS: Record<AttendanceSessionType, string> = {
 
 const CORRECTION_STATUS_BADGE: Record<CorrectionRequestStatus, { label: string; className: string }> = {
   pending: {
-    label: 'Pending – For In-Person Verification',
+    label: 'Pending Admin Review',
     className: 'bg-amber-100 text-amber-800 hover:bg-amber-100',
   },
   approved: {
@@ -497,18 +497,26 @@ export function InternDtrPage() {
               sortDirection={sortState?.direction ?? 'asc'}
               onSort={handleSort}
               pendingSlots={pendingSlots}
-              onSelectSlot={({ workDate, session, slot }) => {
+              onSelectSlot={({ workDate, session, slot, record }) => {
                 setRequestPrefill({
                   workDate,
                   scanType: session,
                   currentTimeDisplay: slot?.recorded_time ?? null,
                   hasExistingScan: slot !== null,
+                  record,
+                })
+                setRequestDialogOpen(true)
+              }}
+              onRequestCorrection={(record) => {
+                setRequestPrefill({
+                  workDate: record.work_date,
+                  record,
                 })
                 setRequestDialogOpen(true)
               }}
             />
 
-            {/* Consistent Show Entries & page-number pagination footer */}
+            {/* Consistent Show Entries & compact pagination footer */}
             {!validationError && !dtrQuery.isPending && pagedRecords.meta.total > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/20 px-4 py-2 text-xs text-muted-foreground sm:px-5">
                 <div className="flex flex-wrap items-center gap-3">
@@ -547,7 +555,7 @@ export function InternDtrPage() {
                 </div>
 
                 {pagedRecords.meta.last_page > 1 && (
-                  <nav aria-label="DTR pagination" className="flex items-center gap-1">
+                  <nav aria-label="DTR pagination" className="flex items-center gap-1.5">
                     <Button
                       type="button"
                       variant="outline"
@@ -559,39 +567,9 @@ export function InternDtrPage() {
                       <ChevronLeft className="size-3.5" aria-hidden="true" />
                       Prev
                     </Button>
-                    {buildPageNumbers(
-                      pagedRecords.meta.current_page,
-                      pagedRecords.meta.last_page,
-                    ).map((entry, idx) =>
-                      entry === 'ellipsis' ? (
-                        <span
-                          key={`ellipsis-${idx}`}
-                          aria-hidden="true"
-                          className="px-1 text-xs text-muted-foreground"
-                        >
-                          …
-                        </span>
-                      ) : (
-                        <Button
-                          key={entry}
-                          type="button"
-                          variant={
-                            entry === pagedRecords.meta.current_page
-                              ? 'default'
-                              : 'outline'
-                          }
-                          size="xs"
-                          aria-label={`Page ${entry}`}
-                          aria-current={
-                            entry === pagedRecords.meta.current_page ? 'page' : undefined
-                          }
-                          onClick={() => setPage(entry)}
-                          className="min-w-6 cursor-pointer px-1.5 tabular-nums disabled:cursor-not-allowed"
-                        >
-                          {entry}
-                        </Button>
-                      ),
-                    )}
+                    <span className="px-1.5 text-xs tabular-nums text-foreground">
+                      {pagedRecords.meta.current_page} / {pagedRecords.meta.last_page}
+                    </span>
                     <Button
                       type="button"
                       variant="outline"
@@ -703,6 +681,7 @@ export function InternDtrPage() {
       <SubmitCorrectionRequestDialog
         open={requestDialogOpen}
         prefill={requestPrefill}
+        pendingSlots={pendingSlots}
         onClose={() => {
           setRequestDialogOpen(false)
           setRequestPrefill(null)
@@ -710,7 +689,7 @@ export function InternDtrPage() {
         onSubmitted={(created) =>
           setRequestNotice(
             created?.reference_number
-              ? `Correction request ${created.reference_number} submitted (Pending – For In-Person Verification).`
+              ? `Correction request ${created.reference_number} submitted (Pending Admin Review).`
               : 'Correction request submitted for Admin review.',
           )
         }

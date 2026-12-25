@@ -8,7 +8,6 @@ import type { AdminScanPhotoItem } from '@/types/attendance'
 vi.mock('@/lib/api/endpoints/scanPhotos', () => ({
   scanPhotosApi: {
     fetchImageBlob: vi.fn(),
-    verify: vi.fn(),
     flag: vi.fn(),
     list: vi.fn(),
   },
@@ -33,8 +32,6 @@ const mockCapturedItem: AdminScanPhotoItem = {
   has_photo: true,
   captured_at: '2026-12-20T08:00:03+08:00',
   captured_time: '8:00 AM',
-  verified_at: null,
-  verified_by_name: null,
   flagged_for_review: false,
   review_note: null,
 }
@@ -56,17 +53,17 @@ describe('ScanPhotoModal', () => {
     vi.unstubAllGlobals()
   })
 
-  it('loads private photo blob and allows marking as visually verified without changing attendance', async () => {
+  it('loads private photo blob and allows flagging for identity review without verify clutter', async () => {
     const user = userEvent.setup()
     vi.mocked(scanPhotosApi.fetchImageBlob).mockResolvedValue(
       new Blob(['fake-jpeg'], { type: 'image/jpeg' }),
     )
-    const verifiedItem: AdminScanPhotoItem = {
+    const flaggedItem: AdminScanPhotoItem = {
       ...mockCapturedItem,
-      verified_at: '2026-12-20T08:05:00+08:00',
-      verified_by_name: 'Admin Reviewer',
+      flagged_for_review: true,
+      review_note: 'Possible mismatch',
     }
-    vi.mocked(scanPhotosApi.verify).mockResolvedValue(verifiedItem)
+    vi.mocked(scanPhotosApi.flag).mockResolvedValue(flaggedItem)
     const onUpdated = vi.fn()
 
     const { unmount } = render(
@@ -82,21 +79,27 @@ describe('ScanPhotoModal', () => {
       'src',
       'blob:mock-scan-photo',
     )
+    expect(screen.queryByRole('button', { name: /Mark as Visually Verified/i })).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /Mark as Visually Verified/i }))
+    await user.click(screen.getByRole('button', { name: /Flag for Identity Review/i }))
+    await user.type(screen.getByLabelText(/Identity Review Note/i), 'Possible mismatch')
+    await user.click(screen.getByRole('button', { name: /Confirm Flag for Review/i }))
 
     await waitFor(() => {
-      expect(scanPhotosApi.verify).toHaveBeenCalledWith(42)
-      expect(onUpdated).toHaveBeenCalledWith(verifiedItem)
+      expect(scanPhotosApi.flag).toHaveBeenCalledWith(42, {
+        flagged: true,
+        review_note: 'Possible mismatch',
+      })
+      expect(onUpdated).toHaveBeenCalledWith(flaggedItem)
     })
 
-    expect(screen.getByText(/Verified Visually by Admin Reviewer/i)).toBeInTheDocument()
+    expect(screen.getByText(/Flagged for Identity Review/i)).toBeInTheDocument()
 
     unmount()
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-scan-photo')
   })
 
-  it('shows Photo Missing state and disables visual verification when no photo exists', () => {
+  it('shows Photo Missing state and skips fetching blob when no photo exists', () => {
     const missingItem: AdminScanPhotoItem = {
       ...mockCapturedItem,
       photo_status: 'missing',
@@ -106,9 +109,6 @@ describe('ScanPhotoModal', () => {
     render(<ScanPhotoModal open item={missingItem} onClose={vi.fn()} />)
 
     expect(screen.getAllByText(/Photo Missing/i).length).toBeGreaterThan(0)
-    expect(
-      screen.getByRole('button', { name: /Mark as Visually Verified/i }),
-    ).toBeDisabled()
     expect(scanPhotosApi.fetchImageBlob).not.toHaveBeenCalled()
   })
 })

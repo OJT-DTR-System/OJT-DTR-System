@@ -119,18 +119,19 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
-function renderAttendancePage() {
+function renderAttendancePage(initialEntry = '/admin/attendance') {
   setAuthToken('admin-token')
   const memoryRouter = createMemoryRouter(appRoutes, {
-    initialEntries: ['/admin/attendance'],
+    initialEntries: [initialEntry],
   })
-  return render(
+  const view = render(
     <QueryProvider>
       <AuthProvider>
         <RouterProvider router={memoryRouter} />
       </AuthProvider>
     </QueryProvider>,
   )
+  return { ...view, router: memoryRouter }
 }
 
 describe('AttendancePage', () => {
@@ -205,20 +206,23 @@ describe('AttendancePage', () => {
 
     renderAttendancePage()
 
-    // Attendance records table renders intern, time slot, and Incomplete status badge
+    // Attendance records table renders compact AM/PM headers, intern, time slot, and Incomplete status badge
     expect(await screen.findByText('Juan Dela Cruz')).toBeInTheDocument()
     const recordsTable = screen.getByRole('table')
+    expect(within(recordsTable).getByText('AM In')).toBeInTheDocument()
+    expect(within(recordsTable).getByText('PM Out')).toBeInTheDocument()
     expect(within(recordsTable).getByText('8:25 AM')).toBeInTheDocument()
     expect(within(recordsTable).getByText('Incomplete')).toBeInTheDocument()
 
-    // Toggle Incomplete only filter and verify query parameter is sent
-    await user.click(screen.getByLabelText(/Incomplete only/i))
+    // Redundant "Incomplete only" checkbox is removed; filtering via Status dropdown sends status=incomplete
+    expect(screen.queryByLabelText(/Incomplete only/i)).toBeNull()
+    await user.selectOptions(screen.getByLabelText(/Filter by status/i), 'incomplete')
     await waitFor(() => {
-      expect(fetchedUrls.some((entry) => entry.includes('incomplete_only=true'))).toBe(true)
+      expect(fetchedUrls.some((entry) => entry.includes('status=incomplete'))).toBe(true)
     })
 
-    // Open Per-Intern Daily View and inspect scan slots + audit history
-    await user.click(screen.getByRole('button', { name: /View Day/i }))
+    // Clicking a table row opens Per-Intern Daily View directly
+    await user.click(within(recordsTable).getByText('Juan Dela Cruz'))
     const dailyDialog = await screen.findByRole('dialog', { name: /Juan Dela Cruz/i })
     expect(within(dailyDialog).getByText(/Effective Session Slots/i)).toBeInTheDocument()
     expect(within(dailyDialog).getByText(/Audit \/ Scan History \(1\)/i)).toBeInTheDocument()
@@ -301,8 +305,8 @@ describe('AttendancePage', () => {
 
     renderAttendancePage()
 
-    // Switch to Missing / Incomplete tab
-    await user.click(await screen.findByRole('tab', { name: /Missing \/ Incomplete/i }))
+    // Switch to Missing / Incomplete view via view switcher dropdown
+    await user.selectOptions(await screen.findByLabelText(/Attendance view/i), 'missing')
     expect(await screen.findByText('Juan Dela Cruz')).toBeInTheDocument()
     expect(screen.getByText('Morning Time-Out')).toBeInTheDocument()
     expect(screen.getByText('Afternoon Time-In')).toBeInTheDocument()
@@ -403,8 +407,8 @@ describe('AttendancePage', () => {
 
     renderAttendancePage()
 
-    // Switch to Half-Day & Special Duty tab
-    await user.click(await screen.findByRole('tab', { name: /Half-Day & Special Duty/i }))
+    // Switch to Half-Day & Special Duty view via view switcher dropdown
+    await user.selectOptions(await screen.findByLabelText(/Attendance view/i), 'arrangements')
     expect(await screen.findByText(/No special duty schedules yet/i)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Set Half-Day \/ Special Duty/i }))
@@ -515,10 +519,17 @@ describe('AttendancePage', () => {
         reviewer: null,
         reviewed_at: null,
         applied_attendance_day_id: null,
+        day_summary: {
+          morning_in: '7:55 AM',
+          morning_out: '12:00 PM',
+          afternoon_in: '1:00 PM',
+          afternoon_out: '1:05 PM',
+        },
         created_at: '2026-12-18T18:10:00+08:00',
       },
     ]
     const approvedPayloads: Array<{ recorded_time?: string; admin_notes?: string }> = []
+    const bulkApprovedPayloads: Array<{ ids: number[] }> = []
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString()
@@ -526,6 +537,14 @@ describe('AttendancePage', () => {
 
       if (url.endsWith('/auth/me')) {
         return jsonResponse({ data: adminUser })
+      }
+      if (url.includes('/admin/attendance/correction-requests/bulk-approve') && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { ids: number[] }
+        bulkApprovedPayloads.push(body)
+        requests = []
+        return jsonResponse({
+          data: { approved_count: body.ids.length, skipped_ids: [], items: [] },
+        })
       }
       if (url.includes('/admin/attendance/correction-requests/501/approve') && method === 'POST') {
         const body = JSON.parse(String(init?.body ?? '{}')) as {
@@ -561,12 +580,40 @@ describe('AttendancePage', () => {
       return jsonResponse({ message: 'Not found' }, 404)
     })
 
-    renderAttendancePage()
+    const { router } = renderAttendancePage()
 
-    await user.click(await screen.findByRole('tab', { name: /Correction Requests/i }))
+    // Correction Requests is a standalone toggle button, not an option in the Attendance view dropdown,
+    // and the search bar sits on the left before the view switcher controls
+    const searchInput = await screen.findByLabelText(/Search attendance records/i)
+    const viewSelect = screen.getByLabelText(/Attendance view/i)
+    expect(
+      Boolean(
+        searchInput.compareDocumentPosition(viewSelect) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true)
+    expect(within(viewSelect).queryByRole('option', { name: /Correction Requests/i })).toBeNull()
+
+    const correctionsButton = screen.getByRole('button', { name: /Correction Requests/i })
+    expect(correctionsButton).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(correctionsButton)
+    expect(correctionsButton).toHaveAttribute('aria-pressed', 'true')
+    expect(router.state.location.search).toBe('?view=corrections')
     expect(await screen.findByText('Accidental early scan after lunch.')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /^Approve$/i }))
+    // Changing correction status reveals Clear button and resets filters back to pending
+    const correctionStatusSelect = screen.getByLabelText(/Filter correction requests by status/i)
+    await user.selectOptions(correctionStatusSelect, 'approved')
+    const clearButton = screen.getByRole('button', { name: /^Clear$/i })
+    await user.click(clearButton)
+    expect(correctionStatusSelect).toHaveValue('pending')
+
+    // Inline 4-slot day summary is rendered without switching tabs
+    expect(screen.getByText('AM In: 7:55 AM')).toBeInTheDocument()
+
+    // Edit time and approve opens modal with custom time & notes
+    await user.click(screen.getByRole('button', { name: /Edit time and approve/i }))
     const dialog = await screen.findByRole('dialog', { name: /Approve Correction Request/i })
     await user.type(
       within(dialog).getByLabelText(/Admin Notes/i),
@@ -579,5 +626,167 @@ describe('AttendancePage', () => {
     })
     expect(approvedPayloads[0].recorded_time).toBe('18:00')
     expect(approvedPayloads[0].admin_notes).toBe('Verified with logbook.')
+
+    // Selecting Attendance Records from the dropdown switches back out of Correction Requests and clears ?view
+    await user.selectOptions(viewSelect, 'records')
+    expect(correctionsButton).toHaveAttribute('aria-pressed', 'false')
+    expect(viewSelect).toHaveValue('records')
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('supports 1-click quick approve and checkbox bulk approve on Correction Requests', async () => {
+    const user = userEvent.setup()
+    let requests = [
+      {
+        id: 601,
+        reference_number: 'CR-2026-0601',
+        intern_profile_id: 202,
+        intern: {
+          id: 202,
+          intern_code: 'OJT-2026-0002',
+          full_name: 'Juan Dela Cruz',
+        },
+        work_date: '2026-12-18',
+        scan_type: 'morning_out',
+        scan_type_label: 'Morning Time Out',
+        request_type: 'add',
+        current_time: null,
+        current_time_display: null,
+        requested_time: '12:00',
+        requested_time_display: '12:00 PM',
+        reason: 'Missed morning out scan.',
+        status: 'pending',
+        admin_notes: null,
+        reviewed_by: null,
+        reviewer: null,
+        reviewed_at: null,
+        applied_attendance_day_id: null,
+        day_summary: {
+          morning_in: '7:55 AM',
+          morning_out: null,
+          afternoon_in: '1:00 PM',
+          afternoon_out: '6:00 PM',
+        },
+        created_at: '2026-12-18T18:10:00+08:00',
+      },
+      {
+        id: 602,
+        reference_number: 'CR-2026-0602',
+        intern_profile_id: 203,
+        intern: {
+          id: 203,
+          intern_code: 'OJT-2026-0003',
+          full_name: 'Maria Santos',
+        },
+        work_date: '2026-12-18',
+        scan_type: 'afternoon_out',
+        scan_type_label: 'Afternoon Time Out',
+        request_type: 'add',
+        current_time: null,
+        current_time_display: null,
+        requested_time: '18:00',
+        requested_time_display: '6:00 PM',
+        reason: 'Scanner offline at 6 PM.',
+        status: 'pending',
+        admin_notes: null,
+        reviewed_by: null,
+        reviewer: null,
+        reviewed_at: null,
+        applied_attendance_day_id: null,
+        day_summary: null,
+        created_at: '2026-12-18T18:15:00+08:00',
+      },
+    ]
+    const quickApprovedIds: number[] = []
+    const bulkApprovedIds: number[][] = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      const method = init?.method ?? 'GET'
+      if (url.endsWith('/auth/me')) return jsonResponse({ data: adminUser })
+      if (url.includes('/admin/attendance/correction-requests/601/approve') && method === 'POST') {
+        quickApprovedIds.push(601)
+        requests = requests.filter((r) => r.id !== 601)
+        return jsonResponse({ data: { id: 601, status: 'approved' } })
+      }
+      if (url.includes('/admin/attendance/correction-requests/bulk-approve') && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { ids: number[] }
+        bulkApprovedIds.push(body.ids)
+        requests = requests.filter((r) => !body.ids.includes(r.id))
+        return jsonResponse({
+          data: { approved_count: body.ids.length, skipped_ids: [], items: [] },
+        })
+      }
+      if (url.includes('/admin/attendance/correction-requests') && method === 'GET') {
+        return jsonResponse({
+          data: requests,
+          meta: {
+            current_page: 1,
+            from: requests.length ? 1 : null,
+            last_page: 1,
+            per_page: 15,
+            to: requests.length || null,
+            total: requests.length,
+          },
+        })
+      }
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderAttendancePage('/admin/attendance?view=corrections')
+    expect(await screen.findByText('Missed morning out scan.')).toBeInTheDocument()
+
+    // 1-click quick approve fires immediately without opening a dialog
+    const approveButtons = screen.getAllByRole('button', { name: /^Approve$/i })
+    await user.click(approveButtons[0])
+    await waitFor(() => {
+      expect(quickApprovedIds).toEqual([601])
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Select remaining pending request and bulk approve
+    await user.click(screen.getByLabelText(/Select correction request CR-2026-0602/i))
+    await user.click(screen.getByRole('button', { name: /Approve Selected \(1\)/i }))
+    await waitFor(() => {
+      expect(bulkApprovedIds).toEqual([[602]])
+    })
+  })
+
+  it('deep-links directly to ?view=corrections and opens secondary actions via More menu', async () => {
+    const user = userEvent.setup()
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      const method = init?.method ?? 'GET'
+
+      if (url.endsWith('/auth/me')) {
+        return jsonResponse({ data: adminUser })
+      }
+      if (url.includes('/admin/attendance/correction-requests') && method === 'GET') {
+        return jsonResponse({
+          data: [],
+          pending_count: 0,
+          meta: { current_page: 1, from: null, last_page: 1, per_page: 10, to: null, total: 0 },
+        })
+      }
+      if (url.includes('/admin/interns')) {
+        return jsonResponse({
+          data: [activeIntern],
+          meta: { current_page: 1, from: 1, last_page: 1, per_page: 100, to: 1, total: 1 },
+        })
+      }
+      return jsonResponse({ message: 'Not found' }, 404)
+    })
+
+    renderAttendancePage('/admin/attendance?view=corrections')
+
+    const correctionsButton = await screen.findByRole('button', { name: /Correction Requests/i })
+    expect(correctionsButton).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: /Correction Requests/i })).toBeInTheDocument()
+
+    // Open More dropdown and launch Half-Day / Special Duty dialog
+    await user.click(screen.getByRole('button', { name: /More attendance actions/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /Half-Day \/ Special Duty/i }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 })

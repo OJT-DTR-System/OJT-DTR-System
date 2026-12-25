@@ -121,18 +121,24 @@ export function OfficesPage() {
       {
         key: 'name',
         header: 'Office / Division',
+        sortable: true,
+        sortValue: (office) => office.name,
         className: 'font-medium text-foreground',
         render: (office) => office.name,
       },
       {
         key: 'interns_count',
         header: 'Assigned Interns',
+        sortable: true,
+        sortValue: (office) => office.interns_count ?? 0,
         className: 'whitespace-nowrap tabular-nums text-muted-foreground',
         render: (office) => office.interns_count ?? 0,
       },
       {
         key: 'status',
         header: 'Status',
+        sortable: true,
+        sortValue: (office) => (office.is_active ? 1 : 0),
         className: 'whitespace-nowrap',
         render: (office) => (
           <Badge variant={office.is_active ? 'default' : 'secondary'}>
@@ -197,12 +203,15 @@ export function OfficesPage() {
 
   return (
     <div className="flex flex-col gap-3 sm:h-[calc(100dvh-5.5rem)]">
+      {/* Page header with shortened description aligned alongside Add Office action */}
       <div className="shrink-0">
         <PageHeader
+          className="items-center"
           title="Offices & Divisions"
-          description="Manage DSWD Region 10 offices available during intern registration. Deactivating an office hides it from new registrations while preserving existing intern assignments."
+          description="Manage DSWD Region 10 offices available for intern registration."
           actions={
             <Button
+              type="button"
               size="sm"
               className="cursor-pointer"
               onClick={() => {

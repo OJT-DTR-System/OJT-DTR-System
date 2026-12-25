@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { Pencil, X } from 'lucide-react'
 import { useEffect, useId, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,10 +27,16 @@ export interface ViewScheduleDetailsProps {
   schedule: WorkSchedule | null
   isCurrent: boolean
   onClose: () => void
+  onEdit?: (schedule: WorkSchedule) => void
 }
 
 /* Read-only modal showing full attendance windows, rules, and creation metadata */
-export function ViewScheduleDetails({ schedule, isCurrent, onClose }: ViewScheduleDetailsProps) {
+export function ViewScheduleDetails({
+  schedule,
+  isCurrent,
+  onClose,
+  onEdit,
+}: ViewScheduleDetailsProps) {
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
@@ -221,7 +227,18 @@ export function ViewScheduleDetails({ schedule, isCurrent, onClose }: ViewSchedu
         </div>
 
         {/* Modal footer */}
-        <div className="flex items-center justify-end rounded-b-xl border-t border-border bg-muted/20 px-5 py-3">
+        <div className="flex items-center justify-end gap-2 rounded-b-xl border-t border-border bg-muted/20 px-5 py-3">
+          {isCurrent && onEdit && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => onEdit(schedule)}
+              className="cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              <Pencil className="size-3.5" />
+              Edit Schedule
+            </Button>
+          )}
           <Button type="button" variant="outline" size="sm" onClick={onClose} className="cursor-pointer">
             Close
           </Button>

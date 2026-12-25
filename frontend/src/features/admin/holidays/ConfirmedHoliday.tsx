@@ -52,12 +52,16 @@ export function ConfirmedHoliday({
       {
         key: 'holiday_date',
         header: 'Date',
+        sortable: true,
+        sortValue: (holiday) => holiday.holiday_date,
         className: 'whitespace-nowrap text-xs font-medium tabular-nums text-foreground',
         render: (holiday) => formatManilaDate(holiday.holiday_date),
       },
       {
         key: 'name',
         header: 'Holiday',
+        sortable: true,
+        sortValue: (holiday) => holiday.name,
         render: (holiday) => {
           const typeBadge = HOLIDAY_TYPE_BADGE[holiday.type]
           const isActive = holiday.is_active ?? true

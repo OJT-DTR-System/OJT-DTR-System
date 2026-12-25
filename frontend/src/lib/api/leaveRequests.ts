@@ -28,10 +28,10 @@ export interface LeaveRequestItem {
 }
 
 export async function listInternLeaveRequests(perPage = 15) {
-  const { data } = await apiClient.get<{ data: LeaveRequestItem[] }>('/intern/me/leave-requests', {
-    params: { per_page: perPage },
-  })
-  return data.data
+  const response = await apiClient.get<{ data: LeaveRequestItem[] }>(
+    `/intern/me/leave-requests?per_page=${perPage}`,
+  )
+  return response.data
 }
 
 export async function submitLeaveRequest(payload: {
@@ -48,27 +48,45 @@ export async function submitLeaveRequest(payload: {
     formData.append('document', payload.document)
   }
 
-  const { data } = await apiClient.post<{ data: LeaveRequestItem }>('/intern/me/leave-requests', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  })
-  return data.data
+  const response = await apiClient.post<{ data: LeaveRequestItem }>(
+    '/intern/me/leave-requests',
+    formData,
+  )
+  return response.data
 }
 
-export async function listAdminLeaveRequests(params?: { status?: string; intern_id?: number; per_page?: number }) {
-  const { data } = await apiClient.get<{ data: LeaveRequestItem[] }>('/admin/leave-requests', { params })
-  return data.data
+export async function listAdminLeaveRequests(params?: {
+  status?: string
+  intern_id?: number
+  per_page?: number
+}) {
+  const search = new URLSearchParams()
+  if (params?.status) search.set('status', params.status)
+  if (params?.intern_id) search.set('intern_id', String(params.intern_id))
+  if (params?.per_page) search.set('per_page', String(params.per_page))
+  const qs = search.toString()
+  const response = await apiClient.get<{ data: LeaveRequestItem[] }>(
+    `/admin/leave-requests${qs ? `?${qs}` : ''}`,
+  )
+  return response.data
 }
 
 export async function approveLeaveRequest(id: number, reviewNotes?: string) {
-  const { data } = await apiClient.post<{ data: LeaveRequestItem }>(`/admin/leave-requests/${id}/approve`, {
-    review_notes: reviewNotes || undefined,
-  })
-  return data.data
+  const response = await apiClient.post<{ data: LeaveRequestItem }>(
+    `/admin/leave-requests/${id}/approve`,
+    {
+      review_notes: reviewNotes || undefined,
+    },
+  )
+  return response.data
 }
 
 export async function rejectLeaveRequest(id: number, reviewNotes?: string) {
-  const { data } = await apiClient.post<{ data: LeaveRequestItem }>(`/admin/leave-requests/${id}/reject`, {
-    review_notes: reviewNotes || undefined,
-  })
-  return data.data
+  const response = await apiClient.post<{ data: LeaveRequestItem }>(
+    `/admin/leave-requests/${id}/reject`,
+    {
+      review_notes: reviewNotes || undefined,
+    },
+  )
+  return response.data
 }

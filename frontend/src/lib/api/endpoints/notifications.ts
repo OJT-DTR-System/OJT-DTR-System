@@ -47,9 +47,20 @@ export interface AppNotification {
   created_at: string;
 }
 
+export interface NotificationsPaginationMeta {
+  current_page: number;
+  last_page: number;
+  per_page: number;
+  total: number;
+}
+
 export interface NotificationsResponse {
   unread_count: number;
   data: AppNotification[];
+}
+
+export interface PaginatedNotificationsResponse extends NotificationsResponse {
+  meta: NotificationsPaginationMeta;
 }
 
 export interface MarkAllReadResponse {
@@ -68,6 +79,21 @@ export const notificationsApi = {
     apiClient.get<NotificationsResponse>(
       `${basePathForRole(role)}?limit=${limit}`,
     ),
+
+  listPaginated: (
+    role: UserRole = "admin",
+    params: { page?: number; perPage?: number; filter?: "all" | "unread" } = {},
+  ) => {
+    const query = new URLSearchParams();
+    query.set("page", String(params.page ?? 1));
+    query.set("per_page", String(params.perPage ?? 15));
+    if (params.filter === "unread") {
+      query.set("filter", "unread");
+    }
+    return apiClient.get<PaginatedNotificationsResponse>(
+      `${basePathForRole(role)}?${query.toString()}`,
+    );
+  },
 
   markAsRead: async (
     role: UserRole,

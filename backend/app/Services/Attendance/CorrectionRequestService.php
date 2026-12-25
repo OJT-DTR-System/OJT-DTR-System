@@ -9,6 +9,7 @@ use App\Enums\CorrectionRequestStatus;
 use App\Enums\CorrectionRequestType;
 use App\Models\AttendanceCorrectionRequest;
 use App\Models\AttendanceDay;
+use App\Models\Holiday;
 use App\Models\InternProfile;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -97,6 +98,19 @@ class CorrectionRequestService
                 ]);
             }
 
+            // Block adding a new scan on a confirmed non-working holiday unless correcting an existing scan.
+            $nonWorkingHoliday = Holiday::query()
+                ->whereDate('holiday_date', $workDate)
+                ->where('is_active', true)
+                ->where('attendance_required', false)
+                ->first();
+
+            if ($nonWorkingHoliday !== null && $existingScan === null && $requestType !== CorrectionRequestType::Void) {
+                throw ValidationException::withMessages([
+                    'work_date' => ["Cannot request attendance on a non-working holiday ({$nonWorkingHoliday->name})."],
+                ]);
+            }
+
             $currentRecordedTime = $existingScan !== null
                 ? CarbonImmutable::instance($existingScan->recorded_at)->setTimezone('Asia/Manila')->format('H:i:s')
                 : null;
@@ -104,6 +118,44 @@ class CorrectionRequestService
             $requestedTime = $requestType === CorrectionRequestType::Void
                 ? null
                 : "{$data['requested_time']}:00";
+
+            // Validate chronological order against other existing effective scans on the same date.
+            if ($requestType !== CorrectionRequestType::Void && $requestedTime !== null) {
+                $sessionOrder = [
+                    AttendanceSession::MorningIn,
+                    AttendanceSession::MorningOut,
+                    AttendanceSession::AfternoonIn,
+                    AttendanceSession::AfternoonOut,
+                ];
+                $targetIndex = array_search($scanType, $sessionOrder, true);
+
+                foreach ($sessionOrder as $index => $otherSession) {
+                    if ($index === $targetIndex) {
+                        continue;
+                    }
+
+                    $otherScan = $effectiveScans[$otherSession->value] ?? null;
+                    if ($otherScan === null) {
+                        continue;
+                    }
+
+                    $otherManila = CarbonImmutable::instance($otherScan->recorded_at)->setTimezone('Asia/Manila');
+                    $otherTime = $otherManila->format('H:i:s');
+                    $otherDisplay = $otherManila->format('g:i A');
+
+                    if ($index < $targetIndex && $requestedTime <= $otherTime) {
+                        throw ValidationException::withMessages([
+                            'requested_time' => ["Requested time must be after {$otherSession->label()} ({$otherDisplay})."],
+                        ]);
+                    }
+
+                    if ($index > $targetIndex && $requestedTime >= $otherTime) {
+                        throw ValidationException::withMessages([
+                            'requested_time' => ["Requested time must be before {$otherSession->label()} ({$otherDisplay})."],
+                        ]);
+                    }
+                }
+            }
 
             $request = AttendanceCorrectionRequest::create([
                 'intern_profile_id' => $intern->id,
@@ -219,11 +271,51 @@ class CorrectionRequestService
 
         $perPage = isset($filters['per_page']) ? max(1, min((int) $filters['per_page'], 100)) : 15;
 
-        return $query
+        $paginator = $query
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate($perPage);
+
+        // Batch-load matching AttendanceDay records for this page to hydrate inline 4-slot day summaries without N+1.
+        $items = $paginator->getCollection();
+        if ($items->isNotEmpty()) {
+            $internIds = $items->pluck('intern_profile_id')->unique()->values()->all();
+            $workDates = $items->map(fn (AttendanceCorrectionRequest $item): string => $item->work_date->toDateString())
+                ->unique()
+                ->values()
+                ->all();
+
+            $daysByKey = AttendanceDay::query()
+                ->with(['scans' => fn ($scanQuery) => $scanQuery->orderBy('id')])
+                ->whereIn('intern_profile_id', $internIds)
+                ->where(function (Builder $dateQuery) use ($workDates): void {
+                    foreach ($workDates as $workDate) {
+                        $dateQuery->orWhereDate('work_date', $workDate);
+                    }
+                })
+                ->get()
+                ->keyBy(fn (AttendanceDay $day): string => "{$day->intern_profile_id}|{$day->work_date->toDateString()}");
+
+            foreach ($items as $item) {
+                $key = "{$item->intern_profile_id}|{$item->work_date->toDateString()}";
+                /** @var AttendanceDay|null $matchedDay */
+                $matchedDay = $daysByKey->get($key);
+                $effectiveScans = $matchedDay !== null ? $matchedDay->effectiveScans() : [];
+
+                $summary = [];
+                foreach (AttendanceSession::cases() as $session) {
+                    $scan = $effectiveScans[$session->value] ?? null;
+                    $summary[$session->value] = $scan !== null
+                        ? CarbonImmutable::instance($scan->recorded_at)->setTimezone('Asia/Manila')->format('g:i A')
+                        : null;
+                }
+
+                $item->setAttribute('day_summary', $summary);
+            }
+        }
+
+        return $paginator;
     }
 
     /**
@@ -356,6 +448,42 @@ class CorrectionRequestService
             }
 
             return $locked->fresh(['internProfile.user', 'reviewer:id,name']);
+        });
+    }
+
+    /**
+     * Bulk-approve multiple pending correction requests in a single transaction.
+     *
+     * @param  list<int>  $ids
+     * @return array{approved: list<AttendanceCorrectionRequest>, approved_count: int, skipped_ids: list<int>}
+     */
+    public function bulkApprove(array $ids, User $admin, ?string $ipAddress = null): array
+    {
+        return DB::transaction(function () use ($ids, $admin, $ipAddress): array {
+            $requests = AttendanceCorrectionRequest::query()
+                ->whereIn('id', $ids)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $approved = [];
+            $skippedIds = [];
+
+            foreach ($requests as $item) {
+                if ($item->status !== CorrectionRequestStatus::Pending) {
+                    $skippedIds[] = $item->id;
+
+                    continue;
+                }
+
+                $approved[] = $this->approve($item, $admin, [], $ipAddress);
+            }
+
+            return [
+                'approved' => $approved,
+                'approved_count' => count($approved),
+                'skipped_ids' => $skippedIds,
+            ];
         });
     }
 

@@ -6,6 +6,7 @@ import type {
   AdminCorrectionRequestListParams,
   ApproveCorrectionRequestPayload,
   AttendanceCorrectionRequest,
+  BulkApproveCorrectionRequestsResult,
   CorrectAttendancePayload,
   InternDtrData,
   InternDtrParams,
@@ -26,6 +27,8 @@ function buildAdminAttendanceQuery(params: AdminAttendanceListParams): string {
   if (params.status) search.set('status', params.status)
   if (params.incomplete_only) search.set('incomplete_only', 'true')
   if (params.intern_id) search.set('intern_id', String(params.intern_id))
+  if (params.sort_by) search.set('sort_by', params.sort_by)
+  if (params.sort_dir) search.set('sort_dir', params.sort_dir)
   if (params.page && params.page > 1) search.set('page', String(params.page))
   if (params.per_page) search.set('per_page', String(params.per_page))
   const qs = search.toString()
@@ -160,6 +163,16 @@ export const attendanceApi = {
     const response = await apiClient.post<ResourceEnvelope<AttendanceCorrectionRequest>>(
       `/admin/attendance/correction-requests/${id}/reject`,
       payload,
+    )
+    return response.data
+  },
+
+  async bulkApproveCorrectionRequests(
+    ids: number[],
+  ): Promise<BulkApproveCorrectionRequestsResult> {
+    const response = await apiClient.post<ResourceEnvelope<BulkApproveCorrectionRequestsResult>>(
+      '/admin/attendance/correction-requests/bulk-approve',
+      { ids },
     )
     return response.data
   },

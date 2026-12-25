@@ -44,9 +44,6 @@ class ScanPhotoResource extends JsonResource
         $capturedManila = $photo?->captured_at !== null
             ? CarbonImmutable::instance($photo->captured_at)->setTimezone('Asia/Manila')
             : null;
-        $verifiedManila = $photo?->verified_at !== null
-            ? CarbonImmutable::instance($photo->verified_at)->setTimezone('Asia/Manila')
-            : null;
 
         return [
             'scan_id' => $this->id,
@@ -67,8 +64,6 @@ class ScanPhotoResource extends JsonResource
             'has_photo' => $isCaptured,
             'captured_at' => $capturedManila?->toIso8601String(),
             'captured_time' => $capturedManila?->format('g:i A'),
-            'verified_at' => $verifiedManila?->toIso8601String(),
-            'verified_by_name' => ($photo !== null && $photo->relationLoaded('verifier')) ? $photo->verifier?->name : null,
             'flagged_for_review' => (bool) ($photo?->flagged_for_review ?? false),
             'review_note' => $photo?->review_note,
         ];

@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Eye, Plus, X } from 'lucide-react'
+import { CheckCircle2, Eye, Pencil, Plus, X } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { DataTable, type DataTableColumn } from '@/components/common/DataTable'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -18,7 +18,7 @@ import { schedulesApi } from '@/lib/api/endpoints/schedules'
 import { ApiError } from '@/lib/api/errors'
 import { formatManilaDate } from '@/lib/date/manila'
 import { cn } from '@/lib/utils'
-import type { CreateSchedulePayload, WorkSchedule } from '@/types/schedule'
+import type { CreateSchedulePayload, UpdateSchedulePayload, WorkSchedule } from '@/types/schedule'
 
 interface ScheduleFormState {
   name: string
@@ -51,11 +51,14 @@ function getTodayManilaDate(): string {
   return formatter.format(new Date())
 }
 
-/* Seed the create-version form from the active schedule or sensible defaults */
-function buildInitialForm(base?: WorkSchedule): ScheduleFormState {
+/* Seed the schedule form from the active schedule or sensible defaults */
+function buildInitialForm(
+  base?: WorkSchedule,
+  mode: 'create' | 'edit' = 'create',
+): ScheduleFormState {
   return {
-    name: '',
-    effective_from: getTodayManilaDate(),
+    name: mode === 'edit' && base ? base.name : '',
+    effective_from: mode === 'edit' && base ? base.effective_from : getTodayManilaDate(),
     working_days: base?.working_days ?? [1, 2, 3, 4],
     morning_in_opens: base?.morning_in_opens ?? '07:00',
     morning_in_late_after: base?.morning_in_late_after ?? '08:00',
@@ -80,16 +83,20 @@ function buildInitialForm(base?: WorkSchedule): ScheduleFormState {
 }
 
 const INPUT_CLASS =
-  'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30'
+  'h-9 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30'
+
+const TIME_INPUT_CLASS =
+  'h-8 w-36 shrink-0 rounded-md border border-input bg-card px-2.5 text-sm text-foreground tabular-nums transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30'
 
 export function SchedulesPage() {
   const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
-  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [formMode, setFormMode] = useState<'closed' | 'create' | 'edit'>('closed')
+  const [editingSchedule, setEditingSchedule] = useState<WorkSchedule | null>(null)
   const [selectedSchedule, setSelectedSchedule] = useState<WorkSchedule | null>(null)
   const [form, setForm] = useState<ScheduleFormState>(() => buildInitialForm())
   const [formError, setFormError] = useState<string | null>(null)
-  const [perPage, setPerPage] = useState(15)
+  const [perPage, setPerPage] = useState(10)
   const [notice, setNotice] = useState<string | null>(null)
 
   const schedulesQuery = useQuery({
@@ -114,7 +121,8 @@ export function SchedulesPage() {
     mutationFn: (payload: CreateSchedulePayload) => schedulesApi.create(payload),
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'schedules'] })
-      setShowCreateForm(false)
+      setFormMode('closed')
+      setEditingSchedule(null)
       setFormError(null)
       setNotice(
         `Created schedule version "${created.name}" effective ${formatManilaDate(created.effective_from)}.`,
@@ -130,10 +138,51 @@ export function SchedulesPage() {
     },
   })
 
-  const openCreateForm = () => {
-    setForm(buildInitialForm(activeSchedule ?? undefined))
+  /* Update the currently active schedule in place with audit logging */
+  const updateMutation = useMutation({
+    mutationFn: ({
+      scheduleId,
+      payload,
+    }: {
+      scheduleId: number
+      payload: UpdateSchedulePayload
+    }) => schedulesApi.update(scheduleId, payload),
+    onSuccess: (updated) => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'schedules'] })
+      setFormMode('closed')
+      setEditingSchedule(null)
+      setFormError(null)
+      setNotice(`Updated current schedule "${updated.name}".`)
+    },
+    onError: (err) => {
+      if (err instanceof ApiError) {
+        const firstFieldError = Object.values(err.errors ?? {})[0]?.[0]
+        setFormError(firstFieldError ?? err.message)
+        return
+      }
+      setFormError('Failed to update current schedule.')
+    },
+  })
+
+  const closeForm = () => {
+    setFormMode('closed')
+    setEditingSchedule(null)
     setFormError(null)
-    setShowCreateForm(true)
+  }
+
+  const openCreateForm = () => {
+    setEditingSchedule(null)
+    setForm(buildInitialForm(activeSchedule ?? undefined, 'create'))
+    setFormError(null)
+    setFormMode('create')
+  }
+
+  const openEditForm = (schedule: WorkSchedule) => {
+    setSelectedSchedule(null)
+    setEditingSchedule(schedule)
+    setForm(buildInitialForm(schedule, 'edit'))
+    setFormError(null)
+    setFormMode('edit')
   }
 
   const toggleWorkingDay = (day: number) => {
@@ -164,9 +213,8 @@ export function SchedulesPage() {
       return
     }
 
-    createMutation.mutate({
+    const sharedPayload: UpdateSchedulePayload = {
       name: form.name.trim(),
-      effective_from: form.effective_from,
       working_days: form.working_days,
       morning_in_opens: form.morning_in_opens,
       morning_in_late_after: form.morning_in_late_after,
@@ -182,8 +230,24 @@ export function SchedulesPage() {
       required_minutes_per_day: requiredMinutes,
       max_minutes_per_day: maxMinutes,
       reason: form.reason.trim() || null,
+    }
+
+    if (formMode === 'edit' && editingSchedule) {
+      updateMutation.mutate({
+        scheduleId: editingSchedule.id,
+        payload: sharedPayload,
+      })
+      return
+    }
+
+    createMutation.mutate({
+      ...sharedPayload,
+      effective_from: form.effective_from,
     })
   }
+
+  const isEditing = formMode === 'edit'
+  const isSaving = createMutation.isPending || updateMutation.isPending
 
   /* Distilled table columns: only essential scan fields; full window details live in the View modal */
   const columns = useMemo<DataTableColumn<WorkSchedule>[]>(
@@ -227,23 +291,41 @@ export function SchedulesPage() {
         key: 'actions',
         header: '',
         align: 'right',
-        headerClassName: 'w-24',
+        headerClassName: 'w-36',
         className: 'whitespace-nowrap',
         render: (row) => (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={(event) => {
-              event.stopPropagation()
-              setSelectedSchedule(row)
-            }}
-            aria-label={`View details for ${row.name}`}
-            className="cursor-pointer text-primary hover:bg-primary/10 hover:text-primary"
-          >
-            <Eye className="size-3.5" />
-            View
-          </Button>
+          <div className="flex items-center justify-end gap-1">
+            {row.id === currentScheduleId && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  openEditForm(row)
+                }}
+                aria-label={`Edit current schedule ${row.name}`}
+                className="cursor-pointer text-primary hover:bg-primary/10 hover:text-primary"
+              >
+                <Pencil className="size-3.5" />
+                Edit
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={(event) => {
+                event.stopPropagation()
+                setSelectedSchedule(row)
+              }}
+              aria-label={`View details for ${row.name}`}
+              className="cursor-pointer text-primary hover:bg-primary/10 hover:text-primary"
+            >
+              <Eye className="size-3.5" />
+              View
+            </Button>
+          </div>
         ),
       },
     ],
@@ -287,20 +369,24 @@ export function SchedulesPage() {
         </div>
       )}
 
-      {/* New schedule version form */}
-      {showCreateForm && (
+      {/* Create or edit schedule form */}
+      {formMode !== 'closed' && (
         <Card className="border-border bg-card shadow-none">
           <CardHeader className="pb-4">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <CardTitle className="text-base">Create New Schedule Version</CardTitle>
+                <CardTitle className="text-base">
+                  {isEditing ? 'Edit Current Schedule' : 'Create New Schedule Version'}
+                </CardTitle>
                 <CardDescription>
-                  Applies starting on the chosen effective date without altering past records.
+                  {isEditing
+                    ? 'Updates the currently active schedule in place. Stored past hours stay unchanged; new scans use the updated windows.'
+                    : 'Applies starting on the chosen effective date without altering past records.'}
                 </CardDescription>
               </div>
               <button
                 type="button"
-                onClick={() => setShowCreateForm(false)}
+                onClick={closeForm}
                 className="cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Close form"
               >
@@ -323,7 +409,7 @@ export function SchedulesPage() {
                 <div>
                   <label
                     htmlFor="schedule-name"
-                    className="mb-1.5 block text-sm font-medium text-foreground"
+                    className="mb-1.5 block text-xs font-medium text-muted-foreground"
                   >
                     Version Name
                   </label>
@@ -340,7 +426,7 @@ export function SchedulesPage() {
                 <div>
                   <label
                     htmlFor="schedule-effective-from"
-                    className="mb-1.5 block text-sm font-medium text-foreground"
+                    className="mb-1.5 block text-xs font-medium text-muted-foreground"
                   >
                     Effective From (Asia/Manila)
                   </label>
@@ -348,17 +434,22 @@ export function SchedulesPage() {
                     id="schedule-effective-from"
                     type="date"
                     required
+                    disabled={isEditing}
                     value={form.effective_from}
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, effective_from: e.target.value }))
                     }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
+                    className={cn(
+                      INPUT_CLASS,
+                      'tabular-nums',
+                      isEditing && 'disabled:cursor-not-allowed disabled:opacity-60',
+                    )}
                   />
                 </div>
               </div>
 
               <fieldset>
-                <legend className="mb-1.5 block text-sm font-medium text-foreground">
+                <legend className="mb-1.5 block text-xs font-medium text-muted-foreground">
                   Working Days
                 </legend>
                 <div className="flex flex-wrap gap-2">
@@ -384,285 +475,291 @@ export function SchedulesPage() {
                 </div>
               </fieldset>
 
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                  <label
-                    htmlFor="morning-in-opens"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Morning Start (Credits From)
-                  </label>
-                  <input
-                    id="morning-in-opens"
-                    type="time"
-                    required
-                    value={form.morning_in_opens}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, morning_in_opens: e.target.value }))
-                    }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="morning-in-late-after"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Morning Late After
-                  </label>
-                  <input
-                    id="morning-in-late-after"
-                    type="time"
-                    required
-                    value={form.morning_in_late_after}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, morning_in_late_after: e.target.value }))
-                    }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="morning-out-opens"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Lunch Start (AM Out Cutoff)
-                  </label>
-                  <input
-                    id="morning-out-opens"
-                    type="time"
-                    required
-                    value={form.morning_out_opens}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, morning_out_opens: e.target.value }))
-                    }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="morning-out-closes"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Normal Morning Out Until
-                  </label>
-                  <input
-                    id="morning-out-closes"
-                    type="time"
-                    required
-                    value={form.morning_out_closes}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, morning_out_closes: e.target.value }))
-                    }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="afternoon-in-opens"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Afternoon In Opens
-                  </label>
-                  <input
-                    id="afternoon-in-opens"
-                    type="time"
-                    required
-                    value={form.afternoon_in_opens}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, afternoon_in_opens: e.target.value }))
-                    }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="afternoon-start"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Afternoon Start (Credits From)
-                  </label>
-                  <input
-                    id="afternoon-start"
-                    type="time"
-                    required
-                    value={form.afternoon_start}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, afternoon_start: e.target.value }))
-                    }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="afternoon-in-late-after"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Afternoon Late After
-                  </label>
-                  <input
-                    id="afternoon-in-late-after"
-                    type="time"
-                    required
-                    value={form.afternoon_in_late_after}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, afternoon_in_late_after: e.target.value }))
-                    }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="afternoon-out-opens"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Afternoon Out Opens
-                  </label>
-                  <input
-                    id="afternoon-out-opens"
-                    type="time"
-                    required
-                    value={form.afternoon_out_opens}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, afternoon_out_opens: e.target.value }))
-                    }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="day-closes"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Day Closes
-                  </label>
-                  <input
-                    id="day-closes"
-                    type="time"
-                    required
-                    value={form.day_closes}
-                    onChange={(e) => setForm((prev) => ({ ...prev, day_closes: e.target.value }))}
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="grace-minutes"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Grace Minutes
-                  </label>
-                  <input
-                    id="grace-minutes"
-                    type="number"
-                    min={0}
-                    max={120}
-                    required
-                    value={form.grace_minutes}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, grace_minutes: e.target.value }))
-                    }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="min-scan-gap-minutes"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Min Scan Gap (In → Out, min)
-                  </label>
-                  <input
-                    id="min-scan-gap-minutes"
-                    type="number"
-                    min={0}
-                    max={60}
-                    required
-                    value={form.min_scan_gap_minutes}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, min_scan_gap_minutes: e.target.value }))
-                    }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
+              {/* Morning and afternoon attendance window groups */}
+              <div className="grid items-start gap-6 border-t border-border pt-5 lg:grid-cols-2">
+                <section className="space-y-2.5">
+                  <h3 className="text-sm font-semibold text-foreground">Morning Session</h3>
+                  <div className="divide-y divide-border/70 rounded-lg border border-border bg-card">
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <label htmlFor="morning-in-opens" className="text-sm text-muted-foreground">
+                        Hours count from
+                      </label>
+                      <input
+                        id="morning-in-opens"
+                        type="time"
+                        required
+                        value={form.morning_in_opens}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, morning_in_opens: e.target.value }))
+                        }
+                        className={TIME_INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <label
+                        htmlFor="morning-in-late-after"
+                        className="text-sm text-muted-foreground"
+                      >
+                        Marked late after
+                      </label>
+                      <input
+                        id="morning-in-late-after"
+                        type="time"
+                        required
+                        value={form.morning_in_late_after}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, morning_in_late_after: e.target.value }))
+                        }
+                        className={TIME_INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <label htmlFor="morning-out-opens" className="text-sm text-muted-foreground">
+                        Lunch break starts
+                      </label>
+                      <input
+                        id="morning-out-opens"
+                        type="time"
+                        required
+                        value={form.morning_out_opens}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, morning_out_opens: e.target.value }))
+                        }
+                        className={TIME_INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <label
+                        htmlFor="morning-out-closes"
+                        className="text-sm text-muted-foreground"
+                      >
+                        On-time out until
+                      </label>
+                      <input
+                        id="morning-out-closes"
+                        type="time"
+                        required
+                        value={form.morning_out_closes}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, morning_out_closes: e.target.value }))
+                        }
+                        className={TIME_INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                <section className="space-y-2.5">
+                  <h3 className="text-sm font-semibold text-foreground">Afternoon Session</h3>
+                  <div className="divide-y divide-border/70 rounded-lg border border-border bg-card">
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <label htmlFor="afternoon-in-opens" className="text-sm text-muted-foreground">
+                        Time-in opens
+                      </label>
+                      <input
+                        id="afternoon-in-opens"
+                        type="time"
+                        required
+                        value={form.afternoon_in_opens}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, afternoon_in_opens: e.target.value }))
+                        }
+                        className={TIME_INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <label htmlFor="afternoon-start" className="text-sm text-muted-foreground">
+                        Hours count from
+                      </label>
+                      <input
+                        id="afternoon-start"
+                        type="time"
+                        required
+                        value={form.afternoon_start}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, afternoon_start: e.target.value }))
+                        }
+                        className={TIME_INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <label
+                        htmlFor="afternoon-in-late-after"
+                        className="text-sm text-muted-foreground"
+                      >
+                        Marked late after
+                      </label>
+                      <input
+                        id="afternoon-in-late-after"
+                        type="time"
+                        required
+                        value={form.afternoon_in_late_after}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, afternoon_in_late_after: e.target.value }))
+                        }
+                        className={TIME_INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <label
+                        htmlFor="afternoon-out-opens"
+                        className="text-sm text-muted-foreground"
+                      >
+                        Time-out opens
+                      </label>
+                      <input
+                        id="afternoon-out-opens"
+                        type="time"
+                        required
+                        value={form.afternoon_out_opens}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, afternoon_out_opens: e.target.value }))
+                        }
+                        className={TIME_INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <label htmlFor="day-closes" className="text-sm text-muted-foreground">
+                        Scanner closes
+                      </label>
+                      <input
+                        id="day-closes"
+                        type="time"
+                        required
+                        value={form.day_closes}
+                        onChange={(e) => setForm((prev) => ({ ...prev, day_closes: e.target.value }))}
+                        className={TIME_INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
+                </section>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div>
-                  <label
-                    htmlFor="required-hours"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Required Hours / Day
-                  </label>
-                  <input
-                    id="required-hours"
-                    type="number"
-                    min={1}
-                    max={24}
-                    step={0.5}
-                    required
-                    value={form.required_hours_per_day}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, required_hours_per_day: e.target.value }))
-                    }
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
+              {/* Daily hour targets and scan rules */}
+              <section className="space-y-3 border-t border-border pt-5">
+                <h3 className="text-sm font-semibold text-foreground">Hours &amp; Rules</h3>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="flex flex-col justify-end">
+                    <label
+                      htmlFor="required-hours"
+                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                    >
+                      Required Hours / Day
+                    </label>
+                    <input
+                      id="required-hours"
+                      type="number"
+                      min={1}
+                      max={24}
+                      step={0.5}
+                      required
+                      value={form.required_hours_per_day}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, required_hours_per_day: e.target.value }))
+                      }
+                      className={cn(INPUT_CLASS, 'tabular-nums')}
+                    />
+                  </div>
+                  <div className="flex flex-col justify-end">
+                    <label
+                      htmlFor="max-hours"
+                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                    >
+                      Max Hours / Day
+                    </label>
+                    <input
+                      id="max-hours"
+                      type="number"
+                      min={1}
+                      max={24}
+                      step={0.5}
+                      value={form.max_hours_per_day}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, max_hours_per_day: e.target.value }))
+                      }
+                      placeholder="No cap"
+                      className={cn(INPUT_CLASS, 'tabular-nums')}
+                    />
+                  </div>
+                  <div className="flex flex-col justify-end">
+                    <label
+                      htmlFor="grace-minutes"
+                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                    >
+                      Grace Period (min)
+                    </label>
+                    <input
+                      id="grace-minutes"
+                      type="number"
+                      min={0}
+                      max={120}
+                      required
+                      value={form.grace_minutes}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, grace_minutes: e.target.value }))
+                      }
+                      className={cn(INPUT_CLASS, 'tabular-nums')}
+                    />
+                  </div>
+                  <div className="flex flex-col justify-end">
+                    <label
+                      htmlFor="min-scan-gap-minutes"
+                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                    >
+                      Min Scan Gap (min)
+                    </label>
+                    <input
+                      id="min-scan-gap-minutes"
+                      type="number"
+                      min={0}
+                      max={60}
+                      required
+                      value={form.min_scan_gap_minutes}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, min_scan_gap_minutes: e.target.value }))
+                      }
+                      className={cn(INPUT_CLASS, 'tabular-nums')}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label
-                    htmlFor="max-hours"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Max Hours / Day (Optional)
-                  </label>
-                  <input
-                    id="max-hours"
-                    type="number"
-                    min={1}
-                    max={24}
-                    step={0.5}
-                    value={form.max_hours_per_day}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, max_hours_per_day: e.target.value }))
-                    }
-                    placeholder="No cap"
-                    className={cn(INPUT_CLASS, 'tabular-nums')}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="schedule-reason"
-                    className="mb-1 block text-xs font-medium text-muted-foreground"
-                  >
-                    Reason / Memo Reference
-                  </label>
-                  <input
-                    id="schedule-reason"
-                    type="text"
-                    value={form.reason}
-                    onChange={(e) => setForm((prev) => ({ ...prev, reason: e.target.value }))}
-                    placeholder="Optional audit note"
-                    className={INPUT_CLASS}
-                  />
-                </div>
+              </section>
+
+              <div>
+                <label
+                  htmlFor="schedule-reason"
+                  className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                >
+                  Reason / Memo Reference
+                </label>
+                <input
+                  id="schedule-reason"
+                  type="text"
+                  value={form.reason}
+                  onChange={(e) => setForm((prev) => ({ ...prev, reason: e.target.value }))}
+                  placeholder="Optional audit note"
+                  className={INPUT_CLASS}
+                />
               </div>
 
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-2 border-t border-border pt-4">
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setShowCreateForm(false)}
+                  onClick={closeForm}
                   className="cursor-pointer"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
-                  disabled={createMutation.isPending}
+                  disabled={isSaving}
                   className="cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed"
                 >
-                  {createMutation.isPending ? 'Saving...' : 'Save Schedule Version'}
+                  {isSaving
+                    ? 'Saving...'
+                    : isEditing
+                      ? 'Save Changes'
+                      : 'Save Schedule Version'}
                 </Button>
               </div>
             </form>
@@ -697,6 +794,7 @@ export function SchedulesPage() {
         schedule={selectedSchedule}
         isCurrent={selectedSchedule !== null && selectedSchedule.id === currentScheduleId}
         onClose={() => setSelectedSchedule(null)}
+        onEdit={openEditForm}
       />
     </div>
   )

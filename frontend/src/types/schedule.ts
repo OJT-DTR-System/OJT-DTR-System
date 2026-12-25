@@ -52,6 +52,8 @@ export interface CreateSchedulePayload {
   reason?: string | null
 }
 
+export type UpdateSchedulePayload = Omit<CreateSchedulePayload, 'effective_from'>
+
 export interface AttendanceArrangement {
   id: number
   intern_profile_id: number

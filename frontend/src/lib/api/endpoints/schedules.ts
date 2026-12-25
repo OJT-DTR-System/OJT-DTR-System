@@ -1,6 +1,11 @@
 import { apiClient } from '@/lib/api/client'
 import type { ResourceEnvelope } from '@/types/api'
-import type { CreateSchedulePayload, SchedulesResponse, WorkSchedule } from '@/types/schedule'
+import type {
+  CreateSchedulePayload,
+  SchedulesResponse,
+  UpdateSchedulePayload,
+  WorkSchedule,
+} from '@/types/schedule'
 
 export const schedulesApi = {
   list: (params: { page?: number; per_page?: number } = {}) => {
@@ -14,6 +19,14 @@ export const schedulesApi = {
   create: async (payload: CreateSchedulePayload): Promise<WorkSchedule> => {
     const response = await apiClient.post<ResourceEnvelope<WorkSchedule>>(
       '/admin/schedules',
+      payload,
+    )
+    return response.data
+  },
+
+  update: async (scheduleId: number, payload: UpdateSchedulePayload): Promise<WorkSchedule> => {
+    const response = await apiClient.patch<ResourceEnvelope<WorkSchedule>>(
+      `/admin/schedules/${scheduleId}`,
       payload,
     )
     return response.data
