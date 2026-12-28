@@ -1,11 +1,18 @@
 import {
+  Building2,
   CalendarClock,
+  CalendarOff,
+  CalendarRange,
+  ClipboardCheck,
+  ContactRound,
   DatabaseBackup,
   FileDown,
+  IdCard,
   LayoutGrid,
   QrCode,
   ScanLine,
   ShieldCheck,
+  UserPlus,
   UsersRound,
   type LucideIcon,
 } from 'lucide-react'
@@ -13,6 +20,7 @@ import {
 export interface NavSubItem {
   label: string
   to: string
+  icon: LucideIcon
   end?: boolean
 }
 
@@ -53,19 +61,23 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     label: 'Interns',
     icon: UsersRound,
     children: [
-      { label: 'All Interns', to: '/admin/interns' },
-      { label: 'Registrations', to: '/admin/registrations' },
-      { label: 'Offices', to: '/admin/offices' },
-      { label: 'ID Template', to: '/admin/id-template' },
+      { label: 'All Interns', to: '/admin/interns', icon: ContactRound },
+      { label: 'Registrations', to: '/admin/registrations', icon: UserPlus },
+      { label: 'Offices', to: '/admin/offices', icon: Building2 },
+      { label: 'ID Template', to: '/admin/id-template', icon: IdCard },
     ],
   },
   {
     label: 'Attendance',
     icon: CalendarClock,
     children: [
-      { label: 'Daily Attendance', to: '/admin/attendance' },
-      { label: 'Schedules', to: '/admin/schedules' },
-      { label: 'Holidays', to: '/admin/holidays' },
+      {
+        label: 'Daily Attendance',
+        to: '/admin/attendance',
+        icon: ClipboardCheck,
+      },
+      { label: 'Schedules', to: '/admin/schedules', icon: CalendarRange },
+      { label: 'Holidays', to: '/admin/holidays', icon: CalendarOff },
     ],
   },
   {

@@ -206,11 +206,11 @@ describe('AttendancePage', () => {
 
     renderAttendancePage()
 
-    // Attendance records table renders compact AM/PM headers, intern, time slot, and Incomplete status badge
+    // Attendance records table renders 6 clean columns (merged Morning/Afternoon shifts), intern, time, and status
     expect(await screen.findByText('Juan Dela Cruz')).toBeInTheDocument()
     const recordsTable = screen.getByRole('table')
-    expect(within(recordsTable).getByText('AM In')).toBeInTheDocument()
-    expect(within(recordsTable).getByText('PM Out')).toBeInTheDocument()
+    expect(within(recordsTable).getByText('Morning')).toBeInTheDocument()
+    expect(within(recordsTable).getByText('Afternoon')).toBeInTheDocument()
     expect(within(recordsTable).getByText('8:25 AM')).toBeInTheDocument()
     expect(within(recordsTable).getByText('Incomplete')).toBeInTheDocument()
 

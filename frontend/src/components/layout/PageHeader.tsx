@@ -5,6 +5,7 @@ interface PageHeaderProps {
   title: ReactNode
   description?: ReactNode
   actions?: ReactNode
+  align?: 'start' | 'end'
   className?: string
 }
 
@@ -13,12 +14,14 @@ export function PageHeader({
   title,
   description,
   actions,
+  align = 'end',
   className,
 }: PageHeaderProps) {
   return (
     <header
       className={cn(
-        'flex flex-wrap items-end justify-between gap-4 border-b border-border/80 pb-4',
+        'flex flex-wrap justify-between gap-4 border-b border-border/80 pb-4',
+        align === 'start' ? 'items-start' : 'items-end',
         className,
       )}
     >

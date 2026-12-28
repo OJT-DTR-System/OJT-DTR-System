@@ -7,6 +7,13 @@ const dateFormatter = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
 })
 
+const shortDateFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: MANILA_TIMEZONE,
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+})
+
 const fullDateFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: MANILA_TIMEZONE,
   weekday: 'long',
@@ -39,6 +46,13 @@ export function formatManilaDate(value: string | null | undefined): string {
   const date = value.length === 10 ? new Date(`${value}T00:00:00+08:00`) : new Date(value)
   if (Number.isNaN(date.getTime())) return value
   return dateFormatter.format(date)
+}
+
+export function formatManilaShortDate(value: string | null | undefined): string {
+  if (!value) return '—'
+  const date = value.length === 10 ? new Date(`${value}T00:00:00+08:00`) : new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return shortDateFormatter.format(date)
 }
 
 export function formatManilaFullDate(value: string | null | undefined): string {

@@ -169,6 +169,7 @@ export interface AdminScanPhotoItem {
   scan_type_label: string
   recorded_at: string
   recorded_time: string
+  is_late?: boolean
   attendance_status: AdminAttendanceStatus | null
   intern: AdminAttendanceIntern | null
   photo_status: ScanPhotoStatus

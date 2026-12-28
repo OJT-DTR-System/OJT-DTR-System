@@ -4,7 +4,6 @@ import {
   Camera,
   CheckCircle2,
   ChevronDown,
-  Eye,
   Flag,
   Info,
   Pencil,
@@ -35,7 +34,10 @@ import {
 import { ArrangementDialog } from "@/features/admin/attendance/ArrangementDialog";
 import { CorrectAttendanceDialog } from "@/features/admin/attendance/CorrectAttendanceDialog";
 import { ImportLogbookDialog } from "@/features/admin/attendance/ImportLogbookDialog";
-import { InternDailyViewDialog } from "@/features/admin/attendance/InternDailyViewDialog";
+import {
+  ADMIN_STATUS_BADGE,
+  InternDailyViewDialog,
+} from "@/features/admin/attendance/InternDailyViewDialog";
 import { ManualAttendanceDialog } from "@/features/admin/attendance/ManualAttendanceDialog";
 import { ReviewCorrectionRequestDialog } from "@/features/admin/attendance/ReviewCorrectionRequestDialog";
 import { ScanPhotoModal } from "@/features/admin/attendance/ScanPhotoModal";
@@ -48,10 +50,10 @@ import {
   formatDurationMinutes,
   formatManilaDate,
   formatManilaDateTime,
+  formatManilaShortDate,
 } from "@/lib/date/manila";
 import type {
   AdminAttendanceDay,
-  AdminAttendanceStatus,
   AdminScanPhotoItem,
   AdminScanSlot,
   AttendanceCorrectionRequest,
@@ -123,40 +125,6 @@ const ARRANGEMENT_BADGE: Record<
   },
 };
 
-const STATUS_BADGE: Record<
-  AdminAttendanceStatus,
-  { label: string; className: string }
-> = {
-  present: {
-    label: "Present",
-    className: "bg-emerald-100 text-emerald-800 hover:bg-emerald-100",
-  },
-  late: {
-    label: "Late",
-    className: "bg-amber-100 text-amber-800 hover:bg-amber-100",
-  },
-  undertime: {
-    label: "Undertime",
-    className: "bg-orange-100 text-orange-800 hover:bg-orange-100",
-  },
-  half_day: {
-    label: "Half Day",
-    className: "bg-sky-100 text-sky-800 hover:bg-sky-100",
-  },
-  incomplete: {
-    label: "Incomplete",
-    className: "bg-orange-100 text-orange-800 hover:bg-orange-100",
-  },
-  absent: {
-    label: "Absent",
-    className: "bg-red-100 text-red-800 hover:bg-red-100",
-  },
-  excused: {
-    label: "Excused",
-    className: "bg-indigo-100 text-indigo-800 hover:bg-indigo-100",
-  },
-};
-
 const TAB_HEADER_META: Record<
   AttendanceTab,
   { title: string; description: string }
@@ -216,29 +184,66 @@ function getApiErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-/* Render a compact table cell for a single session scan slot */
-function ScanSlotCell({ slot }: { slot: AdminScanSlot | null }) {
-  if (!slot) {
+/* Render a single-line paired session range (e.g. "7:00 AM – 12:52 PM") with subtle late/early-out tint */
+function SessionRangeCell({
+  inSlot,
+  outSlot,
+}: {
+  inSlot: AdminScanSlot | null;
+  outSlot: AdminScanSlot | null;
+}) {
+  if (!inSlot && !outSlot) {
     return <span className="text-muted-foreground">—</span>;
   }
 
+  const renderTime = (slot: AdminScanSlot) => {
+    const isFlagged = Boolean(slot.is_late || slot.is_flagged_early_out);
+    const tooltip = slot.is_flagged_early_out
+      ? `Early Time-Out at ${slot.recorded_time} (click row to review)`
+      : slot.is_late
+        ? `Late at ${slot.recorded_time}`
+        : undefined;
+
+    return (
+      <span
+        title={tooltip}
+        className={
+          isFlagged
+            ? "font-medium text-amber-700"
+            : "font-medium text-foreground"
+        }
+      >
+        {slot.recorded_time}
+      </span>
+    );
+  };
+
+  if (inSlot && outSlot) {
+    return (
+      <span className="inline-flex items-center gap-1">
+        {renderTime(inSlot)}
+        <span aria-hidden="true" className="text-muted-foreground/70">
+          &ndash;
+        </span>
+        {renderTime(outSlot)}
+      </span>
+    );
+  }
+
+  if (inSlot) {
+    return (
+      <span className="inline-flex items-center gap-1">
+        <span className="text-xs text-muted-foreground">In</span>
+        {renderTime(inSlot)}
+      </span>
+    );
+  }
+
   return (
-    <div className="inline-flex flex-col leading-tight">
-      <span className="font-medium text-foreground">{slot.recorded_time}</span>
-      {slot.is_late && (
-        <span className="text-[10px] font-semibold text-amber-700 uppercase">
-          Late
-        </span>
-      )}
-      {slot.is_flagged_early_out && (
-        <span
-          title={`Early Morning Time-Out at ${slot.recorded_time}; flagged for Admin review`}
-          className="text-[10px] font-semibold text-amber-700"
-        >
-          Early Out (Review)
-        </span>
-      )}
-    </div>
+    <span className="inline-flex items-center gap-1">
+      <span className="text-xs text-muted-foreground">Out</span>
+      {renderTime(outSlot!)}
+    </span>
   );
 }
 
@@ -569,18 +574,22 @@ export function AttendancePage() {
         header: "Date",
         sortable: true,
         sortValue: (day) => day.work_date,
-        headerClassName: "w-[14%] pl-3.5 pr-2",
+        headerClassName: "w-[13%] pl-3.5 pr-2",
         className:
-          "w-[14%] pl-3.5 pr-2 font-medium whitespace-nowrap tabular-nums text-foreground",
-        render: (day) => formatManilaDate(day.work_date),
+          "w-[13%] pl-3.5 pr-2 font-medium whitespace-nowrap tabular-nums text-foreground",
+        render: (day) => (
+          <span title={formatManilaDate(day.work_date)}>
+            {formatManilaShortDate(day.work_date)}
+          </span>
+        ),
       },
       {
         key: "intern",
         header: "Intern",
         sortable: true,
         sortValue: (day) => day.intern.full_name,
-        headerClassName: "w-[20%] px-2",
-        className: "w-[20%] px-2 overflow-hidden",
+        headerClassName: "w-[27%] px-2",
+        className: "w-[27%] px-2 overflow-hidden",
         render: (day) => (
           <div className="min-w-0">
             <div
@@ -590,7 +599,7 @@ export function AttendancePage() {
               {day.intern.full_name}
             </div>
             {day.intern.intern_code && (
-              <div className="truncate text-xs text-muted-foreground">
+              <div className="truncate text-xs tabular-nums text-muted-foreground">
                 {day.intern.intern_code}
               </div>
             )}
@@ -598,44 +607,34 @@ export function AttendancePage() {
         ),
       },
       {
-        key: "morning_in",
-        header: "AM In",
-        headerTitle: "Morning Time-In",
+        key: "morning",
+        header: "Morning",
+        headerTitle: "Morning Session (Time-In – Time-Out)",
         sortable: true,
         sortValue: (day) => day.morning_in?.recorded_at ?? null,
-        headerClassName: "w-[10%] px-2",
-        className: "w-[10%] px-2 whitespace-nowrap tabular-nums",
-        render: (day) => <ScanSlotCell slot={day.morning_in} />,
+        headerClassName: "w-[20%] px-2",
+        className: "w-[20%] px-2 whitespace-nowrap tabular-nums",
+        render: (day) => (
+          <SessionRangeCell
+            inSlot={day.morning_in}
+            outSlot={day.morning_out}
+          />
+        ),
       },
       {
-        key: "morning_out",
-        header: "AM Out",
-        headerTitle: "Morning Time-Out",
-        sortable: true,
-        sortValue: (day) => day.morning_out?.recorded_at ?? null,
-        headerClassName: "w-[10%] px-2",
-        className: "w-[10%] px-2 whitespace-nowrap tabular-nums",
-        render: (day) => <ScanSlotCell slot={day.morning_out} />,
-      },
-      {
-        key: "afternoon_in",
-        header: "PM In",
-        headerTitle: "Afternoon Time-In",
+        key: "afternoon",
+        header: "Afternoon",
+        headerTitle: "Afternoon Session (Time-In – Time-Out)",
         sortable: true,
         sortValue: (day) => day.afternoon_in?.recorded_at ?? null,
-        headerClassName: "w-[10%] px-2",
-        className: "w-[10%] px-2 whitespace-nowrap tabular-nums",
-        render: (day) => <ScanSlotCell slot={day.afternoon_in} />,
-      },
-      {
-        key: "afternoon_out",
-        header: "PM Out",
-        headerTitle: "Afternoon Time-Out",
-        sortable: true,
-        sortValue: (day) => day.afternoon_out?.recorded_at ?? null,
-        headerClassName: "w-[10%] px-2",
-        className: "w-[10%] px-2 whitespace-nowrap tabular-nums",
-        render: (day) => <ScanSlotCell slot={day.afternoon_out} />,
+        headerClassName: "w-[20%] px-2",
+        className: "w-[20%] px-2 whitespace-nowrap tabular-nums",
+        render: (day) => (
+          <SessionRangeCell
+            inSlot={day.afternoon_in}
+            outSlot={day.afternoon_out}
+          />
+        ),
       },
       {
         key: "hours",
@@ -653,19 +652,20 @@ export function AttendancePage() {
               ? formatDurationMinutes(undertimeMinutes)
               : null;
           return (
-            <>
-              <span aria-label={renderedDuration.accessible}>
-                {renderedDuration.short}
-              </span>
-              {undertimeDuration && (
-                <div
-                  aria-label={`${undertimeDuration.accessible} undertime`}
-                  className="text-[11px] font-medium text-orange-700"
-                >
-                  {undertimeDuration.short} UT
-                </div>
-              )}
-            </>
+            <span
+              aria-label={
+                undertimeDuration
+                  ? `${renderedDuration.accessible} (${undertimeDuration.accessible} undertime)`
+                  : renderedDuration.accessible
+              }
+              title={
+                undertimeDuration
+                  ? `${undertimeDuration.short} undertime`
+                  : undefined
+              }
+            >
+              {renderedDuration.short}
+            </span>
           );
         },
       },
@@ -674,39 +674,16 @@ export function AttendancePage() {
         header: "Status",
         sortable: true,
         sortValue: (day) => day.status,
-        headerClassName: "w-[11%] px-2",
-        className: "w-[11%] px-2 whitespace-nowrap",
+        headerClassName: "w-[11%] pl-2 pr-3.5",
+        className: "w-[11%] pl-2 pr-3.5 whitespace-nowrap",
         render: (day) => {
-          const badge = STATUS_BADGE[day.status];
+          const badge = ADMIN_STATUS_BADGE[day.status];
           return (
             <Badge className={`px-1.5 text-[11px] ${badge.className}`}>
               {badge.label}
             </Badge>
           );
         },
-      },
-      {
-        key: "actions",
-        header: "",
-        align: "right",
-        headerClassName: "w-[6%] pl-2 pr-3.5",
-        className: "w-[6%] pl-2 pr-3.5 whitespace-nowrap",
-        render: (day) => (
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            onClick={(event) => {
-              event.stopPropagation();
-              setSelectedDay(day);
-            }}
-            aria-label={`View day for ${day.intern.full_name}`}
-            title="View day"
-            className="cursor-pointer"
-          >
-            <Eye className="size-3.5" />
-          </Button>
-        ),
       },
     ],
     [],
@@ -754,7 +731,7 @@ export function AttendancePage() {
         sortValue: (item) => item.status,
         className: "whitespace-nowrap",
         render: (item) => {
-          const statusBadge = STATUS_BADGE[item.status];
+          const statusBadge = ADMIN_STATUS_BADGE[item.status];
           return (
             <Badge className={`px-1.5 text-[11px] ${statusBadge.className}`}>
               {statusBadge.label}
@@ -1883,6 +1860,11 @@ export function AttendancePage() {
       <InternDailyViewDialog
         open={selectedDay !== null}
         day={selectedDay}
+        disableEscape={
+          selectedPhotoItem !== null ||
+          manualDialogOpen ||
+          correctionTarget !== null
+        }
         onClose={() => setSelectedDay(null)}
         onCorrectSlot={(day, scan, session) =>
           setCorrectionTarget({ day, scan, session })

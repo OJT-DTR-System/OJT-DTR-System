@@ -106,12 +106,12 @@ const METRIC_TONES: Record<
 > = {
   amber: {
     card: "border-amber-300/80 hover:border-amber-400",
-    well: "bg-gradient-to-br from-amber-100/95 via-amber-50/85 to-orange-100/55",
+    well: "bg-amber-50",
     dot: "bg-amber-500",
     label: "text-amber-900/90",
     value: "text-amber-950",
     watermark: "text-amber-500/[0.15] group-hover:text-amber-500/[0.22]",
-    badge: "border-amber-300/80 bg-white/85 text-amber-800",
+    badge: "border-amber-300/80 bg-white text-amber-800",
     footer: "border-amber-200/80 bg-card",
     meta: "text-amber-900/80",
     arrowChip:
@@ -121,7 +121,7 @@ const METRIC_TONES: Record<
   },
   navy: {
     card: "border-primary/35 hover:border-primary/55",
-    well: "bg-gradient-to-br from-[#0044B8] via-[#003DA5] to-[#132966]",
+    well: "bg-primary",
     dot: "bg-[#FCD116]",
     label: "text-blue-100/95",
     value: "text-white",
@@ -136,12 +136,12 @@ const METRIC_TONES: Record<
   },
   emerald: {
     card: "border-emerald-300/75 hover:border-emerald-400",
-    well: "bg-gradient-to-br from-emerald-100/90 via-emerald-50/80 to-teal-100/50",
+    well: "bg-emerald-50",
     dot: "bg-emerald-600",
     label: "text-emerald-900/90",
     value: "text-emerald-950",
     watermark: "text-emerald-600/[0.14] group-hover:text-emerald-600/[0.20]",
-    badge: "border-emerald-300/80 bg-white/85 text-emerald-800",
+    badge: "border-emerald-300/80 bg-white text-emerald-800",
     footer: "border-emerald-200/75 bg-card",
     meta: "text-muted-foreground",
     arrowChip:
@@ -151,12 +151,12 @@ const METRIC_TONES: Record<
   },
   violet: {
     card: "border-violet-300/75 hover:border-violet-400",
-    well: "bg-gradient-to-br from-violet-100/90 via-indigo-50/80 to-sky-100/50",
+    well: "bg-violet-50",
     dot: "bg-violet-600",
     label: "text-violet-900/90",
     value: "text-violet-950",
     watermark: "text-violet-600/[0.14] group-hover:text-violet-600/[0.20]",
-    badge: "border-violet-300/80 bg-white/85 text-violet-800",
+    badge: "border-violet-300/80 bg-white text-violet-800",
     footer: "border-violet-200/75 bg-card",
     meta: "text-muted-foreground",
     arrowChip:
@@ -165,24 +165,6 @@ const METRIC_TONES: Record<
     progressIndicator: "bg-violet-600",
   },
 };
-
-const SCANNER_STATUS_STYLES = {
-  active: {
-    label: "Scanner Active",
-    dot: "bg-emerald-500",
-    badge: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  },
-  pending: {
-    label: "Pending Activation",
-    dot: "bg-amber-500",
-    badge: "border-amber-200 bg-amber-50 text-amber-800",
-  },
-  inactive: {
-    label: "Scanner Inactive",
-    dot: "bg-slate-400",
-    badge: "border-border bg-card text-muted-foreground",
-  },
-} as const;
 
 interface MetricCardProps {
   label: string;
@@ -253,7 +235,7 @@ function MetricCard({
               <Badge
                 variant="outline"
                 className={cn(
-                  "px-1.5 py-0 text-[10px] font-semibold tabular-nums backdrop-blur-xs",
+                  "px-1.5 py-0 text-[10px] font-semibold tabular-nums",
                   styles.badge,
                 )}
               >
@@ -327,8 +309,6 @@ export function AdminDashboardPage() {
   const upcomingHolidays = data?.upcoming_holidays ?? [];
   const recentActivity = data?.recent_activity ?? [];
   const pendingList = data?.pending_registrations ?? [];
-  const scannerKey = data?.scanner_status?.status ?? "inactive";
-  const scannerMeta = SCANNER_STATUS_STYLES[scannerKey];
 
   const isLoading = dashboardQuery.isPending;
   const hasPending = (summary?.pending_approvals ?? 0) > 0;
@@ -347,32 +327,19 @@ export function AdminDashboardPage() {
       <PageHeader
         title={`Hi ${user?.name ?? "Admin"}`}
         description="Overview of intern registrations, upcoming holidays, and recent activity."
+        align="start"
+        className="sm:flex-nowrap"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/admin/scanner"
-              className={cn(
-                "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                scannerMeta.badge,
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={cn("size-2 rounded-full", scannerMeta.dot)}
-              />
-              <span>{scannerMeta.label}</span>
-            </Link>
-            <Badge
-              variant="outline"
-              className="h-7 gap-1.5 rounded-lg bg-card px-2.5 text-xs font-medium text-muted-foreground"
-            >
-              <CalendarDays
-                className="size-3.5 text-primary"
-                aria-hidden="true"
-              />
-              <span>{getTodayManilaLabel()}</span>
-            </Badge>
-          </div>
+          <Badge
+            variant="outline"
+            className="mt-0.5 h-7 gap-1.5 rounded-lg bg-card px-2.5 text-xs font-medium text-muted-foreground"
+          >
+            <CalendarDays
+              className="size-3.5 text-primary"
+              aria-hidden="true"
+            />
+            <span>{getTodayManilaLabel()}</span>
+          </Badge>
         }
       />
 
@@ -746,7 +713,7 @@ export function AdminDashboardPage() {
                           {holiday.type_label}
                           {(holiday as { coverage?: string | null }).coverage
                             ? ` · ${(holiday as { coverage?: string | null }).coverage}`
-                            : ''}
+                            : ""}
                         </p>
                       </div>
                       <Badge

@@ -46,14 +46,16 @@ describe("Sidebar", () => {
 
     await user.click(internsTrigger);
     expect(internsTrigger).toHaveAttribute("aria-expanded", "true");
-    expect(
-      screen.getByRole("link", { name: "All Interns" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Registrations" }),
-    ).toBeInTheDocument();
+    const allInternsLink = screen.getByRole("link", { name: "All Interns" });
+    const registrationsLink = screen.getByRole("link", {
+      name: "Registrations",
+    });
+    expect(allInternsLink).toBeInTheDocument();
+    expect(registrationsLink).toBeInTheDocument();
+    expect(allInternsLink.querySelector("svg")).not.toBeNull();
+    expect(registrationsLink.querySelector("svg")).not.toBeNull();
 
-    await user.click(screen.getByRole("link", { name: "Registrations" }));
+    await user.click(registrationsLink);
     expect(screen.getByText("Registrations View")).toBeInTheDocument();
   });
 

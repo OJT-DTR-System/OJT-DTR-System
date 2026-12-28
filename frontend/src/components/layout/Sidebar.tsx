@@ -55,6 +55,9 @@ function SidebarNavGroup({
 }) {
   const Icon = item.icon;
   const navigate = useNavigate();
+  const activeChildIndex = item.children.findIndex((child) =>
+    Boolean(matchPath({ path: child.to, end: child.end ?? false }, pathname)),
+  );
 
   /* Collapsed desktop rail: open sub-items in a right-aligned flyout menu */
   if (collapsed) {
@@ -85,13 +88,9 @@ function SidebarNavGroup({
         <DropdownMenuContent side="right" align="start" sideOffset={10}>
           <DropdownMenuGroup>
             <DropdownMenuLabel>{item.label}</DropdownMenuLabel>
-            {item.children.map((child) => {
-              const childActive = Boolean(
-                matchPath(
-                  { path: child.to, end: child.end ?? false },
-                  pathname,
-                ),
-              );
+            {item.children.map((child, idx) => {
+              const ChildIcon = child.icon;
+              const childActive = idx === activeChildIndex;
               return (
                 <DropdownMenuItem
                   key={child.to}
@@ -100,10 +99,19 @@ function SidebarNavGroup({
                     onNavigate?.();
                   }}
                   className={cn(
+                    "cursor-pointer gap-2",
                     childActive && "bg-accent font-semibold text-primary",
                   )}
                 >
-                  {child.label}
+                  <ChildIcon
+                    className={cn(
+                      "size-3.5 shrink-0",
+                      childActive ? "text-primary" : "text-muted-foreground",
+                    )}
+                    strokeWidth={childActive ? 2.1 : 1.75}
+                    aria-hidden="true"
+                  />
+                  <span>{child.label}</span>
                 </DropdownMenuItem>
               );
             })}
@@ -153,27 +161,76 @@ function SidebarNavGroup({
       </Tooltip>
 
       {isOpen && (
-        <div className="mt-1 ml-4 space-y-0.5 border-l border-sidebar-border pl-2.5">
-          {item.children.map((child) => (
-            <Tooltip key={child.to} content={child.label} side="right" wrapperClassName="block w-full">
-              <NavLink
-                to={child.to}
-                end={child.end}
-                onClick={onNavigate}
-                className={({ isActive }) =>
-                  cn(
-                    "block cursor-pointer truncate rounded-md px-2 py-1 text-[12px] tracking-[-0.01em] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
-                    isActive
-                      ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
-                      : "font-medium text-muted-foreground hover:bg-slate-200/60 hover:text-foreground",
-                  )
-                }
-              >
-                {child.label}
-              </NavLink>
-            </Tooltip>
-          ))}
-        </div>
+        /* Tree-root connector list with curved neutral branch lines joining each child */
+        <ul className="relative mt-1 space-y-0.5 pl-[30px]">
+          {item.children.map((child, idx) => {
+            const ChildIcon = child.icon;
+            const isFirst = idx === 0;
+            const isLast = idx === item.children.length - 1;
+
+            return (
+              <li key={child.to} className="relative">
+                {/* Continuous vertical trunk running down to remaining siblings */}
+                {!isLast && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute -left-3 -bottom-0.5 w-[1.5px] bg-slate-300",
+                      isFirst ? "-top-1" : "-top-0.5",
+                    )}
+                  />
+                )}
+
+                {/* Curved L-branch elbow connecting the vertical trunk into this child item */}
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "pointer-events-none absolute -left-3 w-3 rounded-bl-[7px] border-b-[1.5px] border-l-[1.5px] border-slate-300",
+                    isFirst
+                      ? "-top-1 h-[calc(50%+4px)]"
+                      : "-top-0.5 h-[calc(50%+2px)]",
+                  )}
+                />
+
+                <Tooltip
+                  content={child.label}
+                  side="right"
+                  wrapperClassName="block w-full"
+                >
+                  <NavLink
+                    to={child.to}
+                    end={child.end}
+                    onClick={onNavigate}
+                    className={({ isActive }) =>
+                      cn(
+                        "group/sub flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[12px] tracking-[-0.01em] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
+                        isActive
+                          ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
+                          : "font-medium text-muted-foreground hover:bg-slate-200/60 hover:text-foreground",
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <ChildIcon
+                          className={cn(
+                            "size-3.5 shrink-0 transition-colors duration-150",
+                            isActive
+                              ? "text-sidebar-accent-foreground"
+                              : "text-muted-foreground/80 group-hover/sub:text-foreground",
+                          )}
+                          strokeWidth={isActive ? 2.1 : 1.75}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{child.label}</span>
+                      </>
+                    )}
+                  </NavLink>
+                </Tooltip>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );
