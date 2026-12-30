@@ -484,3 +484,20 @@ These must be resolved before the relevant phase begins. Do not assume answers.
 - If a business rule is unclear, ask. Do not guess attendance or hour logic.
 - Write tests for every attendance and hour calculation before relying on it.
 - Avoid unnecessary infrastructure, packages, and abstractions.
+
+---
+
+## 21. Implemented Extensions (Approved Change Requests)
+
+In addition to the core MVP modules in §15, the following approved extensions are implemented and tested in the system:
+
+- **Sequential scan resolution & credited times:** Strict `Morning In → Morning Out → Afternoon In → Afternoon Out` progression with schedule-based credited timestamps while preserving immutable raw scan timestamps.
+- **Standalone kiosk scanner URL & session management:** Secret-code kiosk mode (`/scanner/:code`) with admin scanner management, failed-scan audit review, scan verification photo capture, and greeting display.
+- **Intern profile photos:** Required compressed photo upload on registration with private signed URL streaming and admin replacement.
+- **Assigned offices & section/unit:** Admin-managed DSWD offices/divisions table (deactivate-only) with required office selection on registration and audited admin reassignment + optional section/unit.
+- **Attendance correction & leave requests:** Intern-submitted correction requests (with reference numbers and admin single/bulk approval) and leave/excused absence requests (with supporting document upload and admin review).
+- **Logbook import & missing attendance tracking:** Admin CSV/logbook bulk attendance import and missing time-out/in review view.
+- **In-app notifications:** Database-backed real-time notifications for admins and interns across registrations, flagged scans, correction/leave requests, admin attendance updates, QR status changes, and password reset requests.
+- **Local database backups:** Scheduled weekday + manual admin database ZIP backups stored privately with retention cap and audited download.
+- **Password recovery, admin reset & forced password change:** Rate-limited anti-enumeration forgot-password request (in-app admin notification, no email server required), audited admin password reset issuing a one-time temporary password (generated or custom) that revokes active intern sessions and enforces `must_change_password` on next login, voluntary intern self-changes blocked, and admin own-password rotation in Settings.
+- **Production deployment preparation:** Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `HSTS`), route-level throttling, production `.env` templates (`backend/.env.production.example`, `frontend/.env.production.example`), and `OJT-DTR-docs/05-DEPLOYMENT-GUIDE.md`.

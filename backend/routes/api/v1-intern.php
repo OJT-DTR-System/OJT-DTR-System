@@ -13,7 +13,7 @@ use App\Http\Controllers\Api\V1\Intern\QrCodeController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('intern')
-    ->middleware(['auth:sanctum', 'approved', 'role:intern', 'ability:session:web'])
+    ->middleware(['auth:sanctum', 'approved', 'password.changed', 'role:intern', 'ability:session:web'])
     ->group(function (): void {
         // Intern in-app notifications (static read-all path before parameterized {notification}).
         Route::get('/me/notifications', [NotificationController::class, 'index']);

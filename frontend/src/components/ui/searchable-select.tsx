@@ -202,7 +202,7 @@ export function SearchableSelect({
   if (isOtherMode) {
     return (
       <div className="space-y-1.5">
-        <div className="relative">
+        <div data-shake-group="" className="relative">
           <input
             ref={customInputRef}
             id={id}
@@ -235,7 +235,7 @@ export function SearchableSelect({
 
   return (
     <div ref={containerRef} className="relative">
-      <div className="relative">
+      <div data-shake-group="" className="relative">
         <input
           id={id}
           type="text"

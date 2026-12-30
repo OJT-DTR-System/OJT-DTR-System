@@ -562,21 +562,40 @@ Phase 3 includes the audit log foundation because later phases depend on it.
 
 ---
 
-## 14. Phase 13 — Hardening, Testing, and Deployment Prep
+<!--
+## Change Request — Password Recovery, Admin Reset & Forced Password Change (finished)
+
+**Objective:** Allow interns who forget their password to notify the administrator (in-app, no email server required), allow admins to reset or set an intern's temporary password (audited, revoking active tokens), force interns to choose a new password on first login after a reset, and allow admins to update their own password.
 
 ### Tasks
 
-1. Security review: authorization on every admin and intern route; rate limiting on login and scan endpoints; no sensitive fields in QR payloads or logs.
-2. Input validation review on all Form Requests.
-3. Confirm no endpoint allows interns to modify attendance.
-4. Database integrity: foreign keys, unique constraints, indexes on `attendance_date` and `intern_id`.
-5. Run the full test suite (backend and frontend).
-6. Accessibility pass on scanner and dashboards.
-7. Responsive check on laptop, tablet, and mobile.
-8. Prepare production `.env` template and deployment notes. Do not add unnecessary services.
-9. Final SRS update to match what was built.
+1. Backend: Migration adding `must_change_password` boolean on `users`; expose on `UserResource`; `EnsurePasswordChanged` middleware blocking `/intern/*` and `/admin/*` until password is updated. (finished)
+2. Backend: Rate-limited `POST /api/v1/auth/forgot-password` (anti-enumeration response, deduplicated admin in-app notification, audit log). (finished)
+3. Backend: `POST /api/v1/admin/interns/{intern}/reset-password` (auto-generated or custom temp password, required reason, revokes intern tokens, sets `must_change_password = true`, audit log without secret leakage, marks reset notification read). (finished)
+4. Backend: `POST /api/v1/auth/change-password` (allowed for interns ONLY when `must_change_password = true`, and for admins anytime; verifies current password, requires different new password, revokes other tokens, audit-logged). (finished)
+5. Frontend: Forgot Password page + link on LoginPage; Forced Change Password page + router guard; Admin Reset Password dialog (with one-time copyable temporary password) on `InternDetailPage`; Admin own-password change on `SettingsPage`; notification & audit labels. (finished)
+6. Tests: Pest feature tests for forgot-password, admin reset, forced-change middleware guard, intern self-change block, admin password change; Vitest tests for new frontend flows. (finished)
+-->
+
+---
+
+<!--
+## 14. Phase 13 — Hardening, Testing, and Deployment Prep (finished)
+
+### Tasks
+
+1. Security review: authorization on every admin and intern route; rate limiting on login and scan endpoints; no sensitive fields in QR payloads or logs. (finished)
+2. Input validation review on all Form Requests. (finished)
+3. Confirm no endpoint allows interns to modify attendance. (finished)
+4. Database integrity: foreign keys, unique constraints, indexes on `attendance_date` and `intern_id`. (finished)
+5. Run the full test suite (backend and frontend). (finished)
+6. Accessibility pass on scanner and dashboards. (finished)
+7. Responsive check on laptop, tablet, and mobile. (finished)
+8. Prepare production `.env` template and deployment notes. Do not add unnecessary services. (finished)
+9. Final SRS update to match what was built. (finished)
 
 **Approval gate 13 (final).**
+-->
 
 ---
 

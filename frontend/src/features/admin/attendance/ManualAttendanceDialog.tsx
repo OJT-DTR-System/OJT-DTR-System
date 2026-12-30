@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClipboardPlus, X } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field-error'
 import { toast } from '@/components/ui/toast'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { internsApi } from '@/lib/api/endpoints/interns'
 import { ApiError } from '@/lib/api/errors'
+import { shakeInvalidFields } from '@/lib/formShake'
 import type {
   AdminAttendanceDay,
   AttendanceSessionType,
@@ -53,6 +55,17 @@ export function ManualAttendanceDialog({
   const [recordedTime, setRecordedTime] = useState('08:00')
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const formRef = useRef<HTMLFormElement>(null)
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
 
   /* Sync form defaults whenever the modal opens with prefilled context */
   useEffect(() => {
@@ -67,6 +80,7 @@ export function ManualAttendanceDialog({
     setRecordedTime(sessionDefault)
     setReason('')
     setError(null)
+    setFieldErrors({})
   }, [open, defaultInternId, defaultDate, defaultSession])
 
   /* Load active approved interns for selection */
@@ -111,27 +125,28 @@ export function ManualAttendanceDialog({
     event.preventDefault()
     setError(null)
 
+    const nextErrors: Record<string, string> = {}
     if (!internProfileId) {
-      setError('Select an active intern.')
-      return
+      nextErrors.intern = 'Select an active intern.'
     }
-
     if (!workDate) {
-      setError('Select a work date.')
-      return
+      nextErrors.workDate = 'Select a work date.'
     }
-
     if (!recordedTime) {
-      setError('Enter the recorded time.')
-      return
+      nextErrors.recordedTime = 'Enter the recorded time.'
     }
-
     const trimmedReason = reason.trim()
     if (trimmedReason.length < 5) {
-      setError('Reason is required and must be at least 5 characters.')
+      nextErrors.reason = 'Reason is required and must be at least 5 characters.'
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      shakeInvalidFields(formRef.current, { focusFirst: true })
       return
     }
 
+    setFieldErrors({})
     mutation.mutate({
       intern_profile_id: Number(internProfileId),
       work_date: workDate,
@@ -174,7 +189,7 @@ export function ManualAttendanceDialog({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate>
+        <form ref={formRef} onSubmit={handleSubmit} noValidate>
           <div className="space-y-4 px-5 py-4">
             {error && (
               <div
@@ -194,9 +209,14 @@ export function ManualAttendanceDialog({
               </label>
               <select
                 id="manual-intern"
+                aria-invalid={Boolean(fieldErrors.intern)}
+                aria-describedby={fieldErrors.intern ? 'manual-intern-error' : undefined}
                 value={internProfileId}
-                onChange={(e) => setInternProfileId(e.target.value)}
-                className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                onChange={(e) => {
+                  setInternProfileId(e.target.value)
+                  clearFieldError('intern')
+                }}
+                className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
               >
                 <option value="">Select an active intern...</option>
                 {interns.map((user) => (
@@ -206,6 +226,7 @@ export function ManualAttendanceDialog({
                   </option>
                 ))}
               </select>
+              <FieldError id="manual-intern-error" message={fieldErrors.intern} />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -219,10 +240,16 @@ export function ManualAttendanceDialog({
                 <input
                   id="manual-work-date"
                   type="date"
+                  aria-invalid={Boolean(fieldErrors.workDate)}
+                  aria-describedby={fieldErrors.workDate ? 'manual-work-date-error' : undefined}
                   value={workDate}
-                  onChange={(e) => setWorkDate(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  onChange={(e) => {
+                    setWorkDate(e.target.value)
+                    clearFieldError('workDate')
+                  }}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
                 />
+                <FieldError id="manual-work-date-error" message={fieldErrors.workDate} />
               </div>
 
               <div>
@@ -235,10 +262,18 @@ export function ManualAttendanceDialog({
                 <input
                   id="manual-recorded-time"
                   type="time"
+                  aria-invalid={Boolean(fieldErrors.recordedTime)}
+                  aria-describedby={
+                    fieldErrors.recordedTime ? 'manual-recorded-time-error' : undefined
+                  }
                   value={recordedTime}
-                  onChange={(e) => setRecordedTime(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  onChange={(e) => {
+                    setRecordedTime(e.target.value)
+                    clearFieldError('recordedTime')
+                  }}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
                 />
+                <FieldError id="manual-recorded-time-error" message={fieldErrors.recordedTime} />
               </div>
             </div>
 
@@ -276,11 +311,17 @@ export function ManualAttendanceDialog({
               <textarea
                 id="manual-reason"
                 rows={3}
+                aria-invalid={Boolean(fieldErrors.reason)}
+                aria-describedby={fieldErrors.reason ? 'manual-reason-error' : undefined}
                 value={reason}
-                onChange={(e) => setReason(e.target.value)}
+                onChange={(e) => {
+                  setReason(e.target.value)
+                  clearFieldError('reason')
+                }}
                 placeholder="e.g., QR scanner offline during morning arrival; verified on supervisor logbook."
-                className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
               />
+              <FieldError id="manual-reason-error" message={fieldErrors.reason} />
               <p className="mt-1 text-[11px] text-muted-foreground">
                 Minimum 5 characters. Recorded permanently in the audit log.
               </p>

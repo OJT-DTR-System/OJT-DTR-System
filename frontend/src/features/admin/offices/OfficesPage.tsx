@@ -8,17 +8,19 @@ import {
   Search,
   X,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { DataTable, paginateItems, type DataTableColumn } from '@/components/common/DataTable'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field-error'
 import { officesApi } from '@/lib/api/endpoints/offices'
 import { ApiError } from '@/lib/api/errors'
+import { shakeInvalidFields } from '@/lib/formShake'
 import type { Office } from '@/types/office'
 
 const INPUT_CLASS =
-  'h-9 w-full rounded-lg border border-input bg-card px-3 text-[13px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15'
+  'h-9 w-full rounded-lg border border-input bg-card px-3 text-[13px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15'
 
 export function OfficesPage() {
   const queryClient = useQueryClient()
@@ -33,11 +35,13 @@ export function OfficesPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
+  const createFormRef = useRef<HTMLFormElement>(null)
 
   /* Rename office modal state */
   const [editTarget, setEditTarget] = useState<Office | null>(null)
   const [editName, setEditName] = useState('')
   const [editError, setEditError] = useState<string | null>(null)
+  const editFormRef = useRef<HTMLFormElement>(null)
 
   const officesQuery = useQuery({
     queryKey: ['admin', 'offices'],
@@ -56,6 +60,7 @@ export function OfficesPage() {
     },
     onError: (err) => {
       setCreateError(err instanceof ApiError ? err.message : 'Failed to create office.')
+      shakeInvalidFields(createFormRef.current, { focusFirst: true })
     },
   })
 
@@ -83,6 +88,7 @@ export function OfficesPage() {
       const msg = err instanceof ApiError ? err.message : 'Failed to update office.'
       if (vars.name !== undefined) {
         setEditError(msg)
+        shakeInvalidFields(editFormRef.current, { focusFirst: true })
       } else {
         setPageError(msg)
       }
@@ -349,13 +355,17 @@ export function OfficesPage() {
               New offices are active immediately and appear in the intern registration dropdown.
             </p>
             <form
+              ref={createFormRef}
               className="mt-4 space-y-3"
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault()
                 if (!newName.trim()) {
                   setCreateError('Office name is required.')
+                  shakeInvalidFields(createFormRef.current, { focusFirst: true })
                   return
                 }
+                setCreateError(null)
                 createMutation.mutate(newName.trim())
               }}
             >
@@ -366,13 +376,18 @@ export function OfficesPage() {
                 <input
                   id="new-office-name"
                   type="text"
+                  aria-invalid={Boolean(createError)}
+                  aria-describedby={createError ? 'new-office-name-error' : undefined}
                   value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
+                  onChange={(e) => {
+                    setNewName(e.target.value)
+                    if (createError) setCreateError(null)
+                  }}
                   placeholder="e.g., Regional ICT Management Section"
                   className={INPUT_CLASS}
                   autoFocus
                 />
-                {createError && <p className="mt-1 text-xs font-medium text-destructive">{createError}</p>}
+                <FieldError id="new-office-name-error" message={createError} />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <Button
@@ -411,13 +426,17 @@ export function OfficesPage() {
               Rename Office / Division
             </h2>
             <form
+              ref={editFormRef}
               className="mt-4 space-y-3"
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault()
                 if (!editName.trim()) {
                   setEditError('Office name is required.')
+                  shakeInvalidFields(editFormRef.current, { focusFirst: true })
                   return
                 }
+                setEditError(null)
                 updateMutation.mutate({ officeId: editTarget.id, name: editName.trim() })
               }}
             >
@@ -428,12 +447,17 @@ export function OfficesPage() {
                 <input
                   id="edit-office-name"
                   type="text"
+                  aria-invalid={Boolean(editError)}
+                  aria-describedby={editError ? 'edit-office-name-error' : undefined}
                   value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
+                  onChange={(e) => {
+                    setEditName(e.target.value)
+                    if (editError) setEditError(null)
+                  }}
                   className={INPUT_CLASS}
                   autoFocus
                 />
-                {editError && <p className="mt-1 text-xs font-medium text-destructive">{editError}</p>}
+                <FieldError id="edit-office-name-error" message={editError} />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <Button

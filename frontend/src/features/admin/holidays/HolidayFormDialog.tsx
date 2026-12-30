@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CalendarPlus, X } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field-error'
 import { holidaysApi } from '@/lib/api/endpoints/holidays'
 import { ApiError } from '@/lib/api/errors'
+import { shakeInvalidFields } from '@/lib/formShake'
 import type { Holiday, HolidayCandidate, HolidayType } from '@/types/holiday'
 
 export type HolidayFormMode = 'create' | 'edit' | 'confirm_candidate'
@@ -89,6 +91,17 @@ export function HolidayFormDialog({
   const [notes, setNotes] = useState('')
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const formRef = useRef<HTMLFormElement>(null)
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
 
   /* Sync form state whenever the dialog opens or switches target record */
   useEffect(() => {
@@ -129,6 +142,7 @@ export function HolidayFormDialog({
       setReason('')
     }
     setError(null)
+    setFieldErrors({})
   }, [open, mode, holiday, candidate, defaultDate, defaultName, defaultType])
 
   /* Update default attendance/credit flags when switching holiday type (admin can still override checkboxes) */
@@ -201,11 +215,23 @@ export function HolidayFormDialog({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setError(null)
+
+    const nextErrors: Record<string, string> = {}
+    if (!holidayDate) {
+      nextErrors.holidayDate = 'Holiday date is required.'
+    }
     if (name.trim().length < 2) {
-      setError('Holiday name must be at least 2 characters.')
+      nextErrors.name = 'Holiday name must be at least 2 characters.'
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      shakeInvalidFields(formRef.current, { focusFirst: true })
       return
     }
-    setError(null)
+
+    setFieldErrors({})
     mutation.mutate()
   }
 
@@ -248,7 +274,7 @@ export function HolidayFormDialog({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-5">
+        <form ref={formRef} onSubmit={handleSubmit} className="space-y-4 p-5" noValidate>
           {error && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {error}
@@ -266,11 +292,16 @@ export function HolidayFormDialog({
               <input
                 id="holiday-date"
                 type="date"
-                required
+                aria-invalid={Boolean(fieldErrors.holidayDate)}
+                aria-describedby={fieldErrors.holidayDate ? 'holiday-date-error' : undefined}
                 value={holidayDate}
-                onChange={(e) => setHolidayDate(e.target.value)}
-                className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#172554] focus:border-[#003DA5] focus:outline-none focus:ring-2 focus:ring-[#003DA5]/15"
+                onChange={(e) => {
+                  setHolidayDate(e.target.value)
+                  clearFieldError('holidayDate')
+                }}
+                className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#172554] transition-colors focus:border-[#003DA5] focus:outline-none focus:ring-2 focus:ring-[#003DA5]/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
               />
+              <FieldError id="holiday-date-error" message={fieldErrors.holidayDate} />
             </div>
 
             <div>
@@ -302,13 +333,18 @@ export function HolidayFormDialog({
             <input
               id="holiday-name"
               type="text"
-              required
               maxLength={160}
+              aria-invalid={Boolean(fieldErrors.name)}
+              aria-describedby={fieldErrors.name ? 'holiday-name-error' : undefined}
               placeholder="e.g., Independence Day or Office Suspension"
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#172554] focus:border-[#003DA5] focus:outline-none focus:ring-2 focus:ring-[#003DA5]/15"
+              onChange={(e) => {
+                setName(e.target.value)
+                clearFieldError('name')
+              }}
+              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#172554] transition-colors focus:border-[#003DA5] focus:outline-none focus:ring-2 focus:ring-[#003DA5]/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
             />
+            <FieldError id="holiday-name-error" message={fieldErrors.name} />
           </div>
 
           <div className="space-y-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">

@@ -37,6 +37,44 @@ class NotificationService
     }
 
     /**
+     * Notify active admins when an intern submits a forgot-password request (deduplicated within 15 minutes).
+     */
+    public function notifyAdminsOfPasswordResetRequest(User $intern): void
+    {
+        $admins = $this->activeAdmins();
+
+        if ($admins->isEmpty()) {
+            return;
+        }
+
+        $intern->loadMissing('internProfile.office');
+        $cutoff = CarbonImmutable::now('UTC')->subMinutes(15);
+
+        $recipients = $admins->filter(function (User $admin) use ($intern, $cutoff): bool {
+            return ! $admin->unreadNotifications()
+                ->where('type', 'password_reset_requested')
+                ->where('data->user_id', $intern->id)
+                ->where('created_at', '>=', $cutoff)
+                ->exists();
+        });
+
+        if ($recipients->isEmpty()) {
+            return;
+        }
+
+        Notification::send($recipients, new SystemNotification('password_reset_requested', [
+            'user_id' => $intern->id,
+            'intern_profile_id' => $intern->internProfile?->id,
+            'intern_name' => $intern->name,
+            'intern_code' => $intern->internProfile?->intern_code,
+            'email' => $intern->email,
+            'school' => $intern->internProfile?->school,
+            'office_name' => $intern->internProfile?->office?->name,
+            'requested_at' => CarbonImmutable::now('Asia/Manila')->toIso8601String(),
+        ]));
+    }
+
+    /**
      * Notify active admins when a QR scan is flagged for review (e.g., early lunch-out or late/missing morning scan).
      */
     public function notifyAdminsOfFlaggedScan(
@@ -288,6 +326,29 @@ class NotificationService
             ->update([
                 'read_at' => CarbonImmutable::now('UTC'),
             ]);
+    }
+
+    /**
+     * Auto-mark unread password-reset request notifications for an intern as read across all active admins.
+     */
+    public function markPasswordResetHandled(int $internUserId): void
+    {
+        $admins = $this->activeAdmins();
+
+        if ($admins->isEmpty()) {
+            return;
+        }
+
+        $now = CarbonImmutable::now('UTC');
+
+        foreach ($admins as $admin) {
+            $admin->unreadNotifications()
+                ->where('type', 'password_reset_requested')
+                ->where('data->user_id', $internUserId)
+                ->update([
+                    'read_at' => $now,
+                ]);
+        }
     }
 
     /**

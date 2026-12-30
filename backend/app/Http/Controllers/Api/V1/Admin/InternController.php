@@ -8,6 +8,7 @@ use App\Enums\AccountStatus;
 use App\Enums\OjtStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ListInternsRequest;
+use App\Http\Requests\Admin\ResetInternPasswordRequest;
 use App\Http\Requests\Admin\UpdateInternOfficeRequest;
 use App\Http\Requests\Admin\UpdateInternRequest;
 use App\Http\Requests\Admin\UpdateInternStatusRequest;
@@ -15,6 +16,7 @@ use App\Http\Requests\UploadInternPhotoRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\InternService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\UploadedFile;
 
@@ -115,5 +117,26 @@ class InternController extends Controller
         );
 
         return new UserResource($updated);
+    }
+
+    /* Reset a managed intern's password and return the one-time temporary password */
+    public function resetPassword(ResetInternPasswordRequest $request, User $intern): JsonResponse
+    {
+        /** @var User $admin */
+        $admin = $request->user();
+
+        $result = $this->internService->resetPassword(
+            intern: $intern,
+            admin: $admin,
+            reason: $request->string('reason')->toString(),
+            customPassword: $request->validated('password'),
+            ipAddress: $request->ip(),
+        );
+
+        return response()->json([
+            'message' => 'Intern password has been reset. Share the temporary password securely with the intern.',
+            'temporary_password' => $result['temporary_password'],
+            'user' => new UserResource($result['user']),
+        ]);
     }
 }

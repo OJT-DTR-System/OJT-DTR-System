@@ -13,11 +13,14 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ImageCompressionService;
 use App\Services\NotificationService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthService
 {
@@ -118,7 +121,8 @@ class AuthService
             throw new AccountNotApprovedException($user->account_status);
         }
 
-        $token = $user->createToken('web')->plainTextToken;
+        $abilities = $user->isAdmin() ? ['session:web', 'admin:full'] : ['session:web'];
+        $token = $user->createToken('web', $abilities)->plainTextToken;
 
         if ($user->isAdmin()) {
             $this->auditLogger->log(
@@ -138,5 +142,82 @@ class AuthService
     public function logout(User $user): void
     {
         $user->currentAccessToken()?->delete();
+    }
+
+    /**
+     * Notify active admins if the submitted email belongs to an active intern (anti-enumeration safe).
+     */
+    public function requestPasswordReset(string $email, ?string $ipAddress = null): void
+    {
+        $normalizedEmail = Str::lower(trim($email));
+
+        $intern = User::query()
+            ->whereRaw('LOWER(email) = ?', [$normalizedEmail])
+            ->where('role', UserRole::Intern)
+            ->where('account_status', AccountStatus::Active)
+            ->with('internProfile.office')
+            ->first();
+
+        if (! $intern) {
+            return;
+        }
+
+        $this->notificationService->notifyAdminsOfPasswordResetRequest($intern);
+
+        $this->auditLogger->log(
+            actor: null,
+            action: 'auth.password_reset_requested',
+            subject: $intern,
+            ipAddress: $ipAddress,
+        );
+    }
+
+    /**
+     * Update a user's password: allowed for admins anytime, and for interns strictly when forced after an admin reset.
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException
+     */
+    public function changePassword(
+        User $user,
+        string $currentPassword,
+        string $newPassword,
+        ?string $ipAddress = null,
+    ): User {
+        if ($user->isIntern() && ! $user->mustChangePassword()) {
+            throw new AuthorizationException('Password changes for interns must be initiated by an administrator.');
+        }
+
+        if (! Hash::check($currentPassword, $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['The current password is incorrect.'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($user, $newPassword, $ipAddress): User {
+            $wasForced = $user->mustChangePassword();
+
+            $user->update([
+                'password' => $newPassword,
+                'must_change_password' => false,
+            ]);
+
+            // Revoke any other active sessions while keeping the current session alive.
+            $currentToken = $user->currentAccessToken();
+            if ($currentToken instanceof PersonalAccessToken) {
+                $user->tokens()->whereKeyNot($currentToken->id)->delete();
+            }
+
+            $this->auditLogger->log(
+                actor: $user,
+                action: 'auth.password_changed',
+                subject: $user,
+                oldValues: ['must_change_password' => $wasForced],
+                newValues: ['must_change_password' => false],
+                ipAddress: $ipAddress,
+            );
+
+            return $user->fresh('internProfile.office');
+        });
     }
 }

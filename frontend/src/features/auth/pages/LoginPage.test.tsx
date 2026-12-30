@@ -45,6 +45,30 @@ describe("Auth pages and route guards", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("shakes only invalid fields on submit when email is filled and password is empty", async () => {
+    const user = userEvent.setup();
+
+    renderAppAt("/login");
+
+    const emailInput = screen.getByLabelText(/email address/i);
+    const passwordInput = screen.getByLabelText(/^password$/i);
+    const passwordGroup = passwordInput.closest("[data-shake-group]");
+
+    await user.type(emailInput, "intern@example.com");
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    expect(
+      await screen.findByText("Password is required."),
+    ).toBeInTheDocument();
+    expect(emailInput).toHaveAttribute("aria-invalid", "false");
+    expect(passwordInput).toHaveAttribute("aria-invalid", "true");
+
+    await waitFor(() => {
+      expect(passwordGroup).toHaveClass("animate-field-shake");
+    });
+    expect(emailInput).not.toHaveClass("animate-field-shake");
+  });
+
   it("navigates to pending approval page when backend returns 403 pending", async () => {
     const user = userEvent.setup();
 

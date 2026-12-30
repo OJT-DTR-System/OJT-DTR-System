@@ -24,7 +24,7 @@ use App\Http\Controllers\Api\V1\Admin\ScheduleController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')
-    ->middleware(['auth:sanctum', 'approved', 'role:admin', 'ability:admin:full'])
+    ->middleware(['auth:sanctum', 'approved', 'password.changed', 'role:admin', 'ability:admin:full'])
     ->group(function (): void {
         Route::get('/dashboard', [DashboardController::class, 'show']);
 
@@ -42,6 +42,7 @@ Route::prefix('admin')
         Route::patch('/interns/{intern}', [InternController::class, 'update']);
         Route::patch('/interns/{intern}/office', [InternController::class, 'updateOffice']);
         Route::patch('/interns/{intern}/status', [InternController::class, 'updateStatus']);
+        Route::post('/interns/{intern}/reset-password', [InternController::class, 'resetPassword']);
         Route::post('/interns/{intern}/photo', [InternController::class, 'updatePhoto']);
         Route::get('/interns/{intern}/id-card', [QrCodeController::class, 'idCard']);
         Route::post('/interns/{intern}/qr/replace', [QrCodeController::class, 'replace']);

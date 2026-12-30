@@ -7,7 +7,7 @@ Decoupled monorepo for the DSWD On-the-Job Training Daily Time Record (DTR) Syst
 
 ## Prerequisites
 
-- Laragon (Windows): PHP 8.2+ (`pdo_mysql`, `gd`, `zip`), MySQL 8+, Composer
+- Laragon (Windows): PHP 8.3+ (`pdo_mysql`, `gd`, `zip`), MySQL 8+, Composer
 - Node.js (LTS) + npm
 
 ## Backend Setup (`backend/`)
@@ -19,7 +19,9 @@ copy .env.example .env
 php artisan key:generate
 ```
 
-Configure `.env` with your local MySQL credentials (`DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`), `APP_TIMEZONE=Asia/Manila`, and `FRONTEND_URL=http://localhost:5173`.
+Configure `.env` with your local MySQL credentials (`DB_DATABASE=dswd_ojt_dtr`, `DB_USERNAME`, `DB_PASSWORD`), `APP_TIMEZONE=UTC` (business logic and display run in `Asia/Manila`), and `FRONTEND_URL=http://localhost:5173`.
+
+For production environment templates and deployment instructions, see [`OJT-DTR-docs/05-DEPLOYMENT-GUIDE.md`](OJT-DTR-docs/05-DEPLOYMENT-GUIDE.md).
 
 Run migrations and start the API server:
 

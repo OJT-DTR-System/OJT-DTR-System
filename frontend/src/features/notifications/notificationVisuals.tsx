@@ -6,6 +6,7 @@ import {
   ClipboardEdit,
   Clock,
   Info,
+  KeyRound,
   Plus,
   QrCode,
   UserPlus,
@@ -69,6 +70,11 @@ export function renderCategoryIcon(kind: NotificationIconKind) {
       return {
         wrap: "bg-amber-50 text-amber-700",
         icon: <QrCode className="size-4" />,
+      };
+    case "password":
+      return {
+        wrap: "bg-amber-50 text-amber-700",
+        icon: <KeyRound className="size-4" />,
       };
     default:
       return {

@@ -6,9 +6,12 @@ import {
   Building2,
   CalendarClock,
   Camera,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   IdCard,
+  KeyRound,
   Loader2,
   Pencil,
   RefreshCw,
@@ -23,6 +26,7 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import {
   editInternSchema,
   type EditInternFormInput,
@@ -32,15 +36,13 @@ import { internsApi } from "@/lib/api/endpoints/interns";
 import { officesApi } from "@/lib/api/endpoints/offices";
 import { ApiError } from "@/lib/api/errors";
 import { formatManilaDate, formatManilaDateTime } from "@/lib/date/manila";
+import { shakeInvalidFields } from "@/lib/formShake";
 import { cn } from "@/lib/utils";
 import type { User } from "@/types/auth";
 import type { UpdateInternPayload } from "@/types/intern";
 
 const FIELD_CLASS =
-  "h-9 w-full rounded-lg border border-input bg-card px-3 text-[13px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-60";
-
-const FIELD_ERROR_CLASS =
-  "border-destructive focus:border-destructive focus:ring-destructive/15";
+  "h-9 w-full rounded-lg border border-input bg-card px-3 text-[13px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15";
 
 function toFormDefaults(intern: User): EditInternFormInput {
   const profile = intern.intern_profile;
@@ -76,7 +78,67 @@ export function InternDetailPage() {
   const [sectionUnitInput, setSectionUnitInput] = useState("");
   const [officeReason, setOfficeReason] = useState("");
   const [officeError, setOfficeError] = useState<string | null>(null);
+  const [officeFieldErrors, setOfficeFieldErrors] = useState<Record<string, string>>({});
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [resetMode, setResetMode] = useState<"generate" | "custom">("generate");
+  const [resetCustomPassword, setResetCustomPassword] = useState("");
+  const [resetReason, setResetReason] = useState("");
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetFieldErrors, setResetFieldErrors] = useState<Record<string, string>>({});
+  const [issuedTempPassword, setIssuedTempPassword] = useState<string | null>(null);
+  const [copiedTempPassword, setCopiedTempPassword] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const profileFormRef = useRef<HTMLFormElement>(null);
+  const officeFormRef = useRef<HTMLFormElement>(null);
+  const resetFormRef = useRef<HTMLFormElement>(null);
+
+  /* Allow dismissing pre-submission Reset Password modal via Escape */
+  useEffect(() => {
+    if (!resetDialogOpen || issuedTempPassword) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setResetDialogOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [resetDialogOpen, issuedTempPassword]);
+
+  /* Copy text with Clipboard API plus textarea fallback for non-HTTPS office LAN origins */
+  async function handleCopyTempPassword(value: string) {
+    setCopyError(false);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        setCopiedTempPassword(true);
+        return;
+      }
+    } catch {
+      // Fall through to legacy execCommand fallback below.
+    }
+
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = value;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      if (copied) {
+        setCopiedTempPassword(true);
+        return;
+      }
+    } catch {
+      // Ignore fallback exception and surface manual copy hint.
+    }
+
+    setCopiedTempPassword(false);
+    setCopyError(true);
+  }
 
   const internQuery = useQuery({
     queryKey: ["admin", "interns", internId],
@@ -128,6 +190,7 @@ export function InternDetailPage() {
           }
         }
         setFormError(err.message);
+        shakeInvalidFields(profileFormRef.current);
       } else {
         setFormError(
           err instanceof ApiError
@@ -232,6 +295,34 @@ export function InternDetailPage() {
         err instanceof ApiError
           ? err.message
           : "Failed to update office assignment.",
+      );
+    },
+  });
+
+  /* Reset an intern's password to a temporary password and reveal it once for handoff */
+  const resetPasswordMutation = useMutation({
+    mutationFn: ({
+      reason,
+      password,
+    }: {
+      reason: string;
+      password?: string | null;
+    }) => internsApi.resetPassword(internId, { reason, password }),
+    onSuccess: (response) => {
+      queryClient.setQueryData(["admin", "interns", internId], response.user);
+      void queryClient.invalidateQueries({ queryKey: ["admin", "interns"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      setIssuedTempPassword(response.temporary_password);
+      setCopiedTempPassword(false);
+      setCopyError(false);
+      setResetError(null);
+      setNotice("Intern password has been reset. Share the temporary password securely.");
+    },
+    onError: (err) => {
+      setResetError(
+        err instanceof ApiError
+          ? err.message
+          : "Failed to reset intern password.",
       );
     },
   });
@@ -377,7 +468,11 @@ export function InternDetailPage() {
       <div className="grid gap-5 lg:grid-cols-3 lg:items-start">
         {/* Editable profile & OJT details form */}
         <form
-          onSubmit={handleSubmit(onSubmit)}
+          ref={profileFormRef}
+          onSubmit={(event) => {
+            const form = event.currentTarget;
+            void handleSubmit(onSubmit, () => shakeInvalidFields(form))(event);
+          }}
           noValidate
           className="overflow-hidden rounded-xl border border-border bg-card shadow-surface lg:col-span-2"
         >
@@ -472,19 +567,12 @@ export function InternDetailPage() {
                       errors.first_name ? "first_name-error" : undefined
                     }
                     {...register("first_name")}
-                    className={cn(
-                      FIELD_CLASS,
-                      errors.first_name && FIELD_ERROR_CLASS,
-                    )}
+                    className={FIELD_CLASS}
                   />
-                  {errors.first_name && (
-                    <p
-                      id="first_name-error"
-                      className="text-xs text-destructive"
-                    >
-                      {errors.first_name.message}
-                    </p>
-                  )}
+                  <FieldError
+                    id="first_name-error"
+                    message={errors.first_name?.message}
+                  />
                 </div>
 
                 <div className="space-y-1.5">
@@ -500,8 +588,16 @@ export function InternDetailPage() {
                   <input
                     id="middle_name"
                     type="text"
+                    aria-invalid={Boolean(errors.middle_name)}
+                    aria-describedby={
+                      errors.middle_name ? "middle_name-error" : undefined
+                    }
                     {...register("middle_name")}
                     className={FIELD_CLASS}
+                  />
+                  <FieldError
+                    id="middle_name-error"
+                    message={errors.middle_name?.message}
                   />
                 </div>
 
@@ -520,19 +616,12 @@ export function InternDetailPage() {
                       errors.last_name ? "last_name-error" : undefined
                     }
                     {...register("last_name")}
-                    className={cn(
-                      FIELD_CLASS,
-                      errors.last_name && FIELD_ERROR_CLASS,
-                    )}
+                    className={FIELD_CLASS}
                   />
-                  {errors.last_name && (
-                    <p
-                      id="last_name-error"
-                      className="text-xs text-destructive"
-                    >
-                      {errors.last_name.message}
-                    </p>
-                  )}
+                  <FieldError
+                    id="last_name-error"
+                    message={errors.last_name?.message}
+                  />
                 </div>
               </div>
 
@@ -548,8 +637,18 @@ export function InternDetailPage() {
                       id="contact_number"
                       type="tel"
                       placeholder="e.g. 0917 123 4567"
+                      aria-invalid={Boolean(errors.contact_number)}
+                      aria-describedby={
+                        errors.contact_number
+                          ? "contact_number-error"
+                          : undefined
+                      }
                       {...register("contact_number")}
                       className={FIELD_CLASS}
+                    />
+                    <FieldError
+                      id="contact_number-error"
+                      message={errors.contact_number?.message}
                     />
                   </div>
 
@@ -596,16 +695,12 @@ export function InternDetailPage() {
                       errors.school ? "school-error" : undefined
                     }
                     {...register("school")}
-                    className={cn(
-                      FIELD_CLASS,
-                      errors.school && FIELD_ERROR_CLASS,
-                    )}
+                    className={FIELD_CLASS}
                   />
-                  {errors.school && (
-                    <p id="school-error" className="text-xs text-destructive">
-                      {errors.school.message}
-                    </p>
-                  )}
+                  <FieldError
+                    id="school-error"
+                    message={errors.school?.message}
+                  />
                 </div>
 
                 <div className="space-y-1.5">
@@ -623,16 +718,12 @@ export function InternDetailPage() {
                       errors.course ? "course-error" : undefined
                     }
                     {...register("course")}
-                    className={cn(
-                      FIELD_CLASS,
-                      errors.course && FIELD_ERROR_CLASS,
-                    )}
+                    className={FIELD_CLASS}
                   />
-                  {errors.course && (
-                    <p id="course-error" className="text-xs text-destructive">
-                      {errors.course.message}
-                    </p>
-                  )}
+                  <FieldError
+                    id="course-error"
+                    message={errors.course?.message}
+                  />
                 </div>
               </div>
             </fieldset>
@@ -651,7 +742,7 @@ export function InternDetailPage() {
                   >
                     Required OJT hours <span className="text-destructive">*</span>
                   </label>
-                  <div className="relative">
+                  <div data-shake-group="" className="relative">
                     <input
                       id="required_hours"
                       type="number"
@@ -665,24 +756,16 @@ export function InternDetailPage() {
                           : undefined
                       }
                       {...register("required_hours")}
-                      className={cn(
-                        FIELD_CLASS,
-                        "pr-11 tabular-nums",
-                        errors.required_hours && FIELD_ERROR_CLASS,
-                      )}
+                      className={cn(FIELD_CLASS, "pr-11 tabular-nums")}
                     />
                     <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
                       hrs
                     </span>
                   </div>
-                  {errors.required_hours && (
-                    <p
-                      id="required_hours-error"
-                      className="text-xs text-destructive"
-                    >
-                      {errors.required_hours.message}
-                    </p>
-                  )}
+                  <FieldError
+                    id="required_hours-error"
+                    message={errors.required_hours?.message}
+                  />
                 </div>
 
                 <div className="space-y-1.5">
@@ -700,20 +783,12 @@ export function InternDetailPage() {
                       errors.start_date ? "start_date-error" : undefined
                     }
                     {...register("start_date")}
-                    className={cn(
-                      FIELD_CLASS,
-                      "tabular-nums",
-                      errors.start_date && FIELD_ERROR_CLASS,
-                    )}
+                    className={cn(FIELD_CLASS, "tabular-nums")}
                   />
-                  {errors.start_date && (
-                    <p
-                      id="start_date-error"
-                      className="text-xs text-destructive"
-                    >
-                      {errors.start_date.message}
-                    </p>
-                  )}
+                  <FieldError
+                    id="start_date-error"
+                    message={errors.start_date?.message}
+                  />
                 </div>
 
                 <div className="space-y-1.5">
@@ -733,20 +808,12 @@ export function InternDetailPage() {
                         : undefined
                     }
                     {...register("expected_end_date")}
-                    className={cn(
-                      FIELD_CLASS,
-                      "tabular-nums",
-                      errors.expected_end_date && FIELD_ERROR_CLASS,
-                    )}
+                    className={cn(FIELD_CLASS, "tabular-nums")}
                   />
-                  {errors.expected_end_date && (
-                    <p
-                      id="expected_end_date-error"
-                      className="text-xs text-destructive"
-                    >
-                      {errors.expected_end_date.message}
-                    </p>
-                  )}
+                  <FieldError
+                    id="expected_end_date-error"
+                    message={errors.expected_end_date?.message}
+                  />
                 </div>
               </div>
             </fieldset>
@@ -766,9 +833,12 @@ export function InternDetailPage() {
                 id="reason"
                 type="text"
                 placeholder="Reason for profile or required hours adjustment"
+                aria-invalid={Boolean(errors.reason)}
+                aria-describedby={errors.reason ? "reason-error" : undefined}
                 {...register("reason")}
                 className={FIELD_CLASS}
               />
+              <FieldError id="reason-error" message={errors.reason?.message} />
             </div>
           </div>
 
@@ -877,6 +947,7 @@ export function InternDetailPage() {
                   className="h-7 cursor-pointer px-2.5 text-xs"
                   onClick={() => {
                     setOfficeError(null);
+                    setOfficeFieldErrors({});
                     setSelectedOfficeId(profile.office_id ?? 0);
                     setSectionUnitInput(profile.section_unit ?? "");
                     setOfficeReason("");
@@ -962,11 +1033,36 @@ export function InternDetailPage() {
                 </h2>
               </div>
               <div className="space-y-3 p-4">
+                {intern.must_change_password && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    Temporary password active — intern must set a new password on next sign-in.
+                  </div>
+                )}
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   {isDisabled
                     ? "This account is currently deactivated. Reactivating restores portal login without altering past attendance records."
                     : "Deactivating blocks portal login while preserving all attendance logs and OJT history."}
                 </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full cursor-pointer justify-center"
+                  onClick={() => {
+                    setResetError(null);
+                    setResetFieldErrors({});
+                    setResetMode("generate");
+                    setResetCustomPassword("");
+                    setResetReason("");
+                    setIssuedTempPassword(null);
+                    setCopiedTempPassword(false);
+                    setCopyError(false);
+                    setResetDialogOpen(true);
+                  }}
+                >
+                  <KeyRound className="size-3.5" />
+                  Reset password
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -1075,18 +1171,27 @@ export function InternDetailPage() {
               Changes to an intern&apos;s assigned office or section/unit require a reason and are recorded in the audit log.
             </p>
             <form
+              ref={officeFormRef}
               className="mt-4 space-y-3"
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault();
+                setOfficeError(null);
+
+                const nextErrors: Record<string, string> = {};
                 if (!selectedOfficeId) {
-                  setOfficeError("Please select an assigned office.");
-                  return;
+                  nextErrors.office = "Please select an assigned office.";
                 }
                 if (officeReason.trim().length < 3) {
-                  setOfficeError("Reason must be at least 3 characters.");
+                  nextErrors.reason = "Reason must be at least 3 characters.";
+                }
+                if (Object.keys(nextErrors).length > 0) {
+                  setOfficeFieldErrors(nextErrors);
+                  shakeInvalidFields(officeFormRef.current, { focusFirst: true });
                   return;
                 }
-                setOfficeError(null);
+
+                setOfficeFieldErrors({});
                 officeMutation.mutate({
                   office_id: selectedOfficeId,
                   section_unit: sectionUnitInput.trim() || null,
@@ -1103,8 +1208,20 @@ export function InternDetailPage() {
                 </label>
                 <select
                   id="assign-office-select"
+                  aria-invalid={Boolean(officeFieldErrors.office)}
+                  aria-describedby={
+                    officeFieldErrors.office ? "assign-office-select-error" : undefined
+                  }
                   value={selectedOfficeId}
-                  onChange={(e) => setSelectedOfficeId(Number(e.target.value))}
+                  onChange={(e) => {
+                    setSelectedOfficeId(Number(e.target.value));
+                    setOfficeFieldErrors((prev) => {
+                      if (!prev.office) return prev;
+                      const next = { ...prev };
+                      delete next.office;
+                      return next;
+                    });
+                  }}
                   className={`${FIELD_CLASS} cursor-pointer`}
                 >
                   <option value={0}>Select office / division...</option>
@@ -1114,6 +1231,10 @@ export function InternDetailPage() {
                     </option>
                   ))}
                 </select>
+                <FieldError
+                  id="assign-office-select-error"
+                  message={officeFieldErrors.office}
+                />
               </div>
               <div>
                 <label
@@ -1145,17 +1266,37 @@ export function InternDetailPage() {
                 <textarea
                   id="assign-office-reason"
                   rows={3}
+                  aria-invalid={Boolean(officeFieldErrors.reason)}
+                  aria-describedby={
+                    officeFieldErrors.reason ? "assign-office-reason-error" : undefined
+                  }
                   value={officeReason}
-                  onChange={(e) => setOfficeReason(e.target.value)}
+                  onChange={(e) => {
+                    setOfficeReason(e.target.value);
+                    setOfficeFieldErrors((prev) => {
+                      if (!prev.reason) return prev;
+                      const next = { ...prev };
+                      delete next.reason;
+                      return next;
+                    });
+                  }}
                   placeholder="Enter reason for audit log..."
                   maxLength={500}
-                  className="w-full rounded-lg border border-input bg-card px-3 py-2 text-[13px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                  className="w-full rounded-lg border border-input bg-card px-3 py-2 text-[13px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
+                />
+                <FieldError
+                  id="assign-office-reason-error"
+                  message={officeFieldErrors.reason}
                 />
               </div>
               {officeError && (
-                <p className="text-xs font-medium text-destructive">
-                  {officeError}
-                </p>
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                >
+                  <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                  <span>{officeError}</span>
+                </div>
               )}
               <div className="flex justify-end gap-2 pt-2">
                 <Button
@@ -1177,6 +1318,286 @@ export function InternDetailPage() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Intern Password Reset Dialog */}
+      {resetDialogOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-intern-password-title"
+          onClick={(e) => {
+            if (
+              e.target === e.currentTarget &&
+              !issuedTempPassword &&
+              !resetPasswordMutation.isPending
+            ) {
+              setResetDialogOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-xl">
+            <h2
+              id="reset-intern-password-title"
+              className="text-sm font-semibold text-foreground"
+            >
+              {issuedTempPassword
+                ? "Temporary Password Issued"
+                : "Reset Intern Password"}
+            </h2>
+
+            {issuedTempPassword ? (
+              <div className="mt-3 space-y-3">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Share this one-time temporary password directly with{" "}
+                  <span className="font-medium text-foreground">{intern.name}</span>.
+                  They will be required to choose a new password on their next sign-in.
+                  This password will not be displayed again after closing.
+                </p>
+                {isDisabled && (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    Note: this account is deactivated and must be reactivated before the intern can sign in.
+                  </p>
+                )}
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50/70 px-3 py-2.5">
+                  <code className="select-all font-mono text-sm font-semibold tracking-wider text-foreground">
+                    {issuedTempPassword}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 cursor-pointer px-2.5 text-xs"
+                    onClick={() => void handleCopyTempPassword(issuedTempPassword)}
+                  >
+                    {copiedTempPassword ? (
+                      <>
+                        <Check className="size-3.5 text-emerald-600" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="size-3.5" />
+                        Copy
+                      </>
+                    )}
+                  </Button>
+                </div>
+                {copyError && (
+                  <p className="text-xs text-amber-800">
+                    Automatic copy is unavailable on this browser — select and copy the password manually.
+                  </p>
+                )}
+                <div className="flex justify-end pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="cursor-pointer"
+                    onClick={() => {
+                      setResetDialogOpen(false);
+                      setIssuedTempPassword(null);
+                      setCopiedTempPassword(false);
+                      setCopyError(false);
+                    }}
+                  >
+                    Done
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Resetting{" "}
+                  <span className="font-medium text-foreground">{intern.name}</span>
+                  &apos;s password signs out all active sessions and requires a new
+                  password on their next login.
+                </p>
+                {isDisabled && (
+                  <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    This account is currently deactivated. You can still reset the password, but the intern cannot sign in until reactivated.
+                  </p>
+                )}
+                <form
+                  ref={resetFormRef}
+                  className="mt-4 space-y-3"
+                  noValidate
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setResetError(null);
+
+                    const nextErrors: Record<string, string> = {};
+                    if (resetMode === "custom" && resetCustomPassword.length < 8) {
+                      nextErrors.password =
+                        "Custom temporary password must be at least 8 characters.";
+                    }
+                    if (resetReason.trim().length < 5) {
+                      nextErrors.reason = "Reason must be at least 5 characters.";
+                    }
+                    if (Object.keys(nextErrors).length > 0) {
+                      setResetFieldErrors(nextErrors);
+                      shakeInvalidFields(resetFormRef.current, { focusFirst: true });
+                      return;
+                    }
+
+                    setResetFieldErrors({});
+                    resetPasswordMutation.mutate({
+                      reason: resetReason.trim(),
+                      password: resetMode === "custom" ? resetCustomPassword : null,
+                    });
+                  }}
+                >
+                  <fieldset className="space-y-2">
+                    <legend className="text-xs font-medium text-foreground">
+                      Temporary password mode
+                    </legend>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetMode("generate");
+                          setResetFieldErrors((prev) => {
+                            if (!prev.password) return prev;
+                            const next = { ...prev };
+                            delete next.password;
+                            return next;
+                          });
+                        }}
+                        className={cn(
+                          "cursor-pointer rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
+                          resetMode === "generate"
+                            ? "border-primary bg-primary/5 text-primary"
+                            : "border-input bg-card text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        Auto-generate (12 chars)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setResetMode("custom")}
+                        className={cn(
+                          "cursor-pointer rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
+                          resetMode === "custom"
+                            ? "border-primary bg-primary/5 text-primary"
+                            : "border-input bg-card text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        Set custom password
+                      </button>
+                    </div>
+                  </fieldset>
+
+                  {resetMode === "custom" && (
+                    <div>
+                      <label
+                        htmlFor="reset-custom-password"
+                        className="mb-1 block text-xs font-medium text-foreground"
+                      >
+                        Custom temporary password
+                      </label>
+                      <input
+                        id="reset-custom-password"
+                        type="text"
+                        autoComplete="new-password"
+                        aria-invalid={Boolean(resetFieldErrors.password)}
+                        aria-describedby={
+                          resetFieldErrors.password
+                            ? "reset-custom-password-error"
+                            : undefined
+                        }
+                        value={resetCustomPassword}
+                        onChange={(e) => {
+                          setResetCustomPassword(e.target.value);
+                          setResetFieldErrors((prev) => {
+                            if (!prev.password) return prev;
+                            const next = { ...prev };
+                            delete next.password;
+                            return next;
+                          });
+                        }}
+                        placeholder="At least 8 characters"
+                        maxLength={128}
+                        className={FIELD_CLASS}
+                      />
+                      <FieldError
+                        id="reset-custom-password-error"
+                        message={resetFieldErrors.password}
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="reset-password-reason"
+                      className="mb-1 block text-xs font-medium text-foreground"
+                    >
+                      Reason for reset
+                    </label>
+                    <textarea
+                      id="reset-password-reason"
+                      rows={3}
+                      aria-invalid={Boolean(resetFieldErrors.reason)}
+                      aria-describedby={
+                        resetFieldErrors.reason
+                          ? "reset-password-reason-error"
+                          : undefined
+                      }
+                      value={resetReason}
+                      onChange={(e) => {
+                        setResetReason(e.target.value);
+                        setResetFieldErrors((prev) => {
+                          if (!prev.reason) return prev;
+                          const next = { ...prev };
+                          delete next.reason;
+                          return next;
+                        });
+                      }}
+                      placeholder="e.g., Intern forgot password and requested reset in person"
+                      maxLength={500}
+                      className="w-full rounded-lg border border-input bg-card px-3 py-2 text-[13px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
+                    />
+                    <FieldError
+                      id="reset-password-reason-error"
+                      message={resetFieldErrors.reason}
+                    />
+                  </div>
+
+                  {resetError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                    >
+                      <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                      <span>{resetError}</span>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="cursor-pointer"
+                      onClick={() => setResetDialogOpen(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={resetPasswordMutation.isPending}
+                      className="cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {resetPasswordMutation.isPending
+                        ? "Resetting..."
+                        : "Reset Password"}
+                    </Button>
+                  </div>
+                </form>
+              </>
+            )}
           </div>
         </div>
       )}

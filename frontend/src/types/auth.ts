@@ -44,6 +44,7 @@ export interface User {
   email: string
   role: UserRole
   account_status: AccountStatus
+  must_change_password?: boolean
   intern_profile?: InternProfile | null
   created_at: string | null
 }
@@ -77,5 +78,31 @@ export interface RegisterPayload {
 
 export interface RegisterResponse {
   message: string
+  user: User
+}
+
+export interface ForgotPasswordPayload {
+  email: string
+}
+
+export interface ChangePasswordPayload {
+  current_password: string
+  password: string
+  password_confirmation: string
+}
+
+export interface ChangePasswordResponse {
+  message: string
+  user: User
+}
+
+export interface ResetInternPasswordPayload {
+  reason: string
+  password?: string | null
+}
+
+export interface ResetInternPasswordResponse {
+  message: string
+  temporary_password: string
   user: User
 }

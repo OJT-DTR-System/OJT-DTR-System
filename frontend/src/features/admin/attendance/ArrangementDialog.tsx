@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarRange, X } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import { arrangementsApi } from "@/lib/api/endpoints/arrangements";
 import { internsApi } from "@/lib/api/endpoints/interns";
 import { ApiError } from "@/lib/api/errors";
+import { shakeInvalidFields } from "@/lib/formShake";
 import type {
   AttendanceArrangementType,
   CreateArrangementPayload,
@@ -64,6 +66,17 @@ export function ArrangementDialog({
     useState<AttendanceArrangementType>("morning_only");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   const internsQuery = useQuery({
     queryKey: ["admin", "interns", "active-options"],
@@ -100,6 +113,7 @@ export function ArrangementDialog({
         queryKey: ["admin", "arrangements"],
       });
       setError(null);
+      setFieldErrors({});
       setReason("");
       setEndDate("");
       onSaved(saved.length);
@@ -117,20 +131,37 @@ export function ArrangementDialog({
 
   if (!open) return null;
 
+  const handleClose = () => {
+    setError(null);
+    setFieldErrors({});
+    onClose();
+  };
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
 
+    const nextErrors: Record<string, string> = {};
     if (targetMode === "intern" && !internProfileId) {
-      setError("Select an intern.");
-      return;
+      nextErrors.intern = "Select an intern.";
     }
-
     if (targetMode === "school" && !selectedSchool) {
-      setError("Select a school.");
+      nextErrors.school = "Select a school.";
+    }
+    if (!startDate) {
+      nextErrors.startDate = "Select a start date.";
+    }
+    if (endDate && startDate && endDate < startDate) {
+      nextErrors.endDate = "End date cannot be earlier than start date.";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      shakeInvalidFields(formRef.current, { focusFirst: true });
       return;
     }
 
+    setFieldErrors({});
     mutation.mutate({
       ...(targetMode === "intern"
         ? { intern_profile_id: Number(internProfileId) }
@@ -169,7 +200,7 @@ export function ArrangementDialog({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-muted"
             aria-label="Close dialog"
           >
@@ -177,7 +208,7 @@ export function ArrangementDialog({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form ref={formRef} onSubmit={handleSubmit} noValidate>
           <div className="space-y-3 px-5 py-4">
             {error && (
               <div
@@ -202,6 +233,7 @@ export function ArrangementDialog({
                         onClick={() => {
                           setTargetMode("intern");
                           setError(null);
+                          clearFieldError("school");
                         }}
                         className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                           targetMode === "intern"
@@ -216,6 +248,7 @@ export function ArrangementDialog({
                         onClick={() => {
                           setTargetMode("school");
                           setError(null);
+                          clearFieldError("intern");
                         }}
                         className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                           targetMode === "school"
@@ -229,44 +262,72 @@ export function ArrangementDialog({
                   </div>
 
                   {targetMode === "intern" ? (
-                    <select
-                      id="arrangement-intern"
-                      aria-label="Intern"
-                      required
-                      value={internProfileId}
-                      onChange={(e) => setInternProfileId(e.target.value)}
-                      className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                    >
-                      <option value="">Select an active intern...</option>
-                      {interns.map((user) => (
-                        <option
-                          key={user.intern_profile!.id}
-                          value={user.intern_profile!.id}
-                        >
-                          {user.name}
-                          {user.intern_profile?.intern_code
-                            ? ` (${user.intern_profile.intern_code})`
-                            : ""}
-                        </option>
-                      ))}
-                    </select>
+                    <>
+                      <select
+                        id="arrangement-intern"
+                        aria-label="Intern"
+                        aria-invalid={Boolean(fieldErrors.intern)}
+                        aria-describedby={
+                          fieldErrors.intern
+                            ? "arrangement-intern-error"
+                            : undefined
+                        }
+                        value={internProfileId}
+                        onChange={(e) => {
+                          setInternProfileId(e.target.value);
+                          clearFieldError("intern");
+                        }}
+                        className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-1.5 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
+                      >
+                        <option value="">Select an active intern...</option>
+                        {interns.map((user) => (
+                          <option
+                            key={user.intern_profile!.id}
+                            value={user.intern_profile!.id}
+                          >
+                            {user.name}
+                            {user.intern_profile?.intern_code
+                              ? ` (${user.intern_profile.intern_code})`
+                              : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <FieldError
+                        id="arrangement-intern-error"
+                        message={fieldErrors.intern}
+                      />
+                    </>
                   ) : (
-                    <select
-                      id="arrangement-school"
-                      aria-label="School"
-                      required
-                      value={selectedSchool}
-                      onChange={(e) => setSelectedSchool(e.target.value)}
-                      className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none"
-                    >
-                      <option value="">Select a school...</option>
-                      {schoolOptions.map((school) => (
-                        <option key={school.name} value={school.name}>
-                          {school.name} ({school.count}{" "}
-                          {school.count === 1 ? "intern" : "interns"})
-                        </option>
-                      ))}
-                    </select>
+                    <>
+                      <select
+                        id="arrangement-school"
+                        aria-label="School"
+                        aria-invalid={Boolean(fieldErrors.school)}
+                        aria-describedby={
+                          fieldErrors.school
+                            ? "arrangement-school-error"
+                            : undefined
+                        }
+                        value={selectedSchool}
+                        onChange={(e) => {
+                          setSelectedSchool(e.target.value);
+                          clearFieldError("school");
+                        }}
+                        className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-1.5 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
+                      >
+                        <option value="">Select a school...</option>
+                        {schoolOptions.map((school) => (
+                          <option key={school.name} value={school.name}>
+                            {school.name} ({school.count}{" "}
+                            {school.count === 1 ? "intern" : "interns"})
+                          </option>
+                        ))}
+                      </select>
+                      <FieldError
+                        id="arrangement-school-error"
+                        message={fieldErrors.school}
+                      />
+                    </>
                   )}
                 </div>
 
@@ -281,10 +342,23 @@ export function ArrangementDialog({
                     <input
                       id="arrangement-start-date"
                       type="date"
-                      required
+                      aria-invalid={Boolean(fieldErrors.startDate)}
+                      aria-describedby={
+                        fieldErrors.startDate
+                          ? "arrangement-start-date-error"
+                          : undefined
+                      }
                       value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm focus:border-primary focus:outline-none"
+                      onChange={(e) => {
+                        setStartDate(e.target.value);
+                        clearFieldError("startDate");
+                        clearFieldError("endDate");
+                      }}
+                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
+                    />
+                    <FieldError
+                      id="arrangement-start-date-error"
+                      message={fieldErrors.startDate}
                     />
                   </div>
                   <div>
@@ -298,9 +372,22 @@ export function ArrangementDialog({
                       id="arrangement-end-date"
                       type="date"
                       min={startDate}
+                      aria-invalid={Boolean(fieldErrors.endDate)}
+                      aria-describedby={
+                        fieldErrors.endDate
+                          ? "arrangement-end-date-error"
+                          : undefined
+                      }
                       value={endDate}
-                      onChange={(e) => setEndDate(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm focus:border-primary focus:outline-none"
+                      onChange={(e) => {
+                        setEndDate(e.target.value);
+                        clearFieldError("endDate");
+                      }}
+                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
+                    />
+                    <FieldError
+                      id="arrangement-end-date-error"
+                      message={fieldErrors.endDate}
                     />
                   </div>
                 </div>
@@ -369,7 +456,7 @@ export function ArrangementDialog({
               type="button"
               variant="outline"
               size="sm"
-              onClick={onClose}
+              onClick={handleClose}
               className="cursor-pointer"
             >
               Cancel

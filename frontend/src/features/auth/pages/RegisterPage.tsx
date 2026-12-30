@@ -19,6 +19,7 @@ import dswdLogo from "@/assets/dswd-ojt-dtr-horizontal-logo.svg";
 import registerIllustration from "@/assets/images/register-illustration.svg";
 import { LoadingAnimation } from "@/components/Loader/LoadingAnimation";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
@@ -33,13 +34,12 @@ import {
 import { authApi } from "@/lib/api/endpoints/auth";
 import { officesApi } from "@/lib/api/endpoints/offices";
 import { ApiError } from "@/lib/api/errors";
+import { shakeInvalidFields } from "@/lib/formShake";
 
 const inputClass =
   "h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground transition-colors placeholder:text-muted-foreground hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15";
 
 const labelClass = "mb-1.5 block text-xs font-medium text-foreground";
-
-const errorClass = "mt-1 text-xs font-medium text-destructive";
 
 /* Isolated password checklist to avoid re-rendering the entire registration page on every keystroke */
 function PasswordRequirements({
@@ -142,6 +142,7 @@ export function RegisterPage() {
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const hasChangedStepRef = useRef(false);
 
   const officesQuery = useQuery({
@@ -202,6 +203,8 @@ export function RegisterPage() {
     if (valid) {
       hasChangedStepRef.current = true;
       setStep((prev) => Math.min(prev + 1, STEPS.length - 1));
+    } else {
+      shakeInvalidFields(formRef.current, { focusFirst: true });
     }
   };
 
@@ -240,6 +243,9 @@ export function RegisterPage() {
         }
         setStep(earliestErrorStep);
         setServerError(error.message);
+        if (error.errors) {
+          shakeInvalidFields(formRef.current);
+        }
       } else {
         setServerError("Unable to submit registration. Please try again.");
       }
@@ -414,14 +420,18 @@ export function RegisterPage() {
             )}
 
             <form
-              onSubmit={
-                step < STEPS.length - 1
-                  ? (e) => {
-                      e.preventDefault();
-                      void handleNext();
-                    }
-                  : handleSubmit(onSubmit)
-              }
+              ref={formRef}
+              onSubmit={(event) => {
+                if (step < STEPS.length - 1) {
+                  event.preventDefault();
+                  void handleNext();
+                  return;
+                }
+                const form = event.currentTarget;
+                void handleSubmit(onSubmit, () => shakeInvalidFields(form))(
+                  event,
+                );
+              }}
               className="space-y-5"
               noValidate
             >
@@ -437,7 +447,7 @@ export function RegisterPage() {
                       name="photo"
                       control={control}
                       render={({ field }) => (
-                        <div className="flex items-center gap-4">
+                        <div data-shake-group="" className="flex items-center gap-4">
                           <div
                             className={`relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-dashed bg-muted/60 text-muted-foreground transition-colors ${
                               errors.photo
@@ -514,11 +524,10 @@ export function RegisterPage() {
                         </div>
                       )}
                     />
-                    {errors.photo && (
-                      <p id="photo-error" className={errorClass}>
-                        {errors.photo.message}
-                      </p>
-                    )}
+                    <FieldError
+                      id="photo-error"
+                      message={errors.photo?.message}
+                    />
                   </div>
 
                   {/* Full Name */}
@@ -539,11 +548,10 @@ export function RegisterPage() {
                         className={inputClass}
                         {...register("first_name")}
                       />
-                      {errors.first_name && (
-                        <p id="first_name-error" className={errorClass}>
-                          {errors.first_name.message}
-                        </p>
-                      )}
+                      <FieldError
+                        id="first_name-error"
+                        message={errors.first_name?.message}
+                      />
                     </div>
 
                     <div>
@@ -564,11 +572,10 @@ export function RegisterPage() {
                         className={inputClass}
                         {...register("middle_name")}
                       />
-                      {errors.middle_name && (
-                        <p id="middle_name-error" className={errorClass}>
-                          {errors.middle_name.message}
-                        </p>
-                      )}
+                      <FieldError
+                        id="middle_name-error"
+                        message={errors.middle_name?.message}
+                      />
                     </div>
 
                     <div>
@@ -587,11 +594,10 @@ export function RegisterPage() {
                         className={inputClass}
                         {...register("last_name")}
                       />
-                      {errors.last_name && (
-                        <p id="last_name-error" className={errorClass}>
-                          {errors.last_name.message}
-                        </p>
-                      )}
+                      <FieldError
+                        id="last_name-error"
+                        message={errors.last_name?.message}
+                      />
                     </div>
                   </div>
 
@@ -621,11 +627,10 @@ export function RegisterPage() {
                         />
                       )}
                     />
-                    {errors.school && (
-                      <p id="school-error" className={errorClass}>
-                        {errors.school.message}
-                      </p>
-                    )}
+                    <FieldError
+                      id="school-error"
+                      message={errors.school?.message}
+                    />
                   </div>
 
                   <div>
@@ -653,11 +658,10 @@ export function RegisterPage() {
                         />
                       )}
                     />
-                    {errors.course && (
-                      <p id="course-error" className={errorClass}>
-                        {errors.course.message}
-                      </p>
-                    )}
+                    <FieldError
+                      id="course-error"
+                      message={errors.course?.message}
+                    />
                   </div>
 
                   {/* Assigned Office / Division */}
@@ -687,16 +691,17 @@ export function RegisterPage() {
                         </option>
                       ))}
                     </select>
-                    {officesQuery.isError && (
-                      <p className={errorClass}>
-                        Unable to load offices. Please refresh and try again.
-                      </p>
-                    )}
-                    {errors.office_id && (
-                      <p id="office_id-error" className={errorClass}>
-                        {errors.office_id.message}
-                      </p>
-                    )}
+                    <FieldError
+                      message={
+                        officesQuery.isError
+                          ? "Unable to load offices. Please refresh and try again."
+                          : undefined
+                      }
+                    />
+                    <FieldError
+                      id="office_id-error"
+                      message={errors.office_id?.message}
+                    />
                   </div>
 
                   {/* Contact Number */}
@@ -725,11 +730,10 @@ export function RegisterPage() {
                         />
                       )}
                     />
-                    {errors.contact_number && (
-                      <p id="contact_number-error" className={errorClass}>
-                        {errors.contact_number.message}
-                      </p>
-                    )}
+                    <FieldError
+                      id="contact_number-error"
+                      message={errors.contact_number?.message}
+                    />
                   </div>
                 </div>
               )}
@@ -758,11 +762,10 @@ export function RegisterPage() {
                       className={`${inputClass} tabular-nums`}
                       {...register("required_hours", { valueAsNumber: true })}
                     />
-                    {errors.required_hours && (
-                      <p id="required_hours-error" className={errorClass}>
-                        {errors.required_hours.message}
-                      </p>
-                    )}
+                    <FieldError
+                      id="required_hours-error"
+                      message={errors.required_hours?.message}
+                    />
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -781,11 +784,10 @@ export function RegisterPage() {
                         className={`${inputClass} tabular-nums`}
                         {...register("start_date")}
                       />
-                      {errors.start_date && (
-                        <p id="start_date-error" className={errorClass}>
-                          {errors.start_date.message}
-                        </p>
-                      )}
+                      <FieldError
+                        id="start_date-error"
+                        message={errors.start_date?.message}
+                      />
                     </div>
 
                     <div>
@@ -807,11 +809,10 @@ export function RegisterPage() {
                         className={`${inputClass} tabular-nums`}
                         {...register("expected_end_date")}
                       />
-                      {errors.expected_end_date && (
-                        <p id="expected_end_date-error" className={errorClass}>
-                          {errors.expected_end_date.message}
-                        </p>
-                      )}
+                      <FieldError
+                        id="expected_end_date-error"
+                        message={errors.expected_end_date?.message}
+                      />
                     </div>
                   </div>
 
@@ -834,11 +835,10 @@ export function RegisterPage() {
                         className={inputClass}
                         {...register("email")}
                       />
-                      {errors.email && (
-                        <p id="email-error" className={errorClass}>
-                          {errors.email.message}
-                        </p>
-                      )}
+                      <FieldError
+                        id="email-error"
+                        message={errors.email?.message}
+                      />
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -846,7 +846,7 @@ export function RegisterPage() {
                         <label htmlFor="password" className={labelClass}>
                           Password
                         </label>
-                        <div className="relative">
+                        <div data-shake-group="" className="relative">
                           <input
                             id="password"
                             type={showPassword ? "text" : "password"}
@@ -875,11 +875,10 @@ export function RegisterPage() {
                             )}
                           </button>
                         </div>
-                        {errors.password && (
-                          <p id="password-error" className={errorClass}>
-                            {errors.password.message}
-                          </p>
-                        )}
+                        <FieldError
+                          id="password-error"
+                          message={errors.password?.message}
+                        />
                       </div>
 
                       <div>
@@ -889,7 +888,7 @@ export function RegisterPage() {
                         >
                           Confirm password
                         </label>
-                        <div className="relative">
+                        <div data-shake-group="" className="relative">
                           <input
                             id="password_confirmation"
                             type={showConfirmPassword ? "text" : "password"}
@@ -924,14 +923,10 @@ export function RegisterPage() {
                             )}
                           </button>
                         </div>
-                        {errors.password_confirmation && (
-                          <p
-                            id="password_confirmation-error"
-                            className={errorClass}
-                          >
-                            {errors.password_confirmation.message}
-                          </p>
-                        )}
+                        <FieldError
+                          id="password_confirmation-error"
+                          message={errors.password_confirmation?.message}
+                        />
                       </div>
                     </div>
 
