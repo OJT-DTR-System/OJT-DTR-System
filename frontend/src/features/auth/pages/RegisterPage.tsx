@@ -17,7 +17,6 @@ import { type Control, Controller, useForm, useWatch } from "react-hook-form";
 import { Link } from "react-router-dom";
 import dswdLogo from "@/assets/dswd-ojt-dtr-horizontal-logo.svg";
 import registerIllustration from "@/assets/images/register-illustration.svg";
-import { LoadingAnimation } from "@/components/Loader/LoadingAnimation";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -260,9 +259,6 @@ export function RegisterPage() {
 
   return (
     <main className="flex min-h-screen flex-col bg-white lg:h-screen lg:flex-row lg:overflow-hidden">
-      {isSubmitting && (
-        <LoadingAnimation overlay label="Submitting registration..." />
-      )}
       {/* Left 50% — Uncontainerized 2-Step Registration Form */}
       <section className="grid flex-1 grid-rows-[auto_1fr_auto] bg-white lg:h-full lg:w-1/2 lg:flex-none lg:overflow-y-auto">
         {/* Top bar with back link and official DSWD logo */}

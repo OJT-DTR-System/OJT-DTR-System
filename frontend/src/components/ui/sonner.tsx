@@ -1,11 +1,11 @@
 import {
   AlertTriangle,
-  CheckCircle2,
   Info,
   Loader2,
   XCircle,
 } from "lucide-react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { AnimatedCheck } from "@/components/ui/animated-check";
 
 /* Modern top-right shadcn Sonner toaster with soft semantic status-tinted surfaces and crisp icon badges */
 export function Toaster({ ...props }: ToasterProps) {
@@ -19,11 +19,7 @@ export function Toaster({ ...props }: ToasterProps) {
       offset={16}
       className="toaster group"
       icons={{
-        success: (
-          <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-            <CheckCircle2 className="size-3.5" />
-          </span>
-        ),
+        success: <AnimatedCheck size="xs" />,
         info: (
           <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600">
             <Info className="size-3.5" />

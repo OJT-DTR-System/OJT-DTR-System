@@ -127,8 +127,15 @@ describe("Auth pages and route guards", () => {
     await user.type(screen.getByLabelText(/^password$/i), "secret1234");
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
+    expect(await screen.findByText("Welcome back, DSWD")).toBeInTheDocument();
+    expect(document.querySelector(".animate-scan-check-draw")).toBeTruthy();
+
     expect(
-      await screen.findByRole("heading", { name: "Hi DSWD Admin" }),
+      await screen.findByRole(
+        "heading",
+        { name: "Hi DSWD Admin" },
+        { timeout: 2500 },
+      ),
     ).toBeInTheDocument();
   });
 
