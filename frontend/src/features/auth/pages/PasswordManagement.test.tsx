@@ -179,11 +179,17 @@ describe("Password recovery and forced change flows", () => {
       screen.getByRole("button", { name: /update password/i }),
     );
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: "My OJT Dashboard" }),
-      ).toBeInTheDocument();
-    });
+    expect(await screen.findByText("Password updated")).toBeInTheDocument();
+    expect(document.querySelector(".animate-scan-check-draw")).toBeTruthy();
+
+    await waitFor(
+      () => {
+        expect(
+          screen.getByRole("heading", { name: "My OJT Dashboard" }),
+        ).toBeInTheDocument();
+      },
+      { timeout: 2500 },
+    );
   });
 
   it("allows admin to reset an intern password and displays one-time temporary password", async () => {

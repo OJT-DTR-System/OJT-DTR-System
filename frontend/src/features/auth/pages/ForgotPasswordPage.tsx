@@ -1,10 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, ArrowLeft, CheckCircle2, KeyRound, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, KeyRound, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
 import dswdLogo from "@/assets/dswd-ojt-dtr-horizontal-logo.svg";
 import loginBg from "@/assets/images/login-bg.jpg";
+import { AnimatedCheck } from "@/components/ui/animated-check";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import {
@@ -85,15 +86,16 @@ export function ForgotPasswordPage() {
             <div className="space-y-4">
               <div
                 role="status"
-                className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900"
+                aria-live="polite"
+                className="flex flex-col items-center py-2 text-center animate-in fade-in duration-200"
               >
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
-                <div className="space-y-1">
-                  <p className="font-semibold">Request submitted</p>
-                  <p className="leading-relaxed text-emerald-800">
-                    {submittedMessage}
-                  </p>
-                </div>
+                <AnimatedCheck size="md" className="mb-3" />
+                <p className="text-sm font-semibold text-foreground">
+                  Request submitted
+                </p>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                  {submittedMessage}
+                </p>
               </div>
 
               <Link
