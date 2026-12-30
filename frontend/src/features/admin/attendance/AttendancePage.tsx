@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  BookUp2,
   CalendarRange,
   Camera,
   CheckCircle2,
@@ -10,7 +11,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Upload,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -1226,7 +1226,7 @@ export function AttendancePage() {
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem onClick={() => setImportDialogOpen(true)}>
-                    <Upload className="size-3.5" aria-hidden="true" />
+                    <BookUp2 className="size-3.5" aria-hidden="true" />
                     Import Logbook
                   </DropdownMenuItem>
                 </DropdownMenuContent>

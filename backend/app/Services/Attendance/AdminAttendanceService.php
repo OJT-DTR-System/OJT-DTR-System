@@ -16,6 +16,7 @@ use App\Models\AttendanceScan;
 use App\Models\Holiday;
 use App\Models\InternProfile;
 use App\Models\User;
+use App\Models\WorkSchedule;
 use App\Services\AuditLogger;
 use App\Services\Hours\OjtProgressService;
 use App\Services\NotificationService;
@@ -26,6 +27,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class AdminAttendanceService
 {
@@ -614,7 +617,7 @@ class AdminAttendanceService
     }
 
     /**
-     * Validate (dry_run) or bulk-import physical logbook attendance entries from a CSV file.
+     * Validate (dry_run) or bulk-import physical logbook attendance entries from an Excel (.xlsx) or CSV file.
      * Preserves original date/time in Asia/Manila (stored as UTC), tags entries as Manual,
      * and never overwrites existing effective scans (such as live QR scans).
      *
@@ -627,65 +630,17 @@ class AdminAttendanceService
         string $defaultReason = 'Physical logbook import',
         ?string $ipAddress = null,
     ): array {
-        $handle = fopen($file->getRealPath(), 'rb');
-        if ($handle === false) {
-            throw ValidationException::withMessages([
-                'file' => ['Unable to read the uploaded CSV file.'],
-            ]);
-        }
-
-        try {
-            $rawHeaders = fgetcsv($handle);
-            if (! is_array($rawHeaders) || $rawHeaders === []) {
-                throw ValidationException::withMessages([
-                    'file' => ['The CSV file is empty or missing a header row.'],
-                ]);
-            }
-
-            // Strip UTF-8 BOM and normalize header names to lowercase snake_case.
-            $headers = array_map(static function (?string $header): string {
-                $clean = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header) ?? '';
-
-                return strtolower(trim($clean));
-            }, $rawHeaders);
-
-            if (! in_array('intern_code', $headers, true) || ! in_array('work_date', $headers, true)) {
-                throw ValidationException::withMessages([
-                    'file' => ['CSV must include "intern_code" and "work_date" header columns.'],
-                ]);
-            }
-
-            $rawRows = [];
-            $rowNumber = 1;
-            while (($cols = fgetcsv($handle)) !== false) {
-                $rowNumber++;
-
-                // Skip completely blank lines.
-                if (array_filter($cols, static fn (?string $v): bool => trim((string) $v) !== '') === []) {
-                    continue;
-                }
-
-                $assoc = [];
-                foreach ($headers as $idx => $key) {
-                    if ($key !== '') {
-                        $assoc[$key] = trim((string) ($cols[$idx] ?? ''));
-                    }
-                }
-                $rawRows[] = ['row_number' => $rowNumber, 'data' => $assoc];
-            }
-        } finally {
-            fclose($handle);
-        }
+        $rawRows = $this->readLogbookRows($file);
 
         if ($rawRows === []) {
             throw ValidationException::withMessages([
-                'file' => ['The CSV file contains no data rows to import.'],
+                'file' => ['The uploaded file contains no data rows to import.'],
             ]);
         }
 
         // Batch-load all referenced interns by lowercase intern_code (zero N+1).
         $codes = array_values(array_unique(array_filter(array_map(
-            static fn (array $r): string => strtolower($r['data']['intern_code'] ?? ''),
+            static fn (array $r): string => strtolower(trim((string) ($r['data']['intern_code'] ?? ''))),
             $rawRows,
         ))));
 
@@ -713,9 +668,12 @@ class AdminAttendanceService
         foreach ($rawRows as $entry) {
             $num = $entry['row_number'];
             $data = $entry['data'];
-            $internCode = $data['intern_code'] ?? '';
-            $workDate = $data['work_date'] ?? '';
-            $rowReason = ($data['reason'] ?? '') !== '' ? $data['reason'] : $defaultReason;
+            $internCode = trim((string) ($data['intern_code'] ?? ''));
+            $rawWorkDate = $data['work_date'] ?? '';
+            $workDate = $this->parseLogbookDate($rawWorkDate);
+            $displayWorkDate = $workDate ?? trim((string) $rawWorkDate);
+            $rawReason = trim((string) ($data['reason'] ?? ''));
+            $rowReason = $rawReason !== '' ? $rawReason : $defaultReason;
 
             $errors = [];
             $skipped = [];
@@ -729,29 +687,30 @@ class AdminAttendanceService
                 $errors[] = "Intern \"{$internCode}\" is not an active approved account.";
             }
 
-            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $workDate)) {
-                $errors[] = "Invalid work_date \"{$workDate}\" (expected YYYY-MM-DD).";
+            if ($workDate === null) {
+                $errors[] = "Invalid work_date \"{$displayWorkDate}\" (expected YYYY-MM-DD).";
             }
 
-            $schedule = ($errors === []) ? $this->scheduleService->resolveForDate($workDate) : null;
+            $schedule = ($errors === [] && $workDate !== null) ? $this->scheduleService->resolveForDate($workDate) : null;
             if ($errors === [] && $schedule === null) {
                 $errors[] = "No work schedule is configured for {$workDate}.";
             }
 
-            // Parse time slots provided on this row.
+            // Parse time slots provided on this row (supports Excel serial fractions and 12/24-hour text).
             $parsedSlots = [];
             foreach ($slotColumns as $col => $session) {
                 $rawTime = $data[$col] ?? '';
-                if ($rawTime === '') {
+                if ($rawTime === null || trim((string) $rawTime) === '') {
                     continue;
                 }
 
-                $parsedTime = ($workDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $workDate))
+                $parsedTime = $workDate !== null
                     ? $this->parseLogbookTime($workDate, $rawTime)
                     : null;
 
                 if ($parsedTime === null) {
-                    $errors[] = "Invalid {$col} time \"{$rawTime}\" (use HH:MM or h:mm AM/PM).";
+                    $rawLabel = trim((string) $rawTime);
+                    $errors[] = "Invalid {$col} time \"{$rawLabel}\" (use HH:MM or h:mm AM/PM).";
                 } else {
                     $parsedSlots[$session->value] = ['session' => $session, 'manila_time' => $parsedTime];
                 }
@@ -771,7 +730,7 @@ class AdminAttendanceService
                     'row_number' => $num,
                     'intern_code' => $internCode,
                     'intern_name' => $internName,
-                    'work_date' => $workDate,
+                    'work_date' => $displayWorkDate,
                     'status' => 'error',
                     'slots_to_import' => [],
                     'skipped_slots' => [],
@@ -851,7 +810,7 @@ class AdminAttendanceService
                 foreach ($plannedWrites as $write) {
                     /** @var InternProfile $intern */
                     $intern = $write['intern'];
-                    /** @var \App\Models\WorkSchedule $schedule */
+                    /** @var WorkSchedule $schedule */
                     $schedule = $write['schedule'];
                     /** @var AttendanceSession $session */
                     $session = $write['session'];
@@ -941,12 +900,199 @@ class AdminAttendanceService
     }
 
     /**
-     * Parse a logbook time string (24-hour HH:MM[:SS] or 12-hour g:i A) in Asia/Manila.
+     * Read and normalize header-keyed rows from an uploaded .xlsx workbook or .csv file.
+     *
+     * @return list<array{row_number: int, data: array<string, mixed>}>
      */
-    private function parseLogbookTime(string $workDate, string $rawTime): ?CarbonImmutable
+    private function readLogbookRows(UploadedFile $file): array
     {
-        $trimmed = trim($rawTime);
-        foreach (['H:i', 'H:i:s', 'g:i A', 'g:i a', 'h:i A', 'h:i a'] as $format) {
+        $extension = strtolower($file->getClientOriginalExtension());
+        $mime = (string) $file->getMimeType();
+        $isXlsx = $extension === 'xlsx'
+            || $mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+        $grid = $isXlsx ? $this->readXlsxGrid($file) : $this->readCsvGrid($file);
+
+        if ($grid === []) {
+            throw ValidationException::withMessages([
+                'file' => ['The uploaded file is empty or missing a header row.'],
+            ]);
+        }
+
+        // Strip UTF-8 BOM and normalize header names to lowercase snake_case.
+        $rawHeaders = $grid[0];
+        $headers = array_map(static function (mixed $header): string {
+            $clean = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header) ?? '';
+
+            return strtolower(trim($clean));
+        }, $rawHeaders);
+
+        if (! in_array('intern_code', $headers, true) || ! in_array('work_date', $headers, true)) {
+            throw ValidationException::withMessages([
+                'file' => ['File must include "intern_code" and "work_date" header columns.'],
+            ]);
+        }
+
+        $rawRows = [];
+        $totalGridRows = count($grid);
+        for ($i = 1; $i < $totalGridRows; $i++) {
+            $cols = $grid[$i];
+
+            // Skip completely blank lines (including pre-formatted blank template rows).
+            $hasContent = false;
+            foreach ($cols as $val) {
+                if ($val !== null && trim((string) $val) !== '') {
+                    $hasContent = true;
+                    break;
+                }
+            }
+            if (! $hasContent) {
+                continue;
+            }
+
+            $assoc = [];
+            foreach ($headers as $idx => $key) {
+                if ($key !== '') {
+                    $cell = $cols[$idx] ?? '';
+                    $assoc[$key] = is_string($cell) ? trim($cell) : $cell;
+                }
+            }
+
+            $rawRows[] = ['row_number' => $i + 1, 'data' => $assoc];
+        }
+
+        return $rawRows;
+    }
+
+    /**
+     * Read all rows from a CSV file into a 2D array.
+     *
+     * @return list<list<mixed>>
+     */
+    private function readCsvGrid(UploadedFile $file): array
+    {
+        $handle = fopen($file->getRealPath(), 'rb');
+        if ($handle === false) {
+            throw ValidationException::withMessages([
+                'file' => ['Unable to read the uploaded CSV file.'],
+            ]);
+        }
+
+        try {
+            $rows = [];
+            while (($cols = fgetcsv($handle)) !== false) {
+                $rows[] = $cols;
+            }
+
+            return $rows;
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
+     * Read data rows from the "Logbook Entries" (or first) worksheet of an .xlsx file in read-data-only mode.
+     *
+     * @return list<list<mixed>>
+     */
+    private function readXlsxGrid(UploadedFile $file): array
+    {
+        try {
+            $reader = IOFactory::createReader('Xlsx');
+            $reader->setReadDataOnly(true);
+            $spreadsheet = $reader->load($file->getRealPath());
+        } catch (\Throwable) {
+            throw ValidationException::withMessages([
+                'file' => ['Unable to read the uploaded Excel (.xlsx) file. Verify it is a valid workbook.'],
+            ]);
+        }
+
+        try {
+            $sheet = $spreadsheet->getSheetByName('Logbook Entries') ?? $spreadsheet->getSheet(0);
+            $highestRow = $sheet->getHighestDataRow();
+            $highestCol = $sheet->getHighestDataColumn();
+
+            if ($highestRow < 1) {
+                return [];
+            }
+
+            /** @var list<list<mixed>> $rows */
+            $rows = $sheet->rangeToArray("A1:{$highestCol}{$highestRow}", null, false, false, false);
+
+            return $rows;
+        } finally {
+            $spreadsheet->disconnectWorksheets();
+        }
+    }
+
+    /**
+     * Parse a logbook work_date from YYYY-MM-DD, Excel serial number, or Excel-reformatted M/D/YYYY.
+     */
+    private function parseLogbookDate(mixed $rawDate): ?string
+    {
+        if (is_int($rawDate) || is_float($rawDate) || (is_string($rawDate) && is_numeric(trim($rawDate)))) {
+            $serial = (float) $rawDate;
+            if ($serial >= 1 && $serial < 100000) {
+                try {
+                    return ExcelDate::excelToDateTimeObject($serial)->format('Y-m-d');
+                } catch (\Throwable) {
+                    return null;
+                }
+            }
+
+            return null;
+        }
+
+        $trimmed = trim((string) $rawDate);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed) === 1) {
+            $parsed = CarbonImmutable::createFromFormat('!Y-m-d', $trimmed, 'Asia/Manila');
+
+            return ($parsed !== false && $parsed->toDateString() === $trimmed) ? $trimmed : null;
+        }
+
+        // Accept M/D/YYYY (e.g., 12/7/2026) when Excel reformats dates in a saved CSV.
+        if (preg_match('/^\d{1,2}\/\d{1,2}\/\d{4}$/', $trimmed) === 1) {
+            $parsed = CarbonImmutable::createFromFormat('!n/j/Y', $trimmed, 'Asia/Manila');
+            if ($parsed !== false && $parsed->format('n/j/Y') === ltrim(preg_replace('/\/0(\d)/', '/$1', $trimmed) ?? $trimmed, '0')) {
+                return $parsed->toDateString();
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Parse a logbook time value (Excel fractional day serial, 24-hour HH:MM[:SS], or 12-hour g:i[:s] A) in Asia/Manila.
+     */
+    private function parseLogbookTime(string $workDate, mixed $rawTime): ?CarbonImmutable
+    {
+        // Convert numeric Excel time serials (fractional day 0.0 <= x < 1.0, or datetime serial's fractional part).
+        if (is_int($rawTime) || is_float($rawTime) || (is_string($rawTime) && is_numeric(trim($rawTime)))) {
+            $numeric = (float) $rawTime;
+            if ($numeric < 0) {
+                return null;
+            }
+
+            $fraction = fmod($numeric, 1.0);
+            $totalSeconds = (int) round($fraction * 86400);
+            if ($totalSeconds >= 86400) {
+                return null;
+            }
+
+            $hours = intdiv($totalSeconds, 3600);
+            $minutes = intdiv($totalSeconds % 3600, 60);
+            $seconds = $totalSeconds % 60;
+            $formatted = sprintf('%02d:%02d:%02d', $hours, $minutes, $seconds);
+
+            return CarbonImmutable::createFromFormat('Y-m-d H:i:s', "{$workDate} {$formatted}", 'Asia/Manila') ?: null;
+        }
+
+        $trimmed = trim((string) $rawTime);
+        foreach (['H:i', 'H:i:s', 'g:i A', 'g:i a', 'h:i A', 'h:i a', 'g:i:s A', 'g:i:s a', 'h:i:s A', 'h:i:s a'] as $format) {
             try {
                 $parsed = CarbonImmutable::createFromFormat("Y-m-d {$format}", "{$workDate} {$trimmed}", 'Asia/Manila');
                 if ($parsed !== false && $parsed->toDateString() === $workDate) {

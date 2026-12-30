@@ -18,6 +18,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Laravel\Sanctum\Sanctum;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 uses(RefreshDatabase::class);
 
@@ -57,6 +61,7 @@ function setupLogbookFixture(): array
     $intern = InternProfile::factory()->create([
         'user_id' => $internUser->id,
         'first_name' => 'Juan',
+        'middle_name' => null,
         'last_name' => 'Dela Cruz',
         'intern_code' => 'OJT-2026-0001',
         'approved_by' => $admin->id,
@@ -183,4 +188,157 @@ it('rejects logbook import requests from unauthenticated and intern callers', fu
     Sanctum::actingAs($internUser);
     $this->post('/api/v1/admin/attendance/import-logbook', ['file' => $file], ['Accept' => 'application/json'])
         ->assertForbidden();
+});
+
+it('downloads an Excel (.xlsx) logbook template containing headers and Active Interns lookup sheet', function (): void {
+    [$admin] = setupLogbookFixture();
+
+    // Pending intern must not appear in the Active Interns lookup sheet.
+    $pendingUser = User::factory()->create([
+        'name' => 'Pending Intern',
+        'role' => UserRole::Intern,
+        'account_status' => AccountStatus::Pending,
+    ]);
+    InternProfile::factory()->create([
+        'user_id' => $pendingUser->id,
+        'first_name' => 'Pending',
+        'last_name' => 'Intern',
+        'intern_code' => 'OJT-2026-9999',
+    ]);
+
+    Sanctum::actingAs($admin);
+
+    $response = $this->get('/api/v1/admin/attendance/import-logbook/template');
+    $response->assertOk()
+        ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+    $binary = $response->streamedContent() ?: $response->getContent();
+    $tempPath = tempnam(sys_get_temp_dir(), 'dswd-tpl-verify-').'.xlsx';
+    file_put_contents($tempPath, $binary);
+
+    try {
+        $spreadsheet = IOFactory::load($tempPath);
+
+        expect($spreadsheet->getSheetNames())->toBe(['Logbook Entries', 'Active Interns', 'Instructions']);
+
+        $entriesSheet = $spreadsheet->getSheetByName('Logbook Entries');
+        expect($entriesSheet?->rangeToArray('A1:G1')[0])->toBe([
+            'intern_code',
+            'work_date',
+            'morning_in',
+            'morning_out',
+            'afternoon_in',
+            'afternoon_out',
+            'reason',
+        ]);
+
+        $internsSheet = $spreadsheet->getSheetByName('Active Interns');
+        $internRows = $internsSheet?->rangeToArray('A2:B5') ?? [];
+        expect($internRows[0][0])->toBe('OJT-2026-0001')
+            ->and($internRows[0][1])->toBe('Juan Dela Cruz')
+            ->and($internRows[1][0])->toBeNull();
+
+        $spreadsheet->disconnectWorksheets();
+    } finally {
+        @unlink($tempPath);
+    }
+});
+
+it('rejects unauthenticated and intern callers from downloading the Excel logbook template', function (): void {
+    [, , $internUser] = setupLogbookFixture();
+
+    $this->getJson('/api/v1/admin/attendance/import-logbook/template')
+        ->assertUnauthorized();
+
+    Sanctum::actingAs($internUser);
+    $this->getJson('/api/v1/admin/attendance/import-logbook/template')
+        ->assertForbidden();
+});
+
+it('imports logbook rows from an Excel (.xlsx) file including native Excel date and time serials', function (): void {
+    [$admin, , , $intern] = setupLogbookFixture();
+
+    $spreadsheet = new Spreadsheet;
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheet->setTitle('Logbook Entries');
+    $sheet->fromArray([
+        ['intern_code', 'work_date', 'morning_in', 'morning_out', 'afternoon_in', 'afternoon_out', 'reason'],
+        // Row 2: Excel numeric date serial (2026-12-07) and fractional day time serials (08:00, 12:00, 13:00, 18:00)
+        ['OJT-2026-0001', ExcelDate::PHPToExcel(new DateTimeImmutable('2026-12-07')), 8 / 24, 12 / 24, 13 / 24, 18 / 24, 'Dec 7 logbook'],
+        // Row 3: Plain text date and 12-hour times
+        ['OJT-2026-0001', '2026-12-08', '7:55 AM', '12:00 PM', '1:00 PM', '6:00 PM', ''],
+    ]);
+
+    $xlsxPath = tempnam(sys_get_temp_dir(), 'dswd-import-test-').'.xlsx';
+    (new Xlsx($spreadsheet))->save($xlsxPath);
+    $spreadsheet->disconnectWorksheets();
+
+    try {
+        $upload = new UploadedFile(
+            path: $xlsxPath,
+            originalName: 'logbook-dec7-18.xlsx',
+            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            test: true,
+        );
+
+        Sanctum::actingAs($admin);
+
+        $this->post('/api/v1/admin/attendance/import-logbook', [
+            'file' => $upload,
+            'dry_run' => false,
+            'default_reason' => 'Physical logbook Dec 7-18',
+        ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('data.dry_run', false)
+            ->assertJsonPath('data.total_rows', 2)
+            ->assertJsonPath('data.valid_rows', 2)
+            ->assertJsonPath('data.imported_scans', 8)
+            ->assertJsonPath('data.error_rows', 0);
+
+        $day1 = AttendanceDay::query()
+            ->where('intern_profile_id', $intern->id)
+            ->whereDate('work_date', '2026-12-07')
+            ->first();
+        $day2 = AttendanceDay::query()
+            ->where('intern_profile_id', $intern->id)
+            ->whereDate('work_date', '2026-12-08')
+            ->first();
+
+        expect($day1)->not->toBeNull()
+            ->and($day1->rendered_minutes)->toBe(540)
+            ->and($day2)->not->toBeNull()
+            ->and($day2->rendered_minutes)->toBe(545);
+
+        // Verify 18:00 Asia/Manila stored as 10:00:00 UTC and blank reason fell back to default_reason.
+        $day2AfternoonOut = $day2->scans()->where('scan_type', AttendanceSession::AfternoonOut)->first();
+        expect($day2AfternoonOut?->getRawOriginal('recorded_at'))->toBe('2026-12-08 10:00:00')
+            ->and($day2AfternoonOut?->reason)->toBe('Physical logbook Dec 7-18');
+    } finally {
+        @unlink($xlsxPath);
+    }
+});
+
+it('accepts Excel-reformatted M/D/YYYY dates in CSV and rejects invalid calendar dates', function (): void {
+    [$admin] = setupLogbookFixture();
+
+    $csv = implode("\n", [
+        'intern_code,work_date,morning_in,morning_out,afternoon_in,afternoon_out',
+        'OJT-2026-0001,12/7/2026,08:00,12:00,13:00,18:00',
+        'OJT-2026-0001,2026-02-30,08:00,12:00,,',
+    ]);
+
+    $file = UploadedFile::fake()->createWithContent('excel-saved.csv', $csv);
+
+    Sanctum::actingAs($admin);
+
+    $this->post('/api/v1/admin/attendance/import-logbook', [
+        'file' => $file,
+        'dry_run' => true,
+    ], ['Accept' => 'application/json'])
+        ->assertOk()
+        ->assertJsonPath('data.valid_rows', 1)
+        ->assertJsonPath('data.error_rows', 1)
+        ->assertJsonPath('data.rows.0.work_date', '2026-12-07')
+        ->assertJsonPath('data.rows.0.status', 'valid')
+        ->assertJsonPath('data.rows.1.status', 'error');
 });

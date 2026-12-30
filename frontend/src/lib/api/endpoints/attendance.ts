@@ -1,4 +1,4 @@
-import { apiClient } from '@/lib/api/client'
+import { apiClient, apiRequestBlob, type BlobDownloadResult } from '@/lib/api/client'
 import type { PaginatedResponse, ResourceEnvelope } from '@/types/api'
 import type {
   AdminAttendanceDay,
@@ -86,6 +86,15 @@ export const attendanceApi = {
       payload,
     )
     return response.data
+  },
+
+  async downloadLogbookTemplate(): Promise<BlobDownloadResult> {
+    return apiRequestBlob('/admin/attendance/import-logbook/template', {
+      method: 'GET',
+      headers: {
+        Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json',
+      },
+    })
   },
 
   async importLogbook(payload: {

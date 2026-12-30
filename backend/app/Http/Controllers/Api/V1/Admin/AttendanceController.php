@@ -14,13 +14,16 @@ use App\Http\Resources\AdminAttendanceDayResource;
 use App\Models\AttendanceScan;
 use App\Models\User;
 use App\Services\Attendance\AdminAttendanceService;
+use App\Services\Attendance\LogbookTemplateExporter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AttendanceController extends Controller
 {
     public function __construct(
         private readonly AdminAttendanceService $adminAttendanceService,
+        private readonly LogbookTemplateExporter $logbookTemplateExporter,
     ) {}
 
     /**
@@ -83,7 +86,15 @@ class AttendanceController extends Controller
     }
 
     /**
-     * Validate (dry_run) or bulk-import physical logbook attendance rows from a CSV file.
+     * Download the Excel (.xlsx) template for physical logbook attendance imports.
+     */
+    public function downloadLogbookTemplate(): BinaryFileResponse
+    {
+        return $this->logbookTemplateExporter->download();
+    }
+
+    /**
+     * Validate (dry_run) or bulk-import physical logbook attendance rows from an Excel or CSV file.
      */
     public function importLogbook(ImportLogbookRequest $request): JsonResponse
     {

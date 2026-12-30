@@ -19,7 +19,7 @@ class ImportLogbookRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'file' => ['required', 'file', 'mimes:csv,txt', 'max:2048'],
+            'file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:5120'],
             'dry_run' => ['sometimes', 'boolean'],
             'default_reason' => ['nullable', 'string', 'max:255'],
         ];

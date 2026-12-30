@@ -61,6 +61,7 @@ Route::prefix('admin')
         Route::get('/attendance/photos/{scan}/image', [ScanPhotoController::class, 'image']);
         Route::post('/attendance/photos/{scan}/flag', [ScanPhotoController::class, 'flag']);
         Route::post('/attendance/manual', [AttendanceController::class, 'storeManual']);
+        Route::get('/attendance/import-logbook/template', [AttendanceController::class, 'downloadLogbookTemplate']);
         Route::post('/attendance/import-logbook', [AttendanceController::class, 'importLogbook']);
         Route::get('/attendance/correction-requests', [CorrectionRequestController::class, 'index']);
         Route::post('/attendance/correction-requests/bulk-approve', [CorrectionRequestController::class, 'bulkApprove']);
