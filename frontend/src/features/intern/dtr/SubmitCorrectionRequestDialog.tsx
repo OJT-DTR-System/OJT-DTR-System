@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Calendar, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import { toast } from "@/components/ui/toast";
 import { attendanceApi } from "@/lib/api/endpoints/attendance";
 import { ApiError } from "@/lib/api/errors";
@@ -10,6 +11,7 @@ import {
   formatManilaWeekday,
   getManilaTodayIso,
 } from "@/lib/date/manila";
+import { shakeInvalidFields } from "@/lib/formShake";
 import type {
   AttendanceCorrectionRequest,
   AttendanceSessionType,
@@ -169,6 +171,17 @@ export function SubmitCorrectionRequestDialog({
   const [requestedTime, setRequestedTime] = useState("18:00");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   const lockedRecord = prefill?.record ?? null;
   const isRowLocked = lockedRecord !== null;
@@ -208,6 +221,7 @@ export function SubmitCorrectionRequestDialog({
 
     setReason("");
     setError(null);
+    setFieldErrors({});
   }, [open, prefill, pendingSlots, todayIso]);
 
   const submitMutation = useMutation({
@@ -256,6 +270,7 @@ export function SubmitCorrectionRequestDialog({
 
   function handleSessionChange(nextSession: AttendanceSessionType) {
     setScanType(nextSession);
+    clearFieldError("requestedTime");
     const option = SESSION_OPTIONS.find((item) => item.value === nextSession);
     const fallbackTime = option?.defaultTime ?? "18:00";
 
@@ -272,19 +287,24 @@ export function SubmitCorrectionRequestDialog({
     event.preventDefault();
     setError(null);
 
+    const nextErrors: Record<string, string> = {};
     if (!workDate) {
-      setError("Please select the attendance date.");
-      return;
+      nextErrors.workDate = "Please select the attendance date.";
     }
     if (requestType !== "void" && !requestedTime) {
-      setError("Please enter the requested time.");
-      return;
+      nextErrors.requestedTime = "Please enter the requested time.";
     }
     if (reason.trim().length < 5) {
-      setError("Please provide a clear reason (at least 5 characters).");
+      nextErrors.reason = "Please provide a clear reason (at least 5 characters).";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      shakeInvalidFields(formRef.current, { focusFirst: true });
       return;
     }
 
+    setFieldErrors({});
     submitMutation.mutate();
   }
 
@@ -321,7 +341,7 @@ export function SubmitCorrectionRequestDialog({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+        <form ref={formRef} onSubmit={handleSubmit} className="mt-4 space-y-3.5" noValidate>
           {error && (
             <div
               role="alert"
@@ -433,10 +453,22 @@ export function SubmitCorrectionRequestDialog({
                   <input
                     id="corr-req-time"
                     type="time"
+                    aria-invalid={Boolean(fieldErrors.requestedTime)}
+                    aria-describedby={
+                      fieldErrors.requestedTime
+                        ? "corr-req-time-error"
+                        : undefined
+                    }
                     value={requestedTime}
-                    onChange={(event) => setRequestedTime(event.target.value)}
-                    required
-                    className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground focus:border-primary focus:outline-none"
+                    onChange={(event) => {
+                      setRequestedTime(event.target.value);
+                      clearFieldError("requestedTime");
+                    }}
+                    className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
+                  />
+                  <FieldError
+                    id="corr-req-time-error"
+                    message={fieldErrors.requestedTime}
                   />
                 </div>
               ) : (
@@ -455,11 +487,12 @@ export function SubmitCorrectionRequestDialog({
                 <div className="flex justify-end">
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
                       setRequestType((prev) =>
                         prev === "void" ? "change" : "void",
-                      )
-                    }
+                      );
+                      clearFieldError("requestedTime");
+                    }}
                     className="cursor-pointer text-[11px] font-medium text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
                   >
                     {requestType === "void"
@@ -496,7 +529,10 @@ export function SubmitCorrectionRequestDialog({
                     <button
                       key={item.value}
                       type="button"
-                      onClick={() => setRequestType(item.value)}
+                      onClick={() => {
+                        setRequestType(item.value);
+                        clearFieldError("requestedTime");
+                      }}
                       className={`cursor-pointer rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors ${
                         requestType === item.value
                           ? "border-primary bg-primary/10 text-primary"
@@ -520,10 +556,20 @@ export function SubmitCorrectionRequestDialog({
                   id="corr-req-date"
                   type="date"
                   max={todayIso}
+                  aria-invalid={Boolean(fieldErrors.workDate)}
+                  aria-describedby={
+                    fieldErrors.workDate ? "corr-req-date-error" : undefined
+                  }
                   value={workDate}
-                  onChange={(event) => setWorkDate(event.target.value)}
-                  required
-                  className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+                  onChange={(event) => {
+                    setWorkDate(event.target.value);
+                    clearFieldError("workDate");
+                  }}
+                  className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
+                />
+                <FieldError
+                  id="corr-req-date-error"
+                  message={fieldErrors.workDate}
                 />
               </div>
 
@@ -564,10 +610,22 @@ export function SubmitCorrectionRequestDialog({
                     <input
                       id="corr-req-time"
                       type="time"
+                      aria-invalid={Boolean(fieldErrors.requestedTime)}
+                      aria-describedby={
+                        fieldErrors.requestedTime
+                          ? "corr-req-time-error"
+                          : undefined
+                      }
                       value={requestedTime}
-                      onChange={(event) => setRequestedTime(event.target.value)}
-                      required
-                      className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground focus:border-primary focus:outline-none"
+                      onChange={(event) => {
+                        setRequestedTime(event.target.value);
+                        clearFieldError("requestedTime");
+                      }}
+                      className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
+                    />
+                    <FieldError
+                      id="corr-req-time-error"
+                      message={fieldErrors.requestedTime}
                     />
                   </div>
                 )}
@@ -587,7 +645,10 @@ export function SubmitCorrectionRequestDialog({
                 <button
                   key={chip}
                   type="button"
-                  onClick={() => setReason(chip)}
+                  onClick={() => {
+                    setReason(chip);
+                    clearFieldError("reason");
+                  }}
                   className="cursor-pointer rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
                 >
                   {chip}
@@ -598,11 +659,21 @@ export function SubmitCorrectionRequestDialog({
               id="corr-req-reason"
               rows={3}
               maxLength={500}
+              aria-invalid={Boolean(fieldErrors.reason)}
+              aria-describedby={
+                fieldErrors.reason ? "corr-req-reason-error" : undefined
+              }
               value={reason}
-              onChange={(event) => setReason(event.target.value)}
+              onChange={(event) => {
+                setReason(event.target.value);
+                clearFieldError("reason");
+              }}
               placeholder="Explain what happened..."
-              required
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
+            />
+            <FieldError
+              id="corr-req-reason-error"
+              message={fieldErrors.reason}
             />
           </div>
 

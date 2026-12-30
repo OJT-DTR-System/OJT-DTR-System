@@ -8,22 +8,24 @@ import {
   LogOut,
   ShieldAlert,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import dswdLogo from "@/assets/dswd-ojt-dtr-horizontal-logo.svg";
 import loginBg from "@/assets/images/login-bg.jpg";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import {
   changePasswordSchema,
   type ChangePasswordFormValues,
 } from "@/features/auth/schemas";
 import { authApi } from "@/lib/api/endpoints/auth";
 import { ApiError } from "@/lib/api/errors";
+import { shakeInvalidFields } from "@/lib/formShake";
 
 const inputClass =
-  "w-full rounded-lg border border-slate-300 bg-slate-50/70 px-3 py-1.5 text-sm text-foreground shadow-xs transition-colors placeholder:text-slate-400 hover:border-slate-400 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive aria-invalid:bg-red-50/30";
+  "w-full rounded-lg border border-slate-300 bg-slate-50/70 px-3 py-1.5 text-sm text-foreground shadow-xs transition-colors placeholder:text-slate-400 hover:border-slate-400 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/20";
 
 export function ChangePasswordPage() {
   const { user, logout, updateUser } = useAuth();
@@ -32,6 +34,7 @@ export function ChangePasswordPage() {
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const {
     register,
@@ -69,6 +72,7 @@ export function ChangePasswordPage() {
               });
             }
           }
+          shakeInvalidFields(formRef.current);
         }
         setServerError(error.message);
       } else {
@@ -131,7 +135,11 @@ export function ChangePasswordPage() {
           )}
 
           <form
-            onSubmit={handleSubmit(onSubmit)}
+            ref={formRef}
+            onSubmit={(event) => {
+              const form = event.currentTarget;
+              void handleSubmit(onSubmit, () => shakeInvalidFields(form))(event);
+            }}
             className="space-y-3"
             noValidate
           >
@@ -142,13 +150,18 @@ export function ChangePasswordPage() {
               >
                 Temporary password
               </label>
-              <div className="relative">
+              <div data-shake-group="" className="relative">
                 <input
                   id="current_password"
                   type={showCurrent ? "text" : "password"}
                   autoComplete="current-password"
                   placeholder="Enter temporary password"
                   aria-invalid={Boolean(errors.current_password)}
+                  aria-describedby={
+                    errors.current_password
+                      ? "current_password-error"
+                      : undefined
+                  }
                   className={`${inputClass} pr-9`}
                   {...register("current_password")}
                 />
@@ -161,11 +174,10 @@ export function ChangePasswordPage() {
                   {showCurrent ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
-              {errors.current_password && (
-                <p className="mt-1 text-xs text-destructive">
-                  {errors.current_password.message}
-                </p>
-              )}
+              <FieldError
+                id="current_password-error"
+                message={errors.current_password?.message}
+              />
             </div>
 
             <div>
@@ -175,13 +187,16 @@ export function ChangePasswordPage() {
               >
                 New password
               </label>
-              <div className="relative">
+              <div data-shake-group="" className="relative">
                 <input
                   id="new_password"
                   type={showNew ? "text" : "password"}
                   autoComplete="new-password"
                   placeholder="At least 8 characters"
                   aria-invalid={Boolean(errors.password)}
+                  aria-describedby={
+                    errors.password ? "new_password-error" : undefined
+                  }
                   className={`${inputClass} pr-9`}
                   {...register("password")}
                 />
@@ -194,11 +209,10 @@ export function ChangePasswordPage() {
                   {showNew ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
-              {errors.password && (
-                <p className="mt-1 text-xs text-destructive">
-                  {errors.password.message}
-                </p>
-              )}
+              <FieldError
+                id="new_password-error"
+                message={errors.password?.message}
+              />
             </div>
 
             <div>
@@ -208,13 +222,18 @@ export function ChangePasswordPage() {
               >
                 Confirm new password
               </label>
-              <div className="relative">
+              <div data-shake-group="" className="relative">
                 <input
                   id="confirm_password"
                   type={showConfirm ? "text" : "password"}
                   autoComplete="new-password"
                   placeholder="Re-enter new password"
                   aria-invalid={Boolean(errors.password_confirmation)}
+                  aria-describedby={
+                    errors.password_confirmation
+                      ? "confirm_password-error"
+                      : undefined
+                  }
                   className={`${inputClass} pr-9`}
                   {...register("password_confirmation")}
                 />
@@ -227,11 +246,10 @@ export function ChangePasswordPage() {
                   {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
-              {errors.password_confirmation && (
-                <p className="mt-1 text-xs text-destructive">
-                  {errors.password_confirmation.message}
-                </p>
-              )}
+              <FieldError
+                id="confirm_password-error"
+                message={errors.password_confirmation?.message}
+              />
             </div>
 
             <Button

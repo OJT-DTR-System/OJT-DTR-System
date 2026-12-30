@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field-error'
 import { toast } from '@/components/ui/toast'
 import { NOTIFICATIONS_QUERY_KEY } from '@/features/notifications/useNotifications'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { ApiError } from '@/lib/api/errors'
 import { formatManilaDate } from '@/lib/date/manila'
+import { shakeInvalidFields } from '@/lib/formShake'
 import type { AttendanceCorrectionRequest, AttendanceSessionType } from '@/types/attendance'
 
 interface ReviewCorrectionRequestDialogProps {
@@ -40,12 +42,24 @@ export function ReviewCorrectionRequestDialog({
   const [recordedTime, setRecordedTime] = useState('')
   const [adminNotes, setAdminNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const formRef = useRef<HTMLFormElement>(null)
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
 
   useEffect(() => {
     if (request) {
       setRecordedTime(request.requested_time ?? '')
       setAdminNotes('')
       setError(null)
+      setFieldErrors({})
     }
   }, [request, mode])
 
@@ -105,11 +119,21 @@ export function ReviewCorrectionRequestDialog({
     event.preventDefault()
     setError(null)
 
+    const nextErrors: Record<string, string> = {}
+    if (isApprove && request && request.request_type !== 'void' && !recordedTime) {
+      nextErrors.recordedTime = 'Please enter the approved time.'
+    }
     if (!isApprove && adminNotes.trim().length < 5) {
-      setError('Please provide a rejection reason (at least 5 characters).')
+      nextErrors.adminNotes = 'Please provide a rejection reason (at least 5 characters).'
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      shakeInvalidFields(formRef.current, { focusFirst: true })
       return
     }
 
+    setFieldErrors({})
     reviewMutation.mutate()
   }
 
@@ -182,7 +206,7 @@ export function ReviewCorrectionRequestDialog({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+        <form ref={formRef} onSubmit={handleSubmit} className="mt-4 space-y-3.5" noValidate>
           {error && (
             <div
               role="alert"
@@ -214,11 +238,18 @@ export function ReviewCorrectionRequestDialog({
               <input
                 id="review-recorded-time"
                 type="time"
+                aria-invalid={Boolean(fieldErrors.recordedTime)}
+                aria-describedby={
+                  fieldErrors.recordedTime ? 'review-recorded-time-error' : undefined
+                }
                 value={recordedTime}
-                onChange={(event) => setRecordedTime(event.target.value)}
-                required
-                className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground focus:border-primary focus:outline-none"
+                onChange={(event) => {
+                  setRecordedTime(event.target.value)
+                  clearFieldError('recordedTime')
+                }}
+                className="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
               />
+              <FieldError id="review-recorded-time-error" message={fieldErrors.recordedTime} />
             </div>
           )}
 
@@ -235,7 +266,10 @@ export function ReviewCorrectionRequestDialog({
                   <button
                     key={chip}
                     type="button"
-                    onClick={() => setAdminNotes(chip)}
+                    onClick={() => {
+                      setAdminNotes(chip)
+                      clearFieldError('adminNotes')
+                    }}
                     className="cursor-pointer rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:text-foreground"
                   >
                     {chip}
@@ -247,16 +281,21 @@ export function ReviewCorrectionRequestDialog({
               id="review-admin-notes"
               rows={3}
               maxLength={500}
+              aria-invalid={Boolean(fieldErrors.adminNotes)}
+              aria-describedby={fieldErrors.adminNotes ? 'review-admin-notes-error' : undefined}
               value={adminNotes}
-              onChange={(event) => setAdminNotes(event.target.value)}
-              required={!isApprove}
+              onChange={(event) => {
+                setAdminNotes(event.target.value)
+                clearFieldError('adminNotes')
+              }}
               placeholder={
                 isApprove
                   ? 'Optional audit note (defaults to intern reason if left blank)...'
                   : 'Explain why this request is rejected...'
               }
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
             />
+            <FieldError id="review-admin-notes-error" message={fieldErrors.adminNotes} />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, X } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field-error'
 import { holidaysApi } from '@/lib/api/endpoints/holidays'
 import { ApiError } from '@/lib/api/errors'
+import { shakeInvalidFields } from '@/lib/formShake'
 import type { Holiday } from '@/types/holiday'
 
 interface DeleteHolidayDialogProps {
@@ -15,11 +17,14 @@ interface DeleteHolidayDialogProps {
 export function DeleteHolidayDialog({ holiday, onClose, onDeleted }: DeleteHolidayDialogProps) {
   const queryClient = useQueryClient()
   const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
 
   useEffect(() => {
     if (holiday) {
       setReason('')
+      setReasonError(null)
       setError(null)
     }
   }, [holiday])
@@ -49,11 +54,13 @@ export function DeleteHolidayDialog({ holiday, onClose, onDeleted }: DeleteHolid
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setError(null)
     if (reason.trim().length < 5) {
-      setError('Please provide a reason (at least 5 characters).')
+      setReasonError('Please provide a reason (at least 5 characters).')
+      shakeInvalidFields(formRef.current, { focusFirst: true })
       return
     }
-    setError(null)
+    setReasonError(null)
     mutation.mutate()
   }
 
@@ -82,7 +89,7 @@ export function DeleteHolidayDialog({ holiday, onClose, onDeleted }: DeleteHolid
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-5">
+        <form ref={formRef} onSubmit={handleSubmit} className="space-y-4 p-5" noValidate>
           <p className="text-sm text-[#334155]">
             Remove <span className="font-semibold text-[#172554]">{holiday.name}</span> (
             {holiday.holiday_date})? Affected interns&apos; OJT progress will be recalculated and
@@ -105,14 +112,18 @@ export function DeleteHolidayDialog({ holiday, onClose, onDeleted }: DeleteHolid
             <textarea
               id="delete-holiday-reason"
               rows={3}
-              required
-              minLength={5}
               maxLength={500}
+              aria-invalid={Boolean(reasonError)}
+              aria-describedby={reasonError ? 'delete-holiday-reason-error' : undefined}
               placeholder="Explain why this confirmed holiday is being removed..."
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#172554] focus:border-[#DC2626] focus:outline-none focus:ring-2 focus:ring-red-200"
+              onChange={(e) => {
+                setReason(e.target.value)
+                if (reasonError) setReasonError(null)
+              }}
+              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#172554] transition-colors focus:border-[#DC2626] focus:outline-none focus:ring-2 focus:ring-red-200 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/20"
             />
+            <FieldError id="delete-holiday-reason-error" message={reasonError} />
           </div>
 
           <div className="flex items-center justify-end gap-2 border-t border-[#E2E8F0] pt-4">

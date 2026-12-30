@@ -242,6 +242,7 @@ export function PhoneInput({
   return (
     <div ref={containerRef} className="relative">
       <div
+        data-shake-group=""
         className={`flex h-10 w-full items-center rounded-lg border bg-card text-sm text-foreground transition-colors ${
           invalid
             ? "border-destructive bg-destructive/5 focus-within:border-destructive focus-within:ring-3 focus-within:ring-destructive/15"

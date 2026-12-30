@@ -8,11 +8,13 @@ import loginBg from "@/assets/images/login-bg.jpg";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { LoadingAnimation } from "@/components/Loader/LoadingAnimation";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import { loginSchema, type LoginFormValues } from "@/features/auth/schemas";
 import { ApiError } from "@/lib/api/errors";
+import { shakeInvalidFields } from "@/lib/formShake";
 
 const inputClass =
-  "w-full rounded-lg border border-slate-300 bg-slate-50/70 px-3 py-1.5 text-sm text-foreground shadow-xs transition-colors placeholder:text-slate-400 hover:border-slate-400 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive aria-invalid:bg-red-50/30";
+  "w-full rounded-lg border border-slate-300 bg-slate-50/70 px-3 py-1.5 text-sm text-foreground shadow-xs transition-colors placeholder:text-slate-400 hover:border-slate-400 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/20";
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -138,7 +140,10 @@ export function LoginPage() {
           )}
 
           <form
-            onSubmit={handleSubmit(onSubmit)}
+            onSubmit={(event) => {
+              const form = event.currentTarget;
+              void handleSubmit(onSubmit, () => shakeInvalidFields(form))(event);
+            }}
             className="space-y-2.5"
             noValidate
           >
@@ -155,14 +160,11 @@ export function LoginPage() {
                 autoComplete="email"
                 placeholder="name@example.com"
                 aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? "email-error" : undefined}
                 className={inputClass}
                 {...register("email")}
               />
-              {errors.email && (
-                <p className="mt-1 text-xs text-destructive">
-                  {errors.email.message}
-                </p>
-              )}
+              <FieldError id="email-error" message={errors.email?.message} />
             </div>
 
             <div>
@@ -181,13 +183,16 @@ export function LoginPage() {
                   Forgot password?
                 </Link>
               </div>
-              <div className="relative">
+              <div data-shake-group="" className="relative">
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   placeholder="••••••••"
                   aria-invalid={Boolean(errors.password)}
+                  aria-describedby={
+                    errors.password ? "password-error" : undefined
+                  }
                   className={`${inputClass} pr-9`}
                   {...register("password")}
                 />
@@ -204,11 +209,10 @@ export function LoginPage() {
                   )}
                 </button>
               </div>
-              {errors.password && (
-                <p className="mt-1 text-xs text-destructive">
-                  {errors.password.message}
-                </p>
-              )}
+              <FieldError
+                id="password-error"
+                message={errors.password?.message}
+              />
             </div>
 
             <Button

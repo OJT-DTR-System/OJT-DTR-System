@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { FileEdit, X } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field-error'
 import { toast } from '@/components/ui/toast'
 import { attendanceApi } from '@/lib/api/endpoints/attendance'
 import { ApiError } from '@/lib/api/errors'
 import { formatManilaDate } from '@/lib/date/manila'
+import { shakeInvalidFields } from '@/lib/formShake'
 import type {
   AdminAttendanceDay,
   AdminScanSlot,
@@ -43,6 +45,17 @@ export function CorrectAttendanceDialog({
   const [recordedTime, setRecordedTime] = useState('')
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const formRef = useRef<HTMLFormElement>(null)
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
 
   /* Prefill new time with current recorded time when modal opens */
   useEffect(() => {
@@ -51,6 +64,7 @@ export function CorrectAttendanceDialog({
     setRecordedTime(scan.recorded_time_24)
     setReason('')
     setError(null)
+    setFieldErrors({})
   }, [open, scan])
 
   const mutation = useMutation({
@@ -83,17 +97,23 @@ export function CorrectAttendanceDialog({
     event.preventDefault()
     setError(null)
 
+    const nextErrors: Record<string, string> = {}
     if (!isVoided && !recordedTime) {
-      setError('Enter the corrected time.')
-      return
+      nextErrors.recordedTime = 'Enter the corrected time.'
     }
 
     const trimmedReason = reason.trim()
     if (trimmedReason.length < 5) {
-      setError('Reason is required and must be at least 5 characters.')
+      nextErrors.reason = 'Reason is required and must be at least 5 characters.'
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      shakeInvalidFields(formRef.current, { focusFirst: true })
       return
     }
 
+    setFieldErrors({})
     mutation.mutate({
       is_voided: isVoided,
       recorded_time: isVoided ? null : recordedTime,
@@ -134,7 +154,7 @@ export function CorrectAttendanceDialog({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate>
+        <form ref={formRef} onSubmit={handleSubmit} noValidate>
           <div className="space-y-4 px-5 py-4">
             {error && (
               <div
@@ -189,7 +209,10 @@ export function CorrectAttendanceDialog({
                 <input
                   type="checkbox"
                   checked={isVoided}
-                  onChange={(e) => setIsVoided(e.target.checked)}
+                  onChange={(e) => {
+                    setIsVoided(e.target.checked)
+                    clearFieldError('recordedTime')
+                  }}
                   className="size-4 cursor-pointer rounded border-border accent-primary"
                 />
                 <span>Void this scan instead of changing time</span>
@@ -206,9 +229,20 @@ export function CorrectAttendanceDialog({
                   <input
                     id="correct-recorded-time"
                     type="time"
+                    aria-invalid={Boolean(fieldErrors.recordedTime)}
+                    aria-describedby={
+                      fieldErrors.recordedTime ? 'correct-recorded-time-error' : undefined
+                    }
                     value={recordedTime}
-                    onChange={(e) => setRecordedTime(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                    onChange={(e) => {
+                      setRecordedTime(e.target.value)
+                      clearFieldError('recordedTime')
+                    }}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
+                  />
+                  <FieldError
+                    id="correct-recorded-time-error"
+                    message={fieldErrors.recordedTime}
                   />
                 </div>
               )}
@@ -223,11 +257,17 @@ export function CorrectAttendanceDialog({
                 <textarea
                   id="correct-reason"
                   rows={3}
+                  aria-invalid={Boolean(fieldErrors.reason)}
+                  aria-describedby={fieldErrors.reason ? 'correct-reason-error' : undefined}
                   value={reason}
-                  onChange={(e) => setReason(e.target.value)}
+                  onChange={(e) => {
+                    setReason(e.target.value)
+                    clearFieldError('reason')
+                  }}
                   placeholder="e.g., Verified actual arrival time against office logbook."
-                  className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
                 />
+                <FieldError id="correct-reason-error" message={fieldErrors.reason} />
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   Minimum 5 characters. Both old and new values are saved in the audit log.
                 </p>

@@ -6,15 +6,17 @@ import { Link } from "react-router-dom";
 import dswdLogo from "@/assets/dswd-ojt-dtr-horizontal-logo.svg";
 import loginBg from "@/assets/images/login-bg.jpg";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import {
   forgotPasswordSchema,
   type ForgotPasswordFormValues,
 } from "@/features/auth/schemas";
 import { authApi } from "@/lib/api/endpoints/auth";
 import { ApiError } from "@/lib/api/errors";
+import { shakeInvalidFields } from "@/lib/formShake";
 
 const inputClass =
-  "w-full rounded-lg border border-slate-300 bg-slate-50/70 px-3 py-1.5 text-sm text-foreground shadow-xs transition-colors placeholder:text-slate-400 hover:border-slate-400 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive aria-invalid:bg-red-50/30";
+  "w-full rounded-lg border border-slate-300 bg-slate-50/70 px-3 py-1.5 text-sm text-foreground shadow-xs transition-colors placeholder:text-slate-400 hover:border-slate-400 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/20";
 
 export function ForgotPasswordPage() {
   const [serverError, setServerError] = useState<string | null>(null);
@@ -116,7 +118,12 @@ export function ForgotPasswordPage() {
               )}
 
               <form
-                onSubmit={handleSubmit(onSubmit)}
+                onSubmit={(event) => {
+                  const form = event.currentTarget;
+                  void handleSubmit(onSubmit, () => shakeInvalidFields(form))(
+                    event,
+                  );
+                }}
                 className="space-y-3"
                 noValidate
               >
@@ -133,14 +140,16 @@ export function ForgotPasswordPage() {
                     autoComplete="email"
                     placeholder="name@example.com"
                     aria-invalid={Boolean(errors.email)}
+                    aria-describedby={
+                      errors.email ? "forgot-email-error" : undefined
+                    }
                     className={inputClass}
                     {...register("email")}
                   />
-                  {errors.email && (
-                    <p className="mt-1 text-xs text-destructive">
-                      {errors.email.message}
-                    </p>
-                  )}
+                  <FieldError
+                    id="forgot-email-error"
+                    message={errors.email?.message}
+                  />
                 </div>
 
                 <Button

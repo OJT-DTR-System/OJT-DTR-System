@@ -14,12 +14,13 @@ import {
   ShieldCheck,
   UserRound,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import {
   changePasswordSchema,
   type ChangePasswordFormValues,
@@ -27,6 +28,7 @@ import {
 import { authApi } from "@/lib/api/endpoints/auth";
 import { ApiError } from "@/lib/api/errors";
 import { formatManilaDate } from "@/lib/date/manila";
+import { shakeInvalidFields } from "@/lib/formShake";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -43,6 +45,7 @@ export function SettingsPage() {
   const [showCurrentPw, setShowCurrentPw] = useState(false);
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
+  const passwordFormRef = useRef<HTMLFormElement>(null);
 
   const {
     register,
@@ -80,6 +83,7 @@ export function SettingsPage() {
               });
             }
           }
+          shakeInvalidFields(passwordFormRef.current);
         }
         setPasswordError(error.message);
       } else {
@@ -277,7 +281,13 @@ export function SettingsPage() {
 
           {passwordOpen && (
             <form
-              onSubmit={handleSubmit(onChangePassword)}
+              ref={passwordFormRef}
+              onSubmit={(event) => {
+                const form = event.currentTarget;
+                void handleSubmit(onChangePassword, () =>
+                  shakeInvalidFields(form),
+                )(event);
+              }}
               className="space-y-3 border-t border-border/80 bg-card px-6 py-4"
               noValidate
             >
@@ -297,13 +307,18 @@ export function SettingsPage() {
                 >
                   Current password
                 </label>
-                <div className="relative">
+                <div data-shake-group="" className="relative">
                   <input
                     id="admin-current-password"
                     type={showCurrentPw ? "text" : "password"}
                     autoComplete="current-password"
                     aria-invalid={Boolean(errors.current_password)}
-                    className="h-9 w-full rounded-lg border border-input bg-card px-3 pr-9 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive"
+                    aria-describedby={
+                      errors.current_password
+                        ? "admin-current-password-error"
+                        : undefined
+                    }
+                    className="h-9 w-full rounded-lg border border-input bg-card px-3 pr-9 text-xs text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
                     {...register("current_password")}
                   />
                   <button
@@ -315,11 +330,10 @@ export function SettingsPage() {
                     {showCurrentPw ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                   </button>
                 </div>
-                {errors.current_password && (
-                  <p className="mt-1 text-xs text-destructive">
-                    {errors.current_password.message}
-                  </p>
-                )}
+                <FieldError
+                  id="admin-current-password-error"
+                  message={errors.current_password?.message}
+                />
               </div>
               <div>
                 <label
@@ -328,13 +342,16 @@ export function SettingsPage() {
                 >
                   New password
                 </label>
-                <div className="relative">
+                <div data-shake-group="" className="relative">
                   <input
                     id="admin-new-password"
                     type={showNewPw ? "text" : "password"}
                     autoComplete="new-password"
                     aria-invalid={Boolean(errors.password)}
-                    className="h-9 w-full rounded-lg border border-input bg-card px-3 pr-9 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive"
+                    aria-describedby={
+                      errors.password ? "admin-new-password-error" : undefined
+                    }
+                    className="h-9 w-full rounded-lg border border-input bg-card px-3 pr-9 text-xs text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
                     {...register("password")}
                   />
                   <button
@@ -346,11 +363,10 @@ export function SettingsPage() {
                     {showNewPw ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                   </button>
                 </div>
-                {errors.password && (
-                  <p className="mt-1 text-xs text-destructive">
-                    {errors.password.message}
-                  </p>
-                )}
+                <FieldError
+                  id="admin-new-password-error"
+                  message={errors.password?.message}
+                />
               </div>
               <div>
                 <label
@@ -359,13 +375,18 @@ export function SettingsPage() {
                 >
                   Confirm new password
                 </label>
-                <div className="relative">
+                <div data-shake-group="" className="relative">
                   <input
                     id="admin-confirm-password"
                     type={showConfirmPw ? "text" : "password"}
                     autoComplete="new-password"
                     aria-invalid={Boolean(errors.password_confirmation)}
-                    className="h-9 w-full rounded-lg border border-input bg-card px-3 pr-9 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive"
+                    aria-describedby={
+                      errors.password_confirmation
+                        ? "admin-confirm-password-error"
+                        : undefined
+                    }
+                    className="h-9 w-full rounded-lg border border-input bg-card px-3 pr-9 text-xs text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive aria-invalid:bg-destructive/5 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/15"
                     {...register("password_confirmation")}
                   />
                   <button
@@ -377,11 +398,10 @@ export function SettingsPage() {
                     {showConfirmPw ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                   </button>
                 </div>
-                {errors.password_confirmation && (
-                  <p className="mt-1 text-xs text-destructive">
-                    {errors.password_confirmation.message}
-                  </p>
-                )}
+                <FieldError
+                  id="admin-confirm-password-error"
+                  message={errors.password_confirmation?.message}
+                />
               </div>
               <div className="flex justify-end gap-2 pt-1">
                 <Button
