@@ -7,6 +7,29 @@ export const loginSchema = z.object({
 
 export type LoginFormValues = z.infer<typeof loginSchema>
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().min(1, 'Email is required.').email('Enter a valid email address.'),
+})
+
+export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>
+
+export const changePasswordSchema = z
+  .object({
+    current_password: z.string().min(1, 'Current password is required.'),
+    password: z.string().min(8, 'New password must be at least 8 characters.').max(128),
+    password_confirmation: z.string().min(1, 'Please confirm your new password.'),
+  })
+  .refine((data) => data.password !== data.current_password, {
+    message: 'New password must be different from your current password.',
+    path: ['password'],
+  })
+  .refine((data) => data.password === data.password_confirmation, {
+    message: 'Passwords do not match.',
+    path: ['password_confirmation'],
+  })
+
+export type ChangePasswordFormValues = z.infer<typeof changePasswordSchema>
+
 const MAX_PHOTO_SIZE_BYTES = 2 * 1024 * 1024
 const ACCEPTED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 

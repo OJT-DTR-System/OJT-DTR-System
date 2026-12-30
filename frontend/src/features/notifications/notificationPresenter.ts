@@ -9,6 +9,7 @@ export type NotificationIconKind =
   | "leave"
   | "attendance"
   | "qr"
+  | "password"
   | "info";
 
 export type NotificationStatusBadge =
@@ -255,6 +256,27 @@ export function presentNotification(
         statusBadge: "warning",
         actionable: false,
         actionLabel: "View ID",
+        toastVariant: "warning",
+      };
+    }
+
+    case "password_reset_requested": {
+      const actor = data.intern_name ?? "Intern";
+      const preview = [data.intern_code, data.email, data.office_name]
+        .filter(Boolean)
+        .join(" · ");
+      return {
+        actor,
+        actionPrefix: "Requested a",
+        actionTarget: "Password Reset",
+        preview,
+        toastTitle: "Password reset requested",
+        toastDescription: preview ? `${actor} — ${preview}` : actor,
+        route: data.user_id ? `/admin/interns/${data.user_id}` : "/admin/interns",
+        iconKind: "password",
+        statusBadge: "warning",
+        actionable: true,
+        actionLabel: "Reset",
         toastVariant: "warning",
       };
     }

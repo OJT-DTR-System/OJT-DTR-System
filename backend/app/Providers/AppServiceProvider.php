@@ -77,9 +77,42 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        // Rate limit forgot-password requests per email+IP and per IP to prevent admin notification spam.
+        RateLimiter::for('auth-forgot-password', function (Request $request): array {
+            $email = Str::lower(trim((string) $request->input('email', '')));
+            $ip = (string) $request->ip();
+
+            $tooManyResponse = static fn (Request $req, array $headers) => response()->json([
+                'message' => 'Too many password reset requests. Please try again in '.($headers['Retry-After'] ?? 60).' seconds.',
+                'retry_after' => (int) ($headers['Retry-After'] ?? 60),
+            ], 429, $headers);
+
+            return [
+                Limit::perMinutes(15, 3)->by('forgot:'.$email.'|'.$ip)->response($tooManyResponse),
+                Limit::perHour(10)->by('forgot-ip:'.$ip)->response($tooManyResponse),
+            ];
+        });
+
+        // Rate limit authenticated password changes per user+IP to prevent brute-forcing current password.
+        RateLimiter::for('auth-change-password', static function (Request $request): Limit {
+            $key = 'change-password:'.($request->user()?->id ?? 'guest').'|'.(string) $request->ip();
+
+            return Limit::perMinute(10)->by($key)->response(
+                static fn (Request $req, array $headers) => response()->json([
+                    'message' => 'Too many password change attempts. Please wait '.($headers['Retry-After'] ?? 60).' seconds.',
+                    'retry_after' => (int) ($headers['Retry-After'] ?? 60),
+                ], 429, $headers),
+            );
+        });
+
         // Rate limit scanner kiosk link claiming per IP to prevent token guessing.
         RateLimiter::for('scanner-claim', static function (Request $request): Limit {
             return Limit::perMinute(10)->by('scanner-claim:'.(string) $request->ip());
+        });
+
+        // Rate limit standalone kiosk code access per IP to block brute-forcing X-Scanner-Code.
+        RateLimiter::for('scanner-access', static function (Request $request): Limit {
+            return Limit::perMinute(120)->by('scanner-access:'.(string) $request->ip());
         });
 
         // Rate limit QR scan submissions per authenticated user/IP to prevent automated flood requests.

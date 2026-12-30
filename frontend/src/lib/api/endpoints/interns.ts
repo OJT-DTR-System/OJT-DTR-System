@@ -1,6 +1,10 @@
 import { apiClient } from '@/lib/api/client'
 import type { PaginatedResponse, ResourceEnvelope } from '@/types/api'
-import type { User } from '@/types/auth'
+import type {
+  ResetInternPasswordPayload,
+  ResetInternPasswordResponse,
+  User,
+} from '@/types/auth'
 import type {
   ListInternsParams,
   UpdateInternOfficePayload,
@@ -83,4 +87,10 @@ export const internsApi = {
     )
     return response.data
   },
+
+  resetPassword: (internId: number, payload: ResetInternPasswordPayload) =>
+    apiClient.post<ResetInternPasswordResponse>(
+      `/admin/interns/${internId}/reset-password`,
+      payload,
+    ),
 }

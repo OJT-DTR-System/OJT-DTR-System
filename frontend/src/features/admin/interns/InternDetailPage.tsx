@@ -6,9 +6,12 @@ import {
   Building2,
   CalendarClock,
   Camera,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   IdCard,
+  KeyRound,
   Loader2,
   Pencil,
   RefreshCw,
@@ -76,7 +79,62 @@ export function InternDetailPage() {
   const [sectionUnitInput, setSectionUnitInput] = useState("");
   const [officeReason, setOfficeReason] = useState("");
   const [officeError, setOfficeError] = useState<string | null>(null);
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [resetMode, setResetMode] = useState<"generate" | "custom">("generate");
+  const [resetCustomPassword, setResetCustomPassword] = useState("");
+  const [resetReason, setResetReason] = useState("");
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [issuedTempPassword, setIssuedTempPassword] = useState<string | null>(null);
+  const [copiedTempPassword, setCopiedTempPassword] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  /* Allow dismissing pre-submission Reset Password modal via Escape */
+  useEffect(() => {
+    if (!resetDialogOpen || issuedTempPassword) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setResetDialogOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [resetDialogOpen, issuedTempPassword]);
+
+  /* Copy text with Clipboard API plus textarea fallback for non-HTTPS office LAN origins */
+  async function handleCopyTempPassword(value: string) {
+    setCopyError(false);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        setCopiedTempPassword(true);
+        return;
+      }
+    } catch {
+      // Fall through to legacy execCommand fallback below.
+    }
+
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = value;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      if (copied) {
+        setCopiedTempPassword(true);
+        return;
+      }
+    } catch {
+      // Ignore fallback exception and surface manual copy hint.
+    }
+
+    setCopiedTempPassword(false);
+    setCopyError(true);
+  }
 
   const internQuery = useQuery({
     queryKey: ["admin", "interns", internId],
@@ -232,6 +290,34 @@ export function InternDetailPage() {
         err instanceof ApiError
           ? err.message
           : "Failed to update office assignment.",
+      );
+    },
+  });
+
+  /* Reset an intern's password to a temporary password and reveal it once for handoff */
+  const resetPasswordMutation = useMutation({
+    mutationFn: ({
+      reason,
+      password,
+    }: {
+      reason: string;
+      password?: string | null;
+    }) => internsApi.resetPassword(internId, { reason, password }),
+    onSuccess: (response) => {
+      queryClient.setQueryData(["admin", "interns", internId], response.user);
+      void queryClient.invalidateQueries({ queryKey: ["admin", "interns"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      setIssuedTempPassword(response.temporary_password);
+      setCopiedTempPassword(false);
+      setCopyError(false);
+      setResetError(null);
+      setNotice("Intern password has been reset. Share the temporary password securely.");
+    },
+    onError: (err) => {
+      setResetError(
+        err instanceof ApiError
+          ? err.message
+          : "Failed to reset intern password.",
       );
     },
   });
@@ -962,11 +1048,35 @@ export function InternDetailPage() {
                 </h2>
               </div>
               <div className="space-y-3 p-4">
+                {intern.must_change_password && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    Temporary password active — intern must set a new password on next sign-in.
+                  </div>
+                )}
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   {isDisabled
                     ? "This account is currently deactivated. Reactivating restores portal login without altering past attendance records."
                     : "Deactivating blocks portal login while preserving all attendance logs and OJT history."}
                 </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full cursor-pointer justify-center"
+                  onClick={() => {
+                    setResetError(null);
+                    setResetMode("generate");
+                    setResetCustomPassword("");
+                    setResetReason("");
+                    setIssuedTempPassword(null);
+                    setCopiedTempPassword(false);
+                    setCopyError(false);
+                    setResetDialogOpen(true);
+                  }}
+                >
+                  <KeyRound className="size-3.5" />
+                  Reset password
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -1177,6 +1287,228 @@ export function InternDetailPage() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Intern Password Reset Dialog */}
+      {resetDialogOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-intern-password-title"
+          onClick={(e) => {
+            if (
+              e.target === e.currentTarget &&
+              !issuedTempPassword &&
+              !resetPasswordMutation.isPending
+            ) {
+              setResetDialogOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-xl">
+            <h2
+              id="reset-intern-password-title"
+              className="text-sm font-semibold text-foreground"
+            >
+              {issuedTempPassword
+                ? "Temporary Password Issued"
+                : "Reset Intern Password"}
+            </h2>
+
+            {issuedTempPassword ? (
+              <div className="mt-3 space-y-3">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Share this one-time temporary password directly with{" "}
+                  <span className="font-medium text-foreground">{intern.name}</span>.
+                  They will be required to choose a new password on their next sign-in.
+                  This password will not be displayed again after closing.
+                </p>
+                {isDisabled && (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    Note: this account is deactivated and must be reactivated before the intern can sign in.
+                  </p>
+                )}
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50/70 px-3 py-2.5">
+                  <code className="select-all font-mono text-sm font-semibold tracking-wider text-foreground">
+                    {issuedTempPassword}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 cursor-pointer px-2.5 text-xs"
+                    onClick={() => void handleCopyTempPassword(issuedTempPassword)}
+                  >
+                    {copiedTempPassword ? (
+                      <>
+                        <Check className="size-3.5 text-emerald-600" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="size-3.5" />
+                        Copy
+                      </>
+                    )}
+                  </Button>
+                </div>
+                {copyError && (
+                  <p className="text-xs text-amber-800">
+                    Automatic copy is unavailable on this browser — select and copy the password manually.
+                  </p>
+                )}
+                <div className="flex justify-end pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="cursor-pointer"
+                    onClick={() => {
+                      setResetDialogOpen(false);
+                      setIssuedTempPassword(null);
+                      setCopiedTempPassword(false);
+                      setCopyError(false);
+                    }}
+                  >
+                    Done
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Resetting{" "}
+                  <span className="font-medium text-foreground">{intern.name}</span>
+                  &apos;s password signs out all active sessions and requires a new
+                  password on their next login.
+                </p>
+                {isDisabled && (
+                  <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    This account is currently deactivated. You can still reset the password, but the intern cannot sign in until reactivated.
+                  </p>
+                )}
+                <form
+                  className="mt-4 space-y-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (resetMode === "custom" && resetCustomPassword.length < 8) {
+                      setResetError("Custom temporary password must be at least 8 characters.");
+                      return;
+                    }
+                    if (resetReason.trim().length < 5) {
+                      setResetError("Reason must be at least 5 characters.");
+                      return;
+                    }
+                    setResetError(null);
+                    resetPasswordMutation.mutate({
+                      reason: resetReason.trim(),
+                      password: resetMode === "custom" ? resetCustomPassword : null,
+                    });
+                  }}
+                >
+                  <fieldset className="space-y-2">
+                    <legend className="text-xs font-medium text-foreground">
+                      Temporary password mode
+                    </legend>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setResetMode("generate")}
+                        className={cn(
+                          "cursor-pointer rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
+                          resetMode === "generate"
+                            ? "border-primary bg-primary/5 text-primary"
+                            : "border-input bg-card text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        Auto-generate (12 chars)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setResetMode("custom")}
+                        className={cn(
+                          "cursor-pointer rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
+                          resetMode === "custom"
+                            ? "border-primary bg-primary/5 text-primary"
+                            : "border-input bg-card text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        Set custom password
+                      </button>
+                    </div>
+                  </fieldset>
+
+                  {resetMode === "custom" && (
+                    <div>
+                      <label
+                        htmlFor="reset-custom-password"
+                        className="mb-1 block text-xs font-medium text-foreground"
+                      >
+                        Custom temporary password
+                      </label>
+                      <input
+                        id="reset-custom-password"
+                        type="text"
+                        autoComplete="new-password"
+                        value={resetCustomPassword}
+                        onChange={(e) => setResetCustomPassword(e.target.value)}
+                        placeholder="At least 8 characters"
+                        maxLength={128}
+                        className={FIELD_CLASS}
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="reset-password-reason"
+                      className="mb-1 block text-xs font-medium text-foreground"
+                    >
+                      Reason for reset
+                    </label>
+                    <textarea
+                      id="reset-password-reason"
+                      rows={3}
+                      value={resetReason}
+                      onChange={(e) => setResetReason(e.target.value)}
+                      placeholder="e.g., Intern forgot password and requested reset in person"
+                      maxLength={500}
+                      className="w-full rounded-lg border border-input bg-card px-3 py-2 text-[13px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                    />
+                  </div>
+
+                  {resetError && (
+                    <p className="text-xs font-medium text-destructive">
+                      {resetError}
+                    </p>
+                  )}
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="cursor-pointer"
+                      onClick={() => setResetDialogOpen(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={resetPasswordMutation.isPending}
+                      className="cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {resetPasswordMutation.isPending
+                        ? "Resetting..."
+                        : "Reset Password"}
+                    </Button>
+                  </div>
+                </form>
+              </>
+            )}
           </div>
         </div>
       )}

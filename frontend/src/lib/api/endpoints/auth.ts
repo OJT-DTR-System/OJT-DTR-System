@@ -1,5 +1,8 @@
 import { apiClient } from '@/lib/api/client'
 import type {
+  ChangePasswordPayload,
+  ChangePasswordResponse,
+  ForgotPasswordPayload,
   LoginPayload,
   LoginResponse,
   RegisterPayload,
@@ -41,4 +44,10 @@ export const authApi = {
     const response = await apiClient.get<ResourceEnvelope<User>>('/auth/me')
     return response.data
   },
+
+  forgotPassword: (payload: ForgotPasswordPayload) =>
+    apiClient.post<{ message: string }>('/auth/forgot-password', payload),
+
+  changePassword: (payload: ChangePasswordPayload) =>
+    apiClient.post<ChangePasswordResponse>('/auth/change-password', payload),
 }

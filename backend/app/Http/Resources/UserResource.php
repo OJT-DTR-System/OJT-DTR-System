@@ -24,6 +24,7 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'role' => $this->role->value,
             'account_status' => $this->account_status->value,
+            'must_change_password' => (bool) $this->must_change_password,
             'intern_profile' => new InternProfileResource($this->whenLoaded('internProfile')),
             'created_at' => $this->created_at?->timezone('Asia/Manila')->toIso8601String(),
         ];

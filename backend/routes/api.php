@@ -10,9 +10,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
     Route::get('/health', function () {
+        DB::connection()->getPdo();
+
         return response()->json([
             'status' => 'ok',
-            'database' => DB::connection()->getDatabaseName(),
+            'database' => app()->isLocal() ? DB::connection()->getDatabaseName() : 'connected',
         ]);
     });
 

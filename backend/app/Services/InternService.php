@@ -28,6 +28,7 @@ class InternService
         private readonly AuditLogger $auditLogger,
         private readonly OjtProgressService $ojtProgressService,
         private readonly ImageCompressionService $imageCompressionService,
+        private readonly NotificationService $notificationService,
     ) {}
 
     /**
@@ -471,6 +472,78 @@ class InternService
         $this->attachCompletedMinutes($updated);
 
         return $updated;
+    }
+
+    /**
+     * Reset a managed intern's password to a temporary password, revoke all active tokens, and enforce change on login.
+     *
+     * @return array{user: User, temporary_password: string}
+     *
+     * @throws ValidationException
+     */
+    public function resetPassword(
+        User $intern,
+        User $admin,
+        string $reason,
+        ?string $customPassword = null,
+        ?string $ipAddress = null,
+    ): array {
+        $this->ensureManagedIntern($intern);
+
+        $wasGenerated = $customPassword === null || $customPassword === '';
+        $temporaryPassword = $wasGenerated ? $this->generateTemporaryPassword() : $customPassword;
+
+        $updated = DB::transaction(function () use ($intern, $admin, $reason, $temporaryPassword, $wasGenerated, $ipAddress): User {
+            $intern->update([
+                'password' => $temporaryPassword,
+                'must_change_password' => true,
+            ]);
+
+            // Revoke all existing sessions so the intern must re-authenticate with the temporary password.
+            $intern->tokens()->delete();
+
+            // Audit the reset without ever storing the temporary password or its hash.
+            $this->auditLogger->log(
+                actor: $admin,
+                action: 'intern.password_reset',
+                subject: $intern,
+                oldValues: null,
+                newValues: [
+                    'must_change_password' => true,
+                    'mode' => $wasGenerated ? 'generated' : 'custom',
+                ],
+                reason: trim($reason),
+                ipAddress: $ipAddress,
+            );
+
+            $this->notificationService->markPasswordResetHandled($intern->id);
+
+            $fresh = $intern->fresh('internProfile.office');
+            $this->attachCompletedMinutes($fresh);
+
+            return $fresh;
+        });
+
+        return [
+            'user' => $updated,
+            'temporary_password' => $temporaryPassword,
+        ];
+    }
+
+    /**
+     * Generate a cryptographically random 12-character temporary password free of lookalike characters.
+     */
+    private function generateTemporaryPassword(int $length = 12): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+        $maxIndex = strlen($alphabet) - 1;
+        $password = '';
+
+        for ($i = 0; $i < $length; $i++) {
+            $password .= $alphabet[random_int(0, $maxIndex)];
+        }
+
+        return $password;
     }
 
     /**

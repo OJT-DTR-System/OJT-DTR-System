@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Route;
 
 // Dedicated standalone scanner kiosk endpoints (/scanner/{code}) — accessible via secret kiosk code or admin auth.
 Route::prefix('scanner')
-    ->middleware(['scanner.access'])
+    ->middleware(['throttle:scanner-access', 'scanner.access'])
     ->group(function (): void {
         Route::get('/status', [ScannerController::class, 'status']);
         Route::get('/bootstrap', [ScannerController::class, 'bootstrap']);

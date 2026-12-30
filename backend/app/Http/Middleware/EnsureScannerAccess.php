@@ -44,6 +44,7 @@ class EnsureScannerAccess
             $user instanceof User
             && $user->account_status === AccountStatus::Active
             && $user->role === UserRole::Admin
+            && ! $user->mustChangePassword()
         ) {
             $accessToken = $user->currentAccessToken();
             $hasAdminAbility = ! ($accessToken instanceof PersonalAccessToken)

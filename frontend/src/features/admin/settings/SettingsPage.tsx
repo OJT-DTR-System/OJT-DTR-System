@@ -1,16 +1,31 @@
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  AlertCircle,
   Bell,
+  CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
   Globe,
+  KeyRound,
+  Loader2,
   LogOut,
   Mail,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  changePasswordSchema,
+  type ChangePasswordFormValues,
+} from "@/features/auth/schemas";
+import { authApi } from "@/lib/api/endpoints/auth";
+import { ApiError } from "@/lib/api/errors";
 import { formatManilaDate } from "@/lib/date/manila";
 
 function getInitials(name: string): string {
@@ -22,6 +37,56 @@ function getInitials(name: string): string {
 
 export function SettingsPage() {
   const { user, logout } = useAuth();
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<ChangePasswordFormValues>({
+    resolver: zodResolver(changePasswordSchema),
+    defaultValues: {
+      current_password: "",
+      password: "",
+      password_confirmation: "",
+    },
+  });
+
+  /* Allow the signed-in administrator to rotate their own password */
+  const onChangePassword = async (values: ChangePasswordFormValues) => {
+    setPasswordError(null);
+    setPasswordSuccess(null);
+    try {
+      const response = await authApi.changePassword(values);
+      reset();
+      setPasswordOpen(false);
+      setPasswordSuccess(response.message);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.errors) {
+          for (const [field, messages] of Object.entries(error.errors)) {
+            const firstMessage = messages[0];
+            if (firstMessage) {
+              setError(field as keyof ChangePasswordFormValues, {
+                type: "server",
+                message: firstMessage,
+              });
+            }
+          }
+        }
+        setPasswordError(error.message);
+      } else {
+        setPasswordError("Failed to update password. Please try again.");
+      }
+    }
+  };
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -171,16 +236,185 @@ export function SettingsPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-end border-t border-border/80 bg-muted/30 px-6 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/30 px-6 py-3.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="cursor-pointer"
+              onClick={() => {
+                setPasswordError(null);
+                setPasswordSuccess(null);
+                if (passwordOpen) {
+                  reset();
+                }
+                setPasswordOpen((prev) => !prev);
+              }}
+            >
+              <KeyRound className="size-3.5" />
+              Change password
+            </Button>
             <Button
               variant="destructive"
               size="sm"
+              className="cursor-pointer"
               onClick={() => void logout()}
             >
               <LogOut className="size-3.5" />
               Sign out
             </Button>
           </div>
+
+          {passwordSuccess && (
+            <div
+              role="status"
+              className="flex items-center gap-2 border-t border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs text-emerald-800"
+            >
+              <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
+              <span>{passwordSuccess}</span>
+            </div>
+          )}
+
+          {passwordOpen && (
+            <form
+              onSubmit={handleSubmit(onChangePassword)}
+              className="space-y-3 border-t border-border/80 bg-card px-6 py-4"
+              noValidate
+            >
+              {passwordError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-800"
+                >
+                  <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-red-600" />
+                  <span>{passwordError}</span>
+                </div>
+              )}
+              <div>
+                <label
+                  htmlFor="admin-current-password"
+                  className="mb-1 block text-xs font-medium text-foreground"
+                >
+                  Current password
+                </label>
+                <div className="relative">
+                  <input
+                    id="admin-current-password"
+                    type={showCurrentPw ? "text" : "password"}
+                    autoComplete="current-password"
+                    aria-invalid={Boolean(errors.current_password)}
+                    className="h-9 w-full rounded-lg border border-input bg-card px-3 pr-9 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive"
+                    {...register("current_password")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPw((prev) => !prev)}
+                    aria-label={showCurrentPw ? "Hide current password" : "Show current password"}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
+                  >
+                    {showCurrentPw ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                  </button>
+                </div>
+                {errors.current_password && (
+                  <p className="mt-1 text-xs text-destructive">
+                    {errors.current_password.message}
+                  </p>
+                )}
+              </div>
+              <div>
+                <label
+                  htmlFor="admin-new-password"
+                  className="mb-1 block text-xs font-medium text-foreground"
+                >
+                  New password
+                </label>
+                <div className="relative">
+                  <input
+                    id="admin-new-password"
+                    type={showNewPw ? "text" : "password"}
+                    autoComplete="new-password"
+                    aria-invalid={Boolean(errors.password)}
+                    className="h-9 w-full rounded-lg border border-input bg-card px-3 pr-9 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive"
+                    {...register("password")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPw((prev) => !prev)}
+                    aria-label={showNewPw ? "Hide new password" : "Show new password"}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
+                  >
+                    {showNewPw ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                  </button>
+                </div>
+                {errors.password && (
+                  <p className="mt-1 text-xs text-destructive">
+                    {errors.password.message}
+                  </p>
+                )}
+              </div>
+              <div>
+                <label
+                  htmlFor="admin-confirm-password"
+                  className="mb-1 block text-xs font-medium text-foreground"
+                >
+                  Confirm new password
+                </label>
+                <div className="relative">
+                  <input
+                    id="admin-confirm-password"
+                    type={showConfirmPw ? "text" : "password"}
+                    autoComplete="new-password"
+                    aria-invalid={Boolean(errors.password_confirmation)}
+                    className="h-9 w-full rounded-lg border border-input bg-card px-3 pr-9 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-destructive"
+                    {...register("password_confirmation")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPw((prev) => !prev)}
+                    aria-label={showConfirmPw ? "Hide confirm password" : "Show confirm password"}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
+                  >
+                    {showConfirmPw ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                  </button>
+                </div>
+                {errors.password_confirmation && (
+                  <p className="mt-1 text-xs text-destructive">
+                    {errors.password_confirmation.message}
+                  </p>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="cursor-pointer"
+                  onClick={() => {
+                    reset();
+                    setPasswordError(null);
+                    setPasswordOpen(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isSubmitting}
+                  className="cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="size-3.5 animate-spin" />
+                      Updating...
+                    </>
+                  ) : (
+                    "Save password"
+                  )}
+                </Button>
+              </div>
+            </form>
+          )}
         </section>
       </div>
     </div>

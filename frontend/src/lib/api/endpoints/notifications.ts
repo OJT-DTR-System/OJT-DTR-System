@@ -11,6 +11,7 @@ export type NotificationType =
   | "leave_request_reviewed"
   | "attendance_updated_by_admin"
   | "qr_status_changed"
+  | "password_reset_requested"
   | string;
 
 export interface NotificationData {
@@ -26,6 +27,7 @@ export interface NotificationData {
   school?: string | null;
   office_name?: string | null;
   submitted_at?: string;
+  requested_at?: string;
   work_date?: string;
   leave_date?: string;
   leave_type?: string;

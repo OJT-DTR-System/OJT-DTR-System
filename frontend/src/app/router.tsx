@@ -31,6 +31,8 @@ import { AdminScannerPage } from "@/features/admin/scanner/AdminScannerPage";
 import { ScannerPage } from "@/features/admin/scanner/ScannerPage";
 import { SchedulesPage } from "@/features/admin/schedules/SchedulesPage";
 import { SettingsPage } from "@/features/admin/settings/SettingsPage";
+import { ChangePasswordPage } from "@/features/auth/pages/ChangePasswordPage";
+import { ForgotPasswordPage } from "@/features/auth/pages/ForgotPasswordPage";
 import { LoginPage } from "@/features/auth/pages/LoginPage";
 import { PendingApproval } from "@/features/auth/pages/PendingApproval";
 import { RegisterPage } from "@/features/auth/pages/RegisterPage";
@@ -61,6 +63,9 @@ function RoleRedirect() {
   const { user, isLoading } = useAuth();
   if (isLoading) return <FullPageLoader />;
   if (!user) return <Navigate to="/login" replace />;
+  if (user.must_change_password) {
+    return <Navigate to="/change-password" replace />;
+  }
   return <Navigate to={user.role === "admin" ? "/admin" : "/intern"} replace />;
 }
 
@@ -68,6 +73,24 @@ function GuestRoute() {
   const { user, isLoading } = useAuth();
   if (isLoading) return <FullPageLoader />;
   if (user) {
+    if (user.must_change_password) {
+      return <Navigate to="/change-password" replace />;
+    }
+    return (
+      <Navigate to={user.role === "admin" ? "/admin" : "/intern"} replace />
+    );
+  }
+  return <Outlet />;
+}
+
+/* Route guard strictly for authenticated users who must replace an admin-issued temporary password */
+function PasswordChangeRoute() {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <FullPageLoader />;
+  if (!user || user.account_status !== "active") {
+    return <Navigate to="/login" replace />;
+  }
+  if (!user.must_change_password) {
     return (
       <Navigate to={user.role === "admin" ? "/admin" : "/intern"} replace />
     );
@@ -80,6 +103,9 @@ function ProtectedRoute({ allowedRole }: { allowedRole: UserRole }) {
   if (isLoading) return <FullPageLoader />;
   if (!user) return <Navigate to="/login" replace />;
   if (user.account_status !== "active") return <Navigate to="/login" replace />;
+  if (user.must_change_password) {
+    return <Navigate to="/change-password" replace />;
+  }
   if (user.role !== allowedRole) {
     return (
       <Navigate to={user.role === "admin" ? "/admin" : "/intern"} replace />
@@ -119,7 +145,14 @@ export const appRoutes: RouteObject[] = [
             children: [
               { path: "/login", element: <LoginPage /> },
               { path: "/register", element: <RegisterPage /> },
+              { path: "/forgot-password", element: <ForgotPasswordPage /> },
               { path: "/pending-approval", element: <PendingApproval /> },
+            ],
+          },
+          {
+            element: <PasswordChangeRoute />,
+            children: [
+              { path: "/change-password", element: <ChangePasswordPage /> },
             ],
           },
           {

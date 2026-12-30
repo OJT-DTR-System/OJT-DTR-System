@@ -35,7 +35,12 @@ export function LoginPage() {
     try {
       const user = await login(values);
       setIsRedirecting(true);
-      navigate(user.role === "admin" ? "/admin" : "/intern", {
+      const destination = user.must_change_password
+        ? "/change-password"
+        : user.role === "admin"
+          ? "/admin"
+          : "/intern";
+      navigate(destination, {
         replace: true,
         viewTransition: true,
       });
@@ -161,12 +166,21 @@ export function LoginPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="password"
-                className="mb-1 block text-xs font-medium text-foreground"
-              >
-                Password
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="password"
+                  className="block text-xs font-medium text-foreground"
+                >
+                  Password
+                </label>
+                <Link
+                  to="/forgot-password"
+                  viewTransition
+                  className="cursor-pointer text-[11px] font-medium text-primary hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <input
                   id="password"
@@ -181,7 +195,7 @@ export function LoginPage() {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
                 >
                   {showPassword ? (
                     <EyeOff className="size-4" />
@@ -197,7 +211,11 @@ export function LoginPage() {
               )}
             </div>
 
-            <Button type="submit" className="mt-1 w-full" disabled={showLoader}>
+            <Button
+              type="submit"
+              className="mt-1 w-full cursor-pointer disabled:cursor-not-allowed"
+              disabled={showLoader}
+            >
               {showLoader ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />

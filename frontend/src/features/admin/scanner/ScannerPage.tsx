@@ -440,6 +440,18 @@ export function ScannerPage({
             ? "ring-2 ring-[var(--status-success)]/80 border-[var(--status-success)]/50"
             : "border-[var(--kiosk-border)]";
 
+  /* Ambient status-reactive backdrop tint matching the live viewfinder tone */
+  const ambientGlowClass =
+    viewfinderTone === "success"
+      ? "bg-[radial-gradient(ellipse_65%_55%_at_38%_52%,rgba(22,163,74,0.22),transparent_72%)]"
+      : viewfinderTone === "warning"
+        ? "bg-[radial-gradient(ellipse_65%_55%_at_38%_52%,rgba(245,158,11,0.20),transparent_72%)]"
+        : viewfinderTone === "danger"
+          ? "bg-[radial-gradient(ellipse_65%_55%_at_38%_52%,rgba(220,38,38,0.22),transparent_72%)]"
+          : viewfinderTone === "processing" || viewfinderTone === "info"
+            ? "bg-[radial-gradient(ellipse_65%_55%_at_38%_52%,rgba(37,99,235,0.26),transparent_72%)]"
+            : "bg-[radial-gradient(ellipse_65%_55%_at_38%_52%,rgba(56,189,248,0.14),transparent_72%)]";
+
   /* Hold scanner UI and camera until a coded kiosk URL is verified by the backend */
   if (kioskCode && isBootstrapPending) {
     return <LoadingAnimation fullScreen label="Verifying scanner link..." />;
@@ -456,9 +468,31 @@ export function ScannerPage({
   }
 
   return (
-    <div className="relative flex min-h-dvh w-full flex-col bg-[var(--kiosk-bg)] text-white select-none md:h-dvh md:overflow-hidden">
+    <div className="relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-[var(--kiosk-bg)] text-white select-none md:h-dvh md:overflow-hidden">
+      {/* Futuristic static backdrop: radial depth spotlight, masked precision grid, and status-reactive ambient glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        {/* Base radial spotlight pulling focus toward the scanner workspace */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(0,61,165,0.55),transparent_70%),radial-gradient(ellipse_55%_50%_at_85%_95%,rgba(37,99,235,0.18),transparent_70%)]" />
+        {/* Smooth, subtle architectural grid with a gentle outer fade */}
+        <div
+          className="absolute inset-0 [mask-image:radial-gradient(ellipse_95%_90%_at_50%_45%,#000_45%,transparent_100%)]"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(155,181,223,0.10) 1px, transparent 1px), linear-gradient(to bottom, rgba(155,181,223,0.10) 1px, transparent 1px)",
+            backgroundSize: "40px 40px",
+          }}
+        />
+        {/* Status-reactive ambient halo behind the scanner and feedback cards */}
+        <div
+          className={`absolute inset-0 transition-all duration-500 ${ambientGlowClass}`}
+        />
+      </div>
+
       {/* Responsive top bar: 2-row stack on mobile, 3-zone bar on medium and big screens */}
-      <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-5 sm:py-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:px-6 2xl:px-8 2xl:py-4">
+      <header className="relative z-10 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-5 sm:py-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:px-6 2xl:px-8 2xl:py-4">
         <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2 sm:gap-2.5">
           <img
             src={dswdSquareLogo}
@@ -541,7 +575,7 @@ export function ScannerPage({
         <div
           role="alert"
           data-testid="scanner-clock-alert"
-          className={`mx-3 mb-2 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium sm:mx-5 lg:mx-6 2xl:mx-8 ${
+          className={`relative z-10 mx-3 mb-2 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium sm:mx-5 lg:mx-6 2xl:mx-8 ${
             clockAlert.kind === "unavailable"
               ? "border-[var(--status-danger)]/50 bg-[var(--status-danger)]/20 text-[var(--kiosk-danger-text)]"
               : "border-[var(--status-warning)]/50 bg-[var(--status-warning)]/20 text-[var(--kiosk-warning-text)]"
@@ -553,7 +587,7 @@ export function ScannerPage({
       )}
 
       {/* Main responsive workspace: stacked on mobile, side-by-side split on medium & big screens */}
-      <main className="grid flex-1 grid-cols-1 gap-3 px-3 pb-3 sm:gap-4 sm:px-5 sm:pb-5 md:min-h-0 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:px-6 2xl:gap-6 2xl:px-8 2xl:pb-7">
+      <main className="relative z-10 grid flex-1 grid-cols-1 gap-3 px-3 pb-3 sm:gap-4 sm:px-5 sm:pb-5 md:min-h-0 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:px-6 2xl:gap-6 2xl:px-8 2xl:pb-7">
         {/* Left column: Responsive camera viewfinder */}
         <section className="flex flex-col md:min-h-0">
           <div
@@ -721,7 +755,7 @@ export function ScannerPage({
         <aside
           data-testid="scanner-status-panel"
           data-state={panelDataState}
-          className="relative flex flex-col overflow-hidden rounded-xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-soft)] md:min-h-0 2xl:rounded-2xl"
+          className="relative flex flex-col overflow-hidden rounded-xl border border-[var(--kiosk-border)] bg-[var(--kiosk-surface-soft)]/82 backdrop-blur-md md:min-h-0 2xl:rounded-2xl"
         >
           {/* Top verdict band: standing-distance state-tinted header carrying the live scan verdict */}
           <div
